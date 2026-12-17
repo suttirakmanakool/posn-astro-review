@@ -375,6 +375,114 @@ s.loop(t => { p.at = s.sph(1, t * 60, 30 * Math.sin(t)); v.render(); });` },
   },
 
   {
+    id: 'carry', title: '🔗 ต่อเนื่องข้ามสไลด์',
+    intro: `
+      <p><b>ทำไมกดสไลด์ถัดไปแล้วภาพรีเซ็ต?</b> แต่ละสไลด์คือฉากแยกกัน — ทุกครั้งที่เปลี่ยนสไลด์ ฉากใหม่จะ<b>เริ่มรันโค้ดตั้งแต่บรรทัดแรก</b>
+      ระบบช่วยให้ต่อเนื่องได้เอง <b>ถ้าโค้ดเขียนตามกติกา 4 ข้อนี้</b> (ไม่ใช่ข้อผิดพลาดของ VS Code — เป็นเรื่องวิธีเขียนฉาก)</p>
+      <table class="guide-table">
+        <tr><th>กติกา</th><th>เพราะ</th></tr>
+        <tr><td>1. ของที่อยากให้อยู่ต่อ ต้อง<b>สร้างด้วยคำสั่งเดิม ตัวเลขเดิมเป๊ะ</b> ในทุกสไลด์</td>
+            <td>ระบบเทียบ "คำสั่ง + ตัวเลข" ถ้าตรงกับของในสไลด์ก่อน จะใช้ตัวเดิมต่อ (อยู่ที่เดิม ขนาดเดิม) · ถ้าต่างแม้นิดเดียว = ของใหม่ ของเก่าจางหาย</td></tr>
+        <tr><td>2. การเคลื่อนที่ต่อเนื่อง (โคจร หมุน กะพริบ) ใช้ <code>s.loop(t =&gt; ...)</code></td>
+            <td>t ของ loop <b>นับต่อข้ามสไลด์</b> · ถ้าใช้ <code>s.tween</code> จะเริ่มจาก 0 ใหม่ทุกสไลด์ → ดาวกระโดดกลับจุดเริ่ม</td></tr>
+        <tr><td>3. ไม่ต้องลบคำสั่ง "ปรากฏ" (grow, draw, fadeIn, write, hide)</td>
+            <td>ของที่ยกมาจากสไลด์ก่อน ระบบข้ามคำสั่งพวกนี้ให้เอง (เพราะเห็นอยู่แล้ว)</td></tr>
+        <tr><td>4. อยากให้ของ<b>ย้ายที่</b> → สร้างที่เดิมก่อน แล้วค่อย <code>s.moveTo</code></td>
+            <td>สร้างที่ตำแหน่งใหม่เลย = ของใหม่ (เก่าจาง ใหม่โผล่) ไม่ใช่การเลื่อน</td></tr>
+      </table>
+      <p class="callout">💡 วิธีง่ายที่สุด: เขียน "ฉากพื้นฐาน" ที่ทุกสไลด์ใช้ร่วมกันไว้ในไฟล์เดียว (ดูตัวอย่างสุดท้าย) — ตัวเลขจะตรงกันเสมอ
+      · ปุ่ม ↻ ในสไลด์ = เล่นใหม่ตั้งแต่ต้น (ไม่ต่อเนื่อง)</p>
+      <p>ตัวอย่างด้านล่าง: กด <b>▶ สไลด์ 1</b> แล้วกด <b>สไลด์ 2 →</b> (และ 3) เพื่อดูว่าเปลี่ยนสไลด์แล้วเป็นอย่างไร</p>`,
+    items: [
+      { fn: '❌ แบบที่รีเซ็ต: ใช้ tween', desc: 'ทั้งสองสไลด์ใช้ s.tween ให้ดาวโคจร → พอกดสไลด์ 2 ดาวกระโดดกลับไปเริ่มที่จุดขวาสุด (เฟส 0) ใหม่',
+        slides: [
+R`s.stars();
+const o = s.orbit({ e: 0.5 });
+while (true) await s.tween(6, p => o.place(o.ast, p), s.ease.linear);`,
+R`s.stars();
+const o = s.orbit({ e: 0.5 });
+s.text(320, 330, 'สไลด์ 2: ดาวเริ่มใหม่ที่จุดขวาสุด ✗', { color: s.color.warn });
+while (true) await s.tween(6, p => o.place(o.ast, p), s.ease.linear);`,
+        ] },
+      { fn: '✅ แบบต่อเนื่อง: ใช้ loop', desc: 'เปลี่ยน tween เป็น s.loop → ดาวโคจรต่อจากตำแหน่งเดิม · ดวงอาทิตย์และวงโคจรไม่วาดใหม่ · ข้อความของสไลด์ 1 จางหายเอง',
+        slides: [
+R`s.stars();
+const o = s.orbit({ e: 0.5 });
+await s.all(s.draw(o.path, 1.2), s.grow(o.sun));   // สไลด์ 2 จะข้ามบรรทัดนี้ให้เอง
+s.loop(t => o.place(o.ast, t / 6));                  // รอบละ 6 วินาที
+await s.write(s.text(320, 330, 'สไลด์ 1: วงโคจรวงรี'));`,
+R`s.stars();
+const o = s.orbit({ e: 0.5 });                       // ตัวเลขเดิมเป๊ะ → ใช้ตัวเดิมต่อ
+await s.all(s.draw(o.path, 1.2), s.grow(o.sun));
+s.loop(t => o.place(o.ast, t / 6));                  // t นับต่อ → ดาวโคจรต่อจากเดิม
+await s.write(s.text(320, 330, 'สไลด์ 2: ดาวโคจรต่อจากเดิม ✓', { color: s.color.good }));`,
+        ] },
+      { fn: 'ย้ายของต่อจากตำแหน่งเดิม (moveTo)', desc: 'ทุกสไลด์สร้างวงกลมที่ (120, 180) เหมือนกัน แล้วสั่ง moveTo → สไลด์ 3 เลื่อนต่อจากที่สไลด์ 2 ไปค้างไว้ ไม่กลับไปจุดเริ่ม',
+        slides: [
+R`const ball = s.circle(120, 180, 26, { fill: s.color.sun });
+await s.grow(ball);`,
+R`const ball = s.circle(120, 180, 26, { fill: s.color.sun });   // สร้างที่เดิม
+await s.grow(ball);                                             // (ข้ามให้เอง)
+await s.moveTo(ball, 320, 100, 1.2);`,
+R`const ball = s.circle(120, 180, 26, { fill: s.color.sun });
+await s.grow(ball);
+await s.moveTo(ball, 520, 260, 1.2);                            // เลื่อนต่อจาก (320, 100)`,
+        ] },
+      { fn: 'ดาวหมุน/กะพริบต่อเนื่อง (revolve, pulse, spin)', desc: 'revolve, pulse และ v.spin (3 มิติ) ใช้ loop อยู่แล้ว จึงต่อเนื่องเอง · มุมกล้อง 3 มิติก็หมุนต่อจากเดิม',
+        slides: [
+R`s.stars();
+s.star(320, 180, 22);
+const moon = s.circle(0, 0, 8, { fill: s.color.text });
+s.revolve(moon, 320, 180, 110, 4);`,
+R`s.stars();
+s.star(320, 180, 22);
+const moon = s.circle(0, 0, 8, { fill: s.color.text });
+s.revolve(moon, 320, 180, 110, 4);
+const v = s.star(520, 80, 9, { color: s.color.warn });        // ของใหม่ในสไลด์ 2
+await s.grow(v);
+s.pulse(v, 1.5);`,
+        ] },
+      { fn: 'เริ่มนับรอบจากตำแหน่งปัจจุบัน (o.phase)', desc: 'อยากให้สไลด์ใหม่ "เริ่มนับ" จากจุดที่ดาวอยู่ตอนนี้ (เช่น นับเวลาครบ 1 รอบ) — จำเฟสตอนเปิดสไลด์ไว้ แล้วเทียบกับเฟสปัจจุบันใน loop',
+        slides: [
+R`s.stars();
+const o = s.orbit();
+s.loop(t => o.place(o.ast, t / 6));`,
+R`s.stars();
+const o = s.orbit();
+const trail = s.path('', { stroke: s.color.good, width: 3 });
+const clock = s.text(40, 40, '', { size: 22, anchor: 'start', color: s.color.accent });
+let start = null;
+s.loop(t => {
+  const p = t / 6;                     // เฟสปัจจุบัน (เหมือนสไลด์ 1)
+  start ??= p;                         // จำตำแหน่งตอนเปิดสไลด์นี้
+  const f = (p - start) % 1;           // โคจรไปแล้วกี่ส่วนของรอบ
+  o.place(o.ast, p);
+  trail.setAttribute('d', o.arc(p - f, p));
+  clock.textContent = 't = ' + (8 * f).toFixed(1) + ' ปี';
+});`,
+        ] },
+      { fn: 'ฉากพื้นฐานใช้ร่วมกัน (แนะนำ)', run: false,
+        desc: 'สร้างไฟล์ที่ขึ้นต้นด้วย _ (เช่น <code>scenes/_kepler.js</code>) เก็บของที่ทุกสไลด์ใช้ แล้วให้ทุกฉาก import ไปเรียก → ตัวเลขตรงกันเสมอ ภาพต่อเนื่องแน่นอน (ไฟล์ที่ขึ้นต้นด้วย _ จะไม่ขึ้นในรายการฉาก)',
+        code: R`// ===== scenes/_kepler.js (ของที่ทุกสไลด์มีเหมือนกัน) =====
+export function base(s) {
+  s.stars();
+  const o = s.orbit({ a: 210, e: 0.6 });
+  s.loop(t => o.place(o.ast, t / 6));
+  return o;
+}
+
+// ===== scenes/keplerAxis.js (สไลด์ที่ 2) =====
+import { base } from './_kepler.js';
+export const info = { desc: 'แสดงกึ่งแกนเอก' };
+export default async function (s) {
+  const o = base(s);                               // วงโคจร + ดาว ต่อจากสไลด์ก่อน
+  const semi = s.line(o.cx, o.cy, o.cx - o.a, o.cy, { stroke: s.color.accent, width: 4 });
+  await s.draw(semi, 0.8);                         // เฉพาะของใหม่ของสไลด์นี้
+}` },
+    ],
+  },
+
+  {
     id: 'recipes', title: '🧪 ตัวอย่างฉากเต็ม',
     intro: '<p>คัดลอกไปวางในไฟล์ฉาก แล้วแก้ตัวเลข/ข้อความได้เลย</p>',
     items: [
@@ -449,18 +557,22 @@ const toModule = code => (/export default/.test(code) ? code : `export default a
 
 function itemHTML(sec, it, k) {
   const id = `${sec.id}-${k}`;
+  // it.slides = [โค้ดสไลด์ 1, โค้ดสไลด์ 2, ...] → ตัวอย่างหลายสไลด์ กดสลับดูความต่อเนื่องได้
+  const codes = it.slides || [it.code];
   return `
     <div class="g-item card" data-search="${esc((it.fn + ' ' + it.desc).toLowerCase())}">
       <div class="g-fn mono">${esc(it.fn)}</div>
       <p class="g-desc">${it.desc}</p>
       ${it.params ? `<table class="guide-table small">${it.params.map(([a, b]) => `<tr><td class="mono">${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>` : ''}
-      ${it.code ? `
+      ${it.code || it.slides ? `
         <div class="g-code">
           <div class="g-code-bar">
-            ${it.run === false ? '<span class="muted">ตัวอย่างโค้ด</span>' : `<button class="primary" data-run="${id}">▶ ลองเล่น</button>`}
+            ${it.run === false ? '<span class="muted">ตัวอย่างโค้ด</span>'
+              : it.slides ? it.slides.map((_, j) => `<button class="${j ? '' : 'primary'}" data-run="${id}" data-k="${j}">${j ? '' : '▶ '}สไลด์ ${j + 1}${j ? ' →' : ''}</button>`).join('')
+              : `<button class="primary" data-run="${id}">▶ ลองเล่น</button>`}
             <button data-copy="${id}">📋 คัดลอก</button>
           </div>
-          <pre class="hl">${highlight(it.code)}</pre>
+          ${codes.map((c, j) => `<pre class="hl" data-pre="${j}" ${j ? 'hidden' : ''}>${highlight(c)}</pre>`).join('')}
           <div class="g-stage" id="st-${id}" hidden><div class="slides"><div class="stage"><svg></svg><button class="replay" title="เล่นใหม่">↻</button></div></div></div>
         </div>` : ''}
     </div>`;
@@ -491,21 +603,29 @@ export function guidePage(app) {
     </div>`;
 
   let current = null;
-  const run = async id => {
-    const box = app.querySelector('#st-' + id);
-    if (current && current !== box) { current.hidden = true; current.querySelector('svg').innerHTML = ''; } // กัน id ลูกศรซ้ำกัน
-    current = box; box.hidden = false;
+  // k = สไลด์ที่เท่าไร (ตัวอย่างหลายสไลด์) · carry = ต่อเนื่องจากสไลด์ที่เล่นอยู่
+  const run = async (id, k = 0, carry = false) => {
+    const box = app.querySelector('#st-' + id), item = box.closest('.g-item'), it = all[id];
+    if (current && current !== box) { current.hidden = true; current.querySelector('svg').innerHTML = ''; carry = false; } // กัน id ลูกศรซ้ำกัน
+    current = box; box.hidden = false; box.dataset.k = k;
+    item.querySelectorAll('[data-pre]').forEach(p => p.hidden = +p.dataset.pre !== k);
+    item.querySelectorAll('[data-run][data-k]').forEach(b => b.classList.toggle('primary', +b.dataset.k === k));
+    const svg = box.querySelector('svg');
     try {
-      const url = URL.createObjectURL(new Blob([toModule(all[id].code)], { type: 'text/javascript' }));
+      const url = URL.createObjectURL(new Blob([toModule(it.slides ? it.slides[k] : it.code)], { type: 'text/javascript' }));
       const mod = await import(url);
       URL.revokeObjectURL(url);
-      playScene(mod.default, box.querySelector('svg'));
-    } catch (e) { playScene(() => { throw e; }, box.querySelector('svg')); }
+      playScene(mod.default, svg, {}, { carry });
+    } catch (e) { playScene(() => { throw e; }, svg); }
   };
-  app.querySelectorAll('[data-run]').forEach(b => b.onclick = () => run(b.dataset.run));
-  app.querySelectorAll('.g-stage .replay').forEach(b => b.onclick = () => run(b.closest('.g-stage').id.slice(3)));
+  app.querySelectorAll('[data-run]').forEach(b => b.onclick = () => {
+    const k = +(b.dataset.k || 0), box = app.querySelector('#st-' + b.dataset.run);
+    run(b.dataset.run, k, k > 0 && current === box); // สไลด์ 2, 3, ... ต่อเนื่องจากที่เล่นอยู่ · สไลด์ 1 = เริ่มใหม่
+  });
+  app.querySelectorAll('.g-stage .replay').forEach(b => b.onclick = () => { const box = b.closest('.g-stage'); run(box.id.slice(3), +(box.dataset.k || 0)); });
   app.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
-    await navigator.clipboard.writeText(all[b.dataset.copy].code);
+    const it = all[b.dataset.copy], k = +(app.querySelector('#st-' + b.dataset.copy).dataset.k || 0);
+    await navigator.clipboard.writeText(it.slides ? it.slides[k] : it.code);
     toast('คัดลอกแล้ว — วางในไฟล์ฉากได้เลย');
   });
   app.querySelectorAll('[data-go]').forEach(a => a.onclick = () =>
@@ -525,4 +645,5 @@ export function guidePage(app) {
 }
 
 // ใช้ตอนทดสอบ: รายการโค้ดตัวอย่างทั้งหมด
-export const allExamples = () => SECTIONS.flatMap(sec => sec.items.filter(it => it.code && it.run !== false).map(it => ({ sec: sec.id, fn: it.fn, code: toModule(it.code) })));
+export const allExamples = () => SECTIONS.flatMap(sec => sec.items.filter(it => (it.code || it.slides) && it.run !== false)
+  .flatMap(it => (it.slides || [it.code]).map(c => ({ sec: sec.id, fn: it.fn, code: toModule(c) }))));
