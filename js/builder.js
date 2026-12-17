@@ -1,7 +1,8 @@
 // 🎨 ตัวช่วยสร้างฉากภาพเคลื่อนไหวแบบไม่ต้องเขียนโค้ด
 // เลือกคำสั่งทีละบรรทัด → ตัวช่วยเขียนโค้ดเป็นไฟล์ scenes/<ชื่อ>.js ให้
 // ข้อมูลของตัวช่วยเก็บเป็นคอมเมนต์ "// @builder {...}" ในไฟล์ เพื่อเปิดกลับมาแก้ได้
-import { api } from './data.js';
+import { api, isDev } from './data.js';
+import { draftBar, draftKey, takeOpenDraft } from './drafts.js';
 import { esc, tex, toast } from './util.js';
 import { playScene, stopScene, sceneList } from './scenes.js';
 import { highlight } from './highlight.js';
@@ -245,19 +246,18 @@ export function scenesPage(app) {
       <a href="#/solutions" class="back">← เฉลย</a>
       <div class="page-head"><h1>🎨 ฉากภาพเคลื่อนไหว</h1>
         <a href="#/scene/new" class="btn primary">＋ สร้างฉาก (ไม่ต้องเขียนโค้ด)</a></div>
-      <p class="muted">🎨 = สร้างด้วยตัวช่วย แก้ในเว็บได้ · 🧩 = เขียนด้วยโค้ด แก้ใน VS Code · กดชื่อฉากเพื่อดูตัวอย่าง</p>
+      <p class="muted">🎨 = สร้างด้วยตัวช่วย · 🧩 = เขียนด้วยโค้ด · กดชื่อฉากเพื่อดูตัวอย่าง · กด 🧩 ทางขวาเพื่อแก้โค้ดในเว็บ (ไม่ต้องเปิด VS Code)</p>
+      <div class="row-btns" style="margin-bottom:10px"><a href="#/code/new" class="btn">🧩 เขียนฉากใหม่ด้วยโค้ด</a></div>
       <div class="slides"><div class="stage"><svg id="sc-prev"></svg></div></div>
       <ul class="qlist" style="margin-top:14px">${list.map((sc, i) => {
         const b = isBuilderCode(texts[i]);
         return `<li>
           <button class="qbtn" data-play="${esc(sc.name)}"><span>${b ? '🎨' : '🧩'} <b>${esc(sc.name)}</b></span><small>${esc(sc.desc)}</small></button>
           ${b ? `<a class="btn edit" href="#/scene/${encodeURIComponent(sc.name)}" title="แก้ในตัวช่วย">✏️</a>` : ''}
-          <button class="btn edit" data-open="${esc(sc.name)}" title="เปิดโค้ดใน VS Code">🧩</button></li>`;
+          <a class="btn edit" href="#/code/scenes/${esc(sc.name)}.js" title="แก้โค้ดในเว็บ">🧩</a></li>`;
       }).join('')}</ul>`;
     const svg = app.querySelector('#sc-prev');
     app.querySelectorAll('[data-play]').forEach(b => b.onclick = () => playScene(b.dataset.play, svg));
-    app.querySelectorAll('[data-open]').forEach(b => b.onclick = () =>
-      api(`open?path=scenes/${b.dataset.open}.js`, { method: 'POST' }).catch(e => toast(e.message, 'err')));
     if (list[0]) playScene(list[0].name, svg);
   })();
   return () => stopScene();
@@ -265,8 +265,18 @@ export function scenesPage(app) {
 
 // ---------------------------------------------------------------- หน้าตัวช่วยสร้างฉาก
 export function builderPage(app, name) {
+  let stop = () => {};
+  const start = init => { stop(); stop = builderInner(app, name, init, start) || (() => {}); };
+  const opened = takeOpenDraft('builder');
+  start(opened ? { key: opened.key, ...opened.d.data } : null);
+  return () => stop();
+}
+
+function builderInner(app, name, init, restart) {
   const isNew = !name;
+  const dev = isDev();
   let model = { desc: '', cmds: [] };
+  let bar;
   let savedCode = '', manualEdit = false, dirty = false, active = null, timer;
   const cleanups = [() => stopScene(), () => document.body.classList.remove('wide'), () => clearTimeout(timer)];
   const onBeforeUnload = e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } };
@@ -279,15 +289,17 @@ export function builderPage(app, name) {
       if (text == null) { app.innerHTML = `<h1>ไม่พบฉาก ${esc(name)}</h1><a href="#/scenes">← ฉากทั้งหมด</a>`; return; }
       if (!isBuilderCode(text)) {
         app.innerHTML = `<a href="#/scenes" class="back">← ฉากทั้งหมด</a><h1>🧩 ${esc(name)}</h1>
-          <p class="card">ฉากนี้เขียนด้วยโค้ด ตัวช่วยจึงเปิดแก้ไม่ได้ — แก้ใน VS Code ได้เลย
-          <br><br><button class="primary" id="open">🧩 เปิด scenes/${esc(name)}.js ใน VS Code</button></p>`;
-        app.querySelector('#open').onclick = () => api(`open?path=scenes/${name}.js`, { method: 'POST' }).catch(e => toast(e.message, 'err'));
+          <p class="card">ฉากนี้เขียนด้วยโค้ด ตัวช่วยจึงเปิดแก้ไม่ได้ — แก้โค้ดในเว็บได้เลย
+          <br><br><a class="btn primary" href="#/code/scenes/${esc(name)}.js">🧩 แก้โค้ด scenes/${esc(name)}.js</a></p>`;
         return;
       }
       model = readModel(text);
       savedCode = text;
       manualEdit = generate(model) !== text;
-    } else {
+    }
+    if (init) {
+      model = init.model; dirty = true;
+    } else if (isNew) {
       // ฉากใหม่เริ่มด้วยดาวพื้นหลัง + สมการ 1 บรรทัดให้เห็นภาพ
       model.cmds.push(newCmd('stars'));
       model.cmds.push(newCmd('tex'));
@@ -314,6 +326,8 @@ export function builderPage(app, name) {
     app.innerHTML = `
       <a href="#/scenes" class="back">← ฉากทั้งหมด</a>
       <h1>🎨 ${isNew ? 'สร้างฉากใหม่' : 'แก้ฉาก ' + esc(name)} <small class="muted" style="font-size:1rem">ไม่ต้องเขียนโค้ด</small></h1>
+      <div id="b-draft"></div>
+      ${dev ? '' : '<p class="card draft-note">📱 ตอนนี้ไม่ได้ต่อกับคอม (ไม่ได้รัน server.js) — สร้างและลองเล่นได้ตามปกติ แต่<b>บันทึกลงไฟล์ไม่ได้</b> · กด <b>📝 บันทึกแบบร่าง</b> เก็บไว้ แล้วไปเปิดบนคอมเพื่อบันทึกลงไฟล์</p>'}
       ${manualEdit ? '<p class="card warn">⚠ ไฟล์นี้ถูกแก้โค้ดใน VS Code หลังสร้างจากตัวช่วย — ถ้ากดบันทึกที่นี่ ส่วนที่แก้เองจะหายไป</p>' : ''}
       <div class="card form two">
         <label>ชื่อฉาก <small>ภาษาอังกฤษ ไม่มีเว้นวรรค เช่น parallax</small>
@@ -336,11 +350,21 @@ export function builderPage(app, name) {
           <div class="b-add"><b>＋ เพิ่มคำสั่ง</b>${palette}</div>
         </div>
       </div>
-      <div class="actions sticky"><button id="b-save" class="primary">💾 บันทึกฉาก</button>
+      <div class="actions sticky">${dev ? '<button id="b-save" class="primary">💾 บันทึกฉาก</button>' : ''}
+        <button id="b-draft-btn" class="${dev ? '' : 'primary'}">📝 บันทึกแบบร่าง</button>
         <span class="muted">บันทึกแล้วไปเลือกใช้ในหน้าแก้โจทย์ได้เลย</span></div>`;
 
     const $ = q => app.querySelector(q);
-    if (!isNew) $('#b-name').value = name;
+    if (!isNew) $('#b-name').value = name; else if (init?.name) $('#b-name').value = init.name;
+    bar = draftBar($('#b-draft'), {
+      key: init?.key || draftKey('builder', name), type: 'builder',
+      onOpen: data => restart({ key: bar.key, ...data }),
+    });
+    if (init) bar.markLoaded();
+    $('#b-draft-btn').onclick = () => {
+      const nm = isNew ? $('#b-name').value.trim() : name;
+      bar.save(name, nm || model.desc || 'ฉากใหม่', { name: nm, model: JSON.parse(JSON.stringify(model)) });
+    };
     $('#b-desc').value = model.desc;
     $('#b-desc').oninput = e => { model.desc = e.target.value; changed(); };
     drawGrid();
@@ -368,7 +392,7 @@ export function builderPage(app, name) {
       changed(); renderList();
     };
 
-    $('#b-save').onclick = save;
+    if (dev) $('#b-save').onclick = save;
     renderList();
     run();
   }
@@ -476,7 +500,7 @@ export function builderPage(app, name) {
     const code = generate(model);
     try {
       await api(`scene-save?name=${encodeURIComponent(nm)}${isNew ? '&new=1' : ''}`, { method: 'POST', body: code });
-      dirty = false; savedCode = code; manualEdit = false;
+      dirty = false; savedCode = code; manualEdit = false; bar.clear();
       toast(`บันทึกลง scenes/${nm}.js แล้ว ✓`);
       if (isNew) location.hash = '#/scene/' + nm;
     } catch (e) { toast(e.message, 'err'); }

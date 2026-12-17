@@ -157,6 +157,18 @@ async function api(req, res, url) {
     return json(res, { ok: true, file: rel });
   }
 
+  // บันทึกไฟล์จากหน้าเขียนโค้ดในเว็บ (?new=1 = ห้ามทับไฟล์เดิม)
+  if (m === 'POST' && p === '/api/file') {
+    const rel = q.get('path') || '';
+    const mm = rel.match(/^(questions|lessons|scenes)\/([\w-]+)\.js$/);
+    if (!mm || mm[2].startsWith('_') && !q.get('helper')) throw new HttpError(400, 'ชื่อไฟล์ไม่ถูกต้อง');
+    if (mm[1] === 'scenes' ? !SCENE_RE.test(mm[2]) && !/^_\w+$/.test(mm[2]) : !ID_RE.test(mm[2])) throw new HttpError(400, 'ชื่อไฟล์ไม่ถูกต้อง');
+    if (q.get('new') && await exists(abs(rel))) throw new HttpError(409, 'มีไฟล์ชื่อนี้แล้ว — ตั้งชื่ออื่น');
+    await fsp.writeFile(abs(rel), await readBody(req, 1e6));
+    await rebuildIndexes();
+    return json(res, { ok: true, file: rel });
+  }
+
   if (m === 'POST' && p === '/api/open') {
     const rel = q.get('path') || '';
     if (!/^(questions|lessons|scenes)\/[\w.-]+\.js$/.test(rel) || !(await exists(abs(rel)))) throw new HttpError(404, 'ไม่พบไฟล์');

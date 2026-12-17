@@ -8,6 +8,8 @@ import { editorPage } from './editor.js';
 import { evalPage } from './evalpage.js';
 import { scenesPage, builderPage } from './builder.js';
 import { guidePage } from './guide.js';
+import { codePage } from './code.js';
+import { draftsPage } from './drafts.js';
 
 const app = document.getElementById('app');
 
@@ -23,24 +25,26 @@ document.querySelectorAll('#sidebar nav a').forEach(a => a.addEventListener('cli
 
 // ---------- เปลี่ยนหน้า ----------
 const has = id => id in allQuestions();
-const devOnly = page => (...a) => isDev() ? page(...a)
-  : notFound('หน้านี้ใช้ได้ตอนรัน server.js บนเครื่องตัวเองเท่านั้น');
+// หน้าสร้าง/แก้ไข เปิดได้ทุกที่ (รวมมือถือ) — ไม่มี server = บันทึกได้แค่แบบร่าง
 const ROUTES = [
   [/^#?\/?$/,         () => homePage(),                     'home'],
   [/^#\/folders$/,    () => foldersPage(),                  'folders'],
   [/^#\/q\/(.+)$/,    id => has(id) ? practicePage(app, id) : notFound(), 'folders'],
   [/^#\/solutions$/,  () => solutionsPage(),                'solutions'],
   [/^#\/sol\/(.+)$/,  id => has(id) ? solutionPage(app, id) : notFound(), 'solutions'],
-  [/^#\/add$/,        devOnly(() => editorPage(app)),       'solutions'],
-  [/^#\/edit\/(.+)$/, devOnly(id => has(id) ? editorPage(app, id) : notFound()), 'solutions'],
-  [/^#\/scenes$/,     devOnly(() => scenesPage(app)),       'solutions'],
-  [/^#\/scene\/new$/, devOnly(() => builderPage(app)),      'solutions'],
-  [/^#\/scene\/(.+)$/, devOnly(name => builderPage(app, name)), 'solutions'],
+  [/^#\/add$/,        () => editorPage(app),                'solutions'],
+  [/^#\/edit\/(.+)$/, id => has(id) ? editorPage(app, id) : notFound(), 'solutions'],
+  [/^#\/scenes$/,     () => scenesPage(app),                'solutions'],
+  [/^#\/scene\/new$/, () => builderPage(app),               'solutions'],
+  [/^#\/scene\/(.+)$/, name => builderPage(app, name),      'solutions'],
+  [/^#\/code\/new$/,  () => codePage(app),                  'drafts'],
+  [/^#\/code\/(.+)$/, rel => codePage(app, rel),            'drafts'],
   [/^#\/teach$/,      () => teachPage(app),                 'teach'],
   [/^#\/lesson\/(.+)$/, id => id in allLessons() ? lessonPage(app, id) : notFound(), 'teach'],
-  [/^#\/lesson-add$/, devOnly(() => editorPage(app, null, 'lessons')), 'teach'],
-  [/^#\/lesson-edit\/(.+)$/, devOnly(id => id in allLessons() ? editorPage(app, id, 'lessons') : notFound()), 'teach'],
+  [/^#\/lesson-add$/, () => editorPage(app, null, 'lessons'), 'teach'],
+  [/^#\/lesson-edit\/(.+)$/, id => id in allLessons() ? editorPage(app, id, 'lessons') : notFound(), 'teach'],
   [/^#\/eval$/,       () => evalPage(app),                  'eval'],
+  [/^#\/drafts$/,     () => draftsPage(app),                'drafts'],
   [/^#\/guide$/,      () => guidePage(app),                 'guide'],
 ];
 
@@ -80,7 +84,7 @@ function liveReload() {
     } else if (/^(questions|lessons)\/[^/]+\.js$/.test(file)) {
       await (file.startsWith('lessons/') ? loadLessons() : loadQuestions());
       // ไม่รีเฟรชหน้าที่กำลังพิมพ์อยู่ (ทำโจทย์ / แก้ไข)
-      if (!/^#\/(q|edit|add|scene|lesson-add|lesson-edit)\b/.test(location.hash)) route({ keepScroll: true });
+      if (!/^#\/(q|edit|add|scene|code|lesson-add|lesson-edit)\b/.test(location.hash)) route({ keepScroll: true });
     } else if (file.endsWith('.css')) {
       document.querySelectorAll('link[rel=stylesheet][href^="style"]').forEach(l => l.href = 'style.css?v=' + Date.now());
     } else if (file.startsWith('js/') || file === 'index.html') {

@@ -372,3 +372,24 @@ pre.hl .hl-line:hover { background: #2a2d2e; }
 .g-reset { margin-left: auto; }
 .g-ed { scrollbar-color: #4a4f6a #1e1e1e; scrollbar-width: thin; }
 @media (max-width: 600px) { .guide-table td { overflow-wrap: anywhere; } .guide-table.small td:first-child { white-space: normal; width: 38%; } .g-body { font-size: .95rem; } }
+
+/* ---------- หน้าเขียนโค้ดในเว็บ + แบบร่าง ---------- */
+.code-page { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.code-page.data { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.code-right { position: sticky; top: 12px; display: grid; gap: 10px; }
+.code-ed { border-radius: 10px; border: 1px solid #333; max-height: 72vh; overflow: auto; }
+.code-ed .g-ed-in { min-height: 240px; }
+.snips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.snips button { padding: 5px 10px; font-size: .88rem; }
+.code-right .params { display: flex; align-items: center; gap: 8px; flex: 1; }
+.code-right .params input { flex: 1; min-width: 0; }
+.draft-note { border-left: 4px solid var(--accent); display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.create-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+#c-err code { white-space: pre-wrap; }
+@media (max-width: 900px) {
+  .code-page, .code-page.data { grid-template-columns: 1fr; }
+  .code-right { position: static; order: -1; }
+  .code-ed { max-height: 60vh; }
+}
+@media (max-width: 900px) { .code-page, .code-page.data { grid-template-columns: minmax(0, 1fr); } } .code-left, .code-right { min-width: 0; }
+.draft-note { display: block; } .draft-note.has-btns { display: flex; } .code-right .b-bar { flex-wrap: wrap; } .code-right .params { min-width: 220px; }

@@ -1,6 +1,7 @@
 // หน้าเพิ่ม/แก้ไขโจทย์+เฉลย และบทเรียน (ใช้ได้ตอนรัน server.js)
 // กดบันทึก → server เขียนไฟล์ questions/<ชื่อไฟล์>.js (หรือ lessons/...) และรูปลง <โฟลเดอร์>/images/ ให้เลย
-import { allQuestions, folders, loadQuestions, allLessons, topics, loadLessons, api } from './data.js';
+import { allQuestions, folders, loadQuestions, allLessons, topics, loadLessons, api, isDev } from './data.js';
+import { draftBar, draftKey, takeOpenDraft } from './drafts.js';
 
 // ข้อความ/ที่อยู่ ที่ต่างกันระหว่าง "โจทย์" กับ "บทเรียน"
 const KINDS = {
@@ -71,28 +72,42 @@ function dropZone(el, onFiles) {
 }
 
 export function editorPage(app, id, kind = 'questions') {
+  let stop = () => {};
+  const start = init => { stop(); stop = editorInner(app, id, kind, init, start) || (() => {}); };
+  const opened = takeOpenDraft(kind);
+  start(opened ? { key: opened.key, ...opened.d.data } : null);
+  return () => stop();
+}
+
+// init = ข้อมูลจากแบบร่าง (ถ้ามี) · restart(init) = วาดหน้าใหม่ด้วยแบบร่าง
+function editorInner(app, id, kind, init, restart) {
   const K = KINDS[kind];
   const src = id ? K.all()[id] : null;
+  const dev = isDev();
 
-  // ไฟล์ที่เขียนฉากเป็นฟังก์ชันไว้ในไฟล์ → ต้องแก้ใน VS Code (หน้าเว็บบันทึกโค้ดไม่ได้)
+  // ไฟล์ที่เขียนฉากเป็นฟังก์ชันไว้ในไฟล์ → แก้เป็นโค้ดในเว็บ (ฟอร์มนี้แสดงโค้ดฟังก์ชันไม่ได้)
   if (src?.steps?.some(s => typeof s.scene === 'function')) {
     app.innerHTML = `<a href="${K.list}" class="back">← ${K.listName}</a><h1>✏️ ${esc(src.title)}</h1>
-      <p class="card">${K.noun}นี้มีโค้ดฉากเขียนไว้ในไฟล์โดยตรง จึงแก้ได้ใน VS Code เท่านั้น
-      <br><br><button class="primary" id="open">🧩 เปิด ${kind}/${esc(id)}.js ใน VS Code</button></p>`;
-    app.querySelector('#open').onclick = () => api(`open?path=${kind}/${id}.js`, { method: 'POST' }).catch(e => toast(e.message, 'err'));
+      <p class="card">${K.noun}นี้มีโค้ดฉากเขียนไว้ในไฟล์โดยตรง จึงแก้เป็นโค้ด
+      <br><br><a class="btn primary" href="#/code/${kind}/${esc(id)}.js">🧩 แก้โค้ด ${kind}/${esc(id)}.js ในเว็บ</a></p>`;
     return;
   }
 
-  const q = src ? JSON.parse(JSON.stringify(src)) : { title: '', images: [], steps: [{ text: '' }] };
+  const q = init ? { [K.groupKey]: init.group, title: init.title, [K.bodyKey]: init.body, images: init.images, steps: init.steps }
+    : src ? JSON.parse(JSON.stringify(src)) : { title: '', images: [], steps: [{ text: '' }] };
   let images = [...(q.images || [])];
-  let steps = q.steps.map(s => ({ text: s.text || '', math: s.math || '', image: s.image || '', scene: s.scene || '', params: paramsText(s.params) }));
+  let steps = q.steps.map(s => ({ text: s.text || '', math: s.math || '', image: s.image || '', scene: s.scene || '',
+    params: typeof s.params === 'string' ? s.params : paramsText(s.params) }));
   let scenes = [];
 
   app.innerHTML = `
     <a href="${K.list}" class="back">← ${K.listName}</a>
     ${id ? `<a href="${K.view}${encodeURIComponent(id)}" class="back" style="margin-left:16px">🎬 ดูสไลด์${K.noun}นี้</a>` : ''}
     <div class="page-head"><h1>${id ? `✏️ แก้ไข${K.noun}` : `✏️ เพิ่ม${K.noun}ใหม่`}</h1>
-      ${id ? `<button id="open-file" title="เปิดไฟล์ใน VS Code">🧩 เปิดไฟล์ใน VS Code</button>` : ''}</div>
+      ${id ? `<a class="btn" href="#/code/${kind}/${encodeURIComponent(id)}.js" title="แก้ไฟล์นี้เป็นโค้ดในเว็บ">🧩 แก้เป็นโค้ด</a>` : ''}</div>
+    <div id="draft-box"></div>
+    ${dev ? '' : `<p class="card draft-note">📱 ตอนนี้ไม่ได้ต่อกับคอม (ไม่ได้รัน server.js) — กรอกและดูตัวอย่างสไลด์ได้ แต่<b>บันทึกลงไฟล์และอัปโหลดรูปไม่ได้</b>
+      · กด <b>📝 บันทึกแบบร่าง</b> เก็บไว้ แล้วไปเปิดบนคอมเพื่อบันทึกลงไฟล์ (ย้ายเครื่องด้วย 📤 ส่งออก ในหน้า 📝 แบบร่าง)</p>`}
 
     <div class="card form">
       <div class="two">
@@ -114,22 +129,38 @@ export function editorPage(app, id, kind = 'questions') {
     </div>
 
     <h2>${K.stepsTitle}</h2>
-    <p class="muted">แต่ละสไลด์มี: คำอธิบาย · สมการ · รูป และ/หรือ ภาพเคลื่อนไหว (เขียนโค้ดใน VS Code)</p>
+    <p class="muted">แต่ละสไลด์มี: คำอธิบาย · สมการ · รูป และ/หรือ ภาพเคลื่อนไหว (🎨 ตัวช่วย หรือ 🧩 เขียนโค้ดในเว็บ)</p>
     <div id="steps"></div>
     <button id="add-step">＋ เพิ่มสไลด์</button>
 
     <div class="actions sticky">
       <button id="preview-btn">👁 ดูตัวอย่างสไลด์</button>
-      <button id="save" class="primary">💾 บันทึกลงไฟล์</button>
-      ${id ? `<button id="del" class="danger">🗑 ลบ${K.noun}นี้</button>` : ''}
+      ${dev ? '<button id="save" class="primary">💾 บันทึกลงไฟล์</button>' : ''}
+      <button id="draft-btn" class="${dev ? '' : 'primary'}" title="เก็บงานที่ยังไม่เสร็จไว้ในเบราว์เซอร์นี้">📝 บันทึกแบบร่าง</button>
+      ${id && dev ? `<button id="del" class="danger">🗑 ลบ${K.noun}นี้</button>` : ''}
     </div>
     <div id="preview"></div>`;
 
   const $ = s => app.querySelector(s);
   $('#f-folder').value = q[K.groupKey] || ''; $('#f-title').value = q.title || ''; $('#f-question').value = q[K.bodyKey] || '';
-  if (id) $('#f-id').value = id;
+  if (id) $('#f-id').value = id; else if (init?.fileId) $('#f-id').value = init.fileId;
+
+  // ---------- แบบร่าง ----------
+  const bar = draftBar($('#draft-box'), {
+    key: init?.key || draftKey(kind, id), type: kind,
+    onOpen: data => restart({ key: bar.key, ...data }),
+  });
+  if (init) bar.markLoaded();
+  const snapshot = () => ({
+    group: $('#f-folder').value, fileId: id ? '' : $('#f-id').value, title: $('#f-title').value,
+    body: $('#f-question').value, images: [...images], steps: steps.map(s => ({ ...s })),
+  });
+  $('#draft-btn').onclick = () => bar.save(id, $('#f-title').value.trim(), snapshot());
   const prefix = () => id || $('#f-id').value.trim() || (kind === 'lessons' ? 'l' : 'q');
-  const upload = f => uploadImage(f, prefix(), kind);
+  const upload = f => {
+    if (!dev) throw new Error('อัปโหลดรูปได้เฉพาะบนคอมที่รัน server — บันทึกแบบร่างไว้ แล้วไปใส่รูปบนคอม');
+    return uploadImage(f, prefix(), kind);
+  };
   const busy = async (msg, fn) => { toast(msg, 'info'); try { return await fn(); } catch (e) { toast(e.message, 'err'); } };
 
   // ---------- รูปโจทย์ ----------
@@ -214,22 +245,13 @@ export function editorPage(app, id, kind = 'questions') {
       const rmImg = div.querySelector('.rm-img');
       if (rmImg) rmImg.onclick = () => { s.image = ''; renderSteps(); };
 
-      div.querySelector('.new-scene').onclick = async () => {
-        const name = prompt('ตั้งชื่อฉากใหม่ (ภาษาอังกฤษ ไม่มีเว้นวรรค เช่น parallax, lightCurve)');
-        if (!name) return;
-        try {
-          await api('scene?name=' + encodeURIComponent(name.trim()), { method: 'POST' });
-          scenes = await sceneList();
-          s.scene = name.trim(); renderSteps();
-          toast(`สร้าง scenes/${name.trim()}.js แล้ว — แก้โค้ดใน VS Code แล้วกด Ctrl+S`);
-        } catch (e) { toast(e.message, 'err'); }
-      };
+      // เปิดในแท็บใหม่ บันทึกฉากแล้วกลับมาเลือกในรายการนี้ได้เลย
+      div.querySelector('.new-scene').onclick = () => window.open('#/code/new', '_blank');
       div.querySelector('.build-scene').onclick = () => window.open('#/scene/new', '_blank');
-      // ฉากจากตัวช่วย → เปิดตัวช่วย · ฉากที่เขียนโค้ด → เปิดใน VS Code
+      // ฉากจากตัวช่วย → เปิดตัวช่วย · ฉากที่เขียนโค้ด → เปิดหน้าเขียนโค้ด
       div.querySelector('.open-scene').onclick = async () => {
         const text = await fetch(`scenes/${encodeURIComponent(s.scene)}.js`, { cache: 'no-store' }).then(r => r.text()).catch(() => '');
-        if (isBuilderCode(text)) window.open('#/scene/' + encodeURIComponent(s.scene), '_blank');
-        else api(`open?path=scenes/${encodeURIComponent(s.scene)}.js`, { method: 'POST' }).catch(e => toast(e.message, 'err'));
+        window.open(isBuilderCode(text) ? '#/scene/' + encodeURIComponent(s.scene) : `#/code/scenes/${s.scene}.js`, '_blank');
       };
 
       div.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
@@ -283,7 +305,7 @@ export function editorPage(app, id, kind = 'questions') {
     } catch (e) { toast(e.message, 'err'); }
   };
 
-  $('#save').onclick = async () => {
+  if (dev) $('#save').onclick = async () => {
     try {
       const data = build();
       const fileId = id || $('#f-id').value.trim() || suggestId(data.title);
@@ -291,13 +313,13 @@ export function editorPage(app, id, kind = 'questions') {
       if (!id && fileId in K.all()) throw new Error(`มีไฟล์ ${kind}/${fileId}.js อยู่แล้ว — เปลี่ยนชื่อไฟล์`);
       await api(`question?kind=${kind}&id=` + fileId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
       await K.reload();
+      bar.clear(); // บันทึกลงไฟล์แล้ว แบบร่างไม่จำเป็นอีก
       toast(`บันทึกลง ${kind}/${fileId}.js แล้ว ✓`);
       if (!id) location.hash = K.edit + fileId;
     } catch (e) { toast(e.message, 'err'); }
   };
 
-  if (id) {
-    $('#open-file').onclick = () => api(`open?path=${kind}/${id}.js`, { method: 'POST' }).catch(e => toast(e.message, 'err'));
+  if (id && dev) {
     $('#del').onclick = async () => {
       if (!confirm(`ลบ${K.noun} "${q.title}" และรูปของ${K.noun}นี้ออกจากโปรเจกต์?`)) return;
       const imgs = [...(q.images || []), ...q.steps.map(s => s.image).filter(Boolean)];
