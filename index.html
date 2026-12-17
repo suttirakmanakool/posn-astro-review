@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ทวน สอวน. ดาราศาสตร์</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <script>
+    // ตั้งสถานะเมนูพับก่อนวาดหน้า (กันเมนูกระตุกตอนโหลด)
+    var s = localStorage.getItem('sidebar-collapsed');
+    if (s === '1' || (s === null && innerWidth < 700)) document.body.classList.add('collapsed');
+  </script>
+  <aside id="sidebar">
+    <div class="side-top">
+      <button id="toggle" aria-label="พับ/กางเมนู" title="พับ/กางเมนู">☰</button>
+      <a href="#/" class="brand tx">🔭 สอวน. ดาราศาสตร์</a>
+    </div>
+    <nav>
+      <a href="#/"          data-nav="home"      title="หน้าแรก"><span class="ic">🏠</span><span class="tx">หน้าแรก</span></a>
+      <a href="#/folders"   data-nav="folders"   title="แฟ้มโจทย์"><span class="ic">📁</span><span class="tx">แฟ้มโจทย์</span></a>
+      <a href="#/solutions" data-nav="solutions" title="เฉลย"><span class="ic">🎬</span><span class="tx">เฉลย</span></a>
+      <a href="#/eval"      data-nav="eval"      title="ประเมิน"><span class="ic">🕸️</span><span class="tx">ประเมิน</span></a>
+      <a href="#/guide"     data-nav="guide"     title="คู่มือทำเฉลย"><span class="ic">📖</span><span class="tx">คู่มือทำเฉลย</span></a>
+    </nav>
+  </aside>
+  <div class="scrim" onclick="document.getElementById('toggle').click()"></div>
+  <main id="app"></main>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

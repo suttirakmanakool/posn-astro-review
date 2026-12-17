@@ -1,0 +1,155 @@
+{
+  // ตัวช่วยพิมพ์โค้ดฉากใน VS Code: พิมพ์คำไทย (หรืออังกฤษในวงเล็บ) แล้วกด Tab
+  // กด Tab ต่อเพื่อกระโดดไปช่องถัดไป
+  // ดูคำอธิบาย + ตัวอย่างทุกคำสั่งได้ที่เมนู 📖 คู่มือทำเฉลย ในหน้าเว็บ
+  "มุมมอง 3 มิติ (view3d)": {
+    "scope": "javascript",
+    "prefix": ["สามมิติ", "3มิติ", "view3d"],
+    "body": ["const v = s.view3d({ scale: ${1:120}, yaw: ${2:-35}, pitch: ${3:20} });", "$0"],
+    "description": "สร้างมุมมอง 3 มิติ แล้ววาดด้วย v.point / v.line / v.circle / v.sphere"
+  },
+  "ทรงกลมท้องฟ้า + ขอบฟ้า": {
+    "scope": "javascript",
+    "prefix": ["ทรงกลมฟ้า", "celestial"],
+    "body": [
+      "const v = s.view3d({ scale: 130, yaw: -55, pitch: 18 });",
+      "await s.grow(v.sphere(1));",
+      "const horizon = v.circle([0, 0, 0], [0, 0, 1], 1, { stroke: s.color.good });",
+      "await s.draw(horizon, 1.2);",
+      "v.text(s.sph(1.15, 0, 0), 'N', { color: s.color.good });",
+      "v.text([0, 0, 1.15], 'จุดเหนือศีรษะ', { size: 13, color: s.color.muted });",
+      "$0"
+    ],
+    "description": "ทรงกลมท้องฟ้าพร้อมเส้นขอบฟ้า"
+  },
+  "จุด/ดาว 3 มิติ": {
+    "scope": "javascript",
+    "prefix": ["จุด3มิติ", "ดาว3มิติ", "point3d"],
+    "body": ["const ${1:star} = v.point(s.sph(1, ${2:มุมทิศ}, ${3:มุมเงย}), { r: 7 });", "await s.grow($1);"],
+    "description": "จุดบนทรงกลม: s.sph(รัศมี, มุมรอบแกนตั้ง, มุมเงย)"
+  },
+  "วงกลม 3 มิติ": {
+    "scope": "javascript",
+    "prefix": ["วงกลม3มิติ", "circle3d"],
+    "body": ["const ${1:ring} = v.circle([0, 0, 0], [${2:0}, ${3:0}, ${4:1}], ${5:1}, { stroke: s.color.${6|accent,sun,good,warn,purple,text|} });", "await s.draw($1, 1);"],
+    "description": "วงกลมในอวกาศ (ศูนย์กลาง, ทิศตั้งฉาก, รัศมี) — ด้านหลังเป็นเส้นประอัตโนมัติ"
+  },
+  "เส้น 3 มิติ": {
+    "scope": "javascript",
+    "prefix": ["เส้น3มิติ", "line3d"],
+    "body": ["await s.draw(v.${1|line,arrow|}(${2:[0, 0, 0]}, ${3:[1, 0, 0]}, { stroke: s.color.${4|sun,accent,good,warn|} }));"],
+    "description": "เส้น/ลูกศร 3 มิติ"
+  },
+  "มุม 3 มิติ": {
+    "scope": "javascript",
+    "prefix": ["มุม3มิติ", "angle3d"],
+    "body": ["await s.draw(v.angle([0, 0, 0], ${1:ทิศA}, ${2:ทิศB}, ${3:0.4}));"],
+    "description": "ส่วนโค้งบอกมุมระหว่างสองทิศ (เช่น มุมเงย)"
+  },
+  "หมุนมุมมอง 3 มิติ": {
+    "scope": "javascript",
+    "prefix": ["หมุนมุมมอง", "rotateTo"],
+    "body": ["await v.rotateTo({ yaw: ${1:20}, pitch: ${2:30} }, ${3:2});"],
+    "description": "หมุนกล้องไปมุมใหม่ (v.spin(20) = หมุนตลอด)"
+  },
+  "ฉากใหม่ (scene)": {
+    "scope": "javascript",
+    "prefix": ["ฉากใหม่", "scene"],
+    "body": [
+      "export const info = { desc: '${1:ฉากนี้แสดงอะไร}' };",
+      "",
+      "/** @param {import('../js/anim.js').Stage} s */",
+      "export default async function (s) {",
+      "  s.stars();",
+      "  $0",
+      "}"
+    ],
+    "description": "โครงฉากใหม่ทั้งไฟล์"
+  },
+  "วงกลม (circle)": {
+    "scope": "javascript", "prefix": ["วงกลม", "circle"],
+    "body": ["const ${1:ball} = s.circle(${2:320}, ${3:180}, ${4:20}, { fill: s.color.${5|accent,sun,good,warn,purple,text,muted|} });", "await s.grow($1);"],
+    "description": "วาดวงกลมที่ (x, y) รัศมี r แล้วขยายขึ้นมา"
+  },
+  "ดาวฤกษ์ (star)": {
+    "scope": "javascript", "prefix": ["ดาว", "star"],
+    "body": ["const ${1:star} = s.star(${2:320}, ${3:180}, ${4:14});", "await s.grow($1);"],
+    "description": "ดาวฤกษ์มีแสงเรือง"
+  },
+  "สมการ (tex)": {
+    "scope": "javascript", "prefix": ["สมการ", "tex"],
+    "body": ["const ${1:eq} = s.tex(${2:320}, ${3:60}, '${4:T^2 = a^3}', { size: ${5:28} });", "await s.write($1);"],
+    "description": "เขียนสมการ LaTeX (ใน '' ต้องใช้ \\\\ แทน \\)"
+  },
+  "ข้อความ (text)": {
+    "scope": "javascript", "prefix": ["ข้อความ", "text"],
+    "body": ["const ${1:label} = s.text(${2:320}, ${3:300}, '${4:ข้อความ}', { size: ${5:20} });", "await s.write($1);"],
+    "description": "ข้อความภาษาไทย"
+  },
+  "เส้น / ลูกศร (line, arrow)": {
+    "scope": "javascript", "prefix": ["เส้น", "ลูกศร", "arrow"],
+    "body": ["const ${1:arr} = s.${2|arrow,line|}(${3:160}, ${4:180}, ${5:480}, ${6:180}, { stroke: s.color.${7|text,accent,muted,sun,good,warn|} });", "await s.draw($1, ${8:0.8});"],
+    "description": "เส้นจาก (x1,y1) ไป (x2,y2) แล้วลากให้ปรากฏ"
+  },
+  "วงโคจร (orbit)": {
+    "scope": "javascript", "prefix": ["วงโคจร", "orbit"],
+    "body": [
+      "const ${1:o} = s.orbit({ cx: ${2:300}, cy: ${3:180}, a: ${4:210}, e: ${5:0.6} });",
+      "await s.all(s.draw($1.path, 1.4), s.grow($1.sun));",
+      "s.loop(t => $1.place($1.ast, t / ${6:6}));   // โคจรตลอด รอบละ $6 วินาที"
+    ],
+    "description": "วงโคจรวงรี + ดวงอาทิตย์ + ดาวเคราะห์โคจรตามกฎเคปเลอร์"
+  },
+  "กราฟ (plot)": {
+    "scope": "javascript", "prefix": ["กราฟ", "plot"],
+    "body": [
+      "s.axes({ xLabel: '${1:x}', yLabel: '${2:y}' });",
+      "const ${3:graph} = s.plot(x => ${4:x * x}, { x: [${5:0}, ${6:3}], y: [${7:0}, ${8:9}] });",
+      "await s.draw($3, 1.5);"
+    ],
+    "description": "แกน x-y + กราฟฟังก์ชัน"
+  },
+  "เลื่อนไปที่ (moveTo)": {
+    "scope": "javascript", "prefix": ["เลื่อน", "moveTo"],
+    "body": ["await s.moveTo(${1:ball}, ${2:480}, ${3:180}, ${4:1});"],
+    "description": "เลื่อนรูปไปที่ (x, y) ในกี่วินาที"
+  },
+  "พร้อมกัน (all)": {
+    "scope": "javascript", "prefix": ["พร้อมกัน", "all"],
+    "body": ["await s.all(", "  ${1:s.grow(a)},", "  ${2:s.fadeIn(b)},", ");"],
+    "description": "เล่นหลายอย่างพร้อมกัน"
+  },
+  "รอ (wait)": {
+    "scope": "javascript", "prefix": ["รอ", "wait"],
+    "body": ["await s.wait(${1:1});"],
+    "description": "รอกี่วินาที"
+  },
+  "จางหาย (fadeOut)": {
+    "scope": "javascript", "prefix": ["จางหาย", "fadeOut"],
+    "body": ["await s.fadeOut(${1:obj});"],
+    "description": "ค่อยๆ จางหาย"
+  },
+  "ตัวเลขวิ่ง (count)": {
+    "scope": "javascript", "prefix": ["ตัวเลขวิ่ง", "count"],
+    "body": [
+      "const ${1:num} = s.text(${2:320}, ${3:320}, '', { size: 22, color: s.color.good });",
+      "await s.count($1, ${4:0}, ${5:8}, ${6:1.5}, v => `${7:t} = \\${v.toFixed(${8:1})} ${9:ปี}`);"
+    ],
+    "description": "ข้อความตัวเลขวิ่งจากค่าหนึ่งไปอีกค่า"
+  },
+  "เปลี่ยนสมการ (retex)": {
+    "scope": "javascript", "prefix": ["เปลี่ยนสมการ", "retex"],
+    "body": ["await s.retex(${1:eq}, '${2:T = 8}');"],
+    "description": "เปลี่ยนสมการเดิมเป็นสมการใหม่"
+  },
+  "วนตลอด (loop)": {
+    "scope": "javascript", "prefix": ["วนตลอด", "loop"],
+    "body": ["s.loop(t => {", "  // t = เวลาเป็นวินาที", "  $0", "});"],
+    "description": "ทำซ้ำทุกเฟรมจนเปลี่ยนสไลด์ (ไม่ต้อง await)"
+  },
+  "โคจรรอบจุด (revolve)": {
+    "scope": "javascript", "prefix": ["โคจรรอบ", "revolve"],
+    "body": ["s.revolve(${1:planet}, ${2:320}, ${3:180}, ${4:120}, ${5:4});"],
+    "description": "ให้รูปวิ่งเป็นวงกลมรอบ (x, y) รัศมี r รอบละกี่วินาที"
+  }
+}
