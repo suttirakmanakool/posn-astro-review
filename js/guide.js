@@ -571,8 +571,14 @@ function itemHTML(sec, it, k) {
               : it.slides ? it.slides.map((_, j) => `<button class="${j ? '' : 'primary'}" data-run="${id}" data-k="${j}">${j ? '' : '▶ '}สไลด์ ${j + 1}${j ? ' →' : ''}</button>`).join('')
               : `<button class="primary" data-run="${id}">▶ ลองเล่น</button>`}
             <button data-copy="${id}">📋 คัดลอก</button>
+            <button class="g-reset" data-reset="${id}" hidden title="กลับเป็นโค้ดตัวอย่างเดิม">↺ คืนค่าเดิม</button>
           </div>
-          ${codes.map((c, j) => `<pre class="hl" data-pre="${j}" ${j ? 'hidden' : ''}>${highlight(c)}</pre>`).join('')}
+          ${codes.map((c, j) => `
+          <div class="g-ed" data-pre="${j}" ${j ? 'hidden' : ''}><div class="g-ed-in">
+            <pre class="hl" aria-hidden="true">${highlight(c)}</pre>
+            <textarea data-ta="${j}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"
+              aria-label="โค้ดตัวอย่าง แก้ได้">${esc(c)}</textarea>
+          </div></div>`).join('')}
           <div class="g-stage" id="st-${id}" hidden><div class="slides"><div class="stage"><svg></svg><button class="replay" title="เล่นใหม่">↻</button></div></div></div>
         </div>` : ''}
     </div>`;
@@ -586,7 +592,7 @@ export function guidePage(app) {
   app.innerHTML = `
     <div class="page-head"><h1>📖 คู่มือการทำเฉลยด้วยโค้ด</h1>
       <input id="g-search" placeholder="🔍 ค้นหาคำสั่ง เช่น วงกลม, เลื่อน, 3 มิติ" style="max-width:320px"></div>
-    <p class="muted">ทุกตัวอย่างกด <b>▶ ลองเล่น</b> ดูผลได้ทันที · กด <b>📋 คัดลอก</b> แล้ววางในไฟล์ฉากใน VS Code (วางภายใน <code>export default async function (s) { ... }</code>)</p>
+    <p class="muted">ทุกตัวอย่างกด <b>▶ ลองเล่น</b> ดูผลได้ทันที · <b>แตะที่โค้ดเพื่อแก้</b> (เปลี่ยนสี ตัวเลข ข้อความ) แล้วกด ▶ อีกครั้ง (คอม: Ctrl+Enter) · ใช้บนมือถือได้ ไม่บันทึกลงไฟล์ — กด ↺ คืนค่าเดิมได้เสมอ · กด <b>📋 คัดลอก</b> แล้ววางในไฟล์ฉากใน VS Code (วางภายใน <code>export default async function (s) { ... }</code>)</p>
     <div class="guide">
       <nav class="g-toc">${SECTIONS.map(sec => `<a href="javascript:void 0" data-go="${sec.id}">${sec.title}</a>`).join('')}</nav>
       <div class="g-body">${SECTIONS.map(sec => `
@@ -612,7 +618,8 @@ export function guidePage(app) {
     item.querySelectorAll('[data-run][data-k]').forEach(b => b.classList.toggle('primary', +b.dataset.k === k));
     const svg = box.querySelector('svg');
     try {
-      const url = URL.createObjectURL(new Blob([toModule(it.slides ? it.slides[k] : it.code)], { type: 'text/javascript' }));
+      const code = item.querySelector(`[data-ta="${k}"]`).value; // โค้ดที่ผู้ใช้แก้ในหน้าเว็บ
+      const url = URL.createObjectURL(new Blob([toModule(code)], { type: 'text/javascript' }));
       const mod = await import(url);
       URL.revokeObjectURL(url);
       playScene(mod.default, svg, {}, { carry });
@@ -624,9 +631,32 @@ export function guidePage(app) {
   });
   app.querySelectorAll('.g-stage .replay').forEach(b => b.onclick = () => { const box = b.closest('.g-stage'); run(box.id.slice(3), +(box.dataset.k || 0)); });
   app.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
-    const it = all[b.dataset.copy], k = +(app.querySelector('#st-' + b.dataset.copy).dataset.k || 0);
-    await navigator.clipboard.writeText(it.slides ? it.slides[k] : it.code);
+    const item = b.closest('.g-item'), k = +(app.querySelector('#st-' + b.dataset.copy).dataset.k || 0);
+    await navigator.clipboard.writeText(item.querySelector(`[data-ta="${k}"]`).value);
     toast('คัดลอกแล้ว — วางในไฟล์ฉากได้เลย');
+  });
+
+  // ---------- แก้โค้ดในหน้าเว็บ: พิมพ์ในช่อง → สีอัปเดตตาม · Ctrl+Enter = เล่น ----------
+  const original = ta => { const it = all[ta.closest('.g-item').querySelector('[data-copy]').dataset.copy]; return it.slides ? it.slides[+ta.dataset.ta] : it.code; };
+  const refresh = ta => {
+    ta.previousElementSibling.innerHTML = highlight(ta.value);
+    const item = ta.closest('.g-item');
+    item.querySelector('.g-reset').hidden = ![...item.querySelectorAll('[data-ta]')].some(t => t.value !== original(t));
+  };
+  app.querySelectorAll('[data-ta]').forEach(ta => {
+    ta.oninput = () => refresh(ta);
+    ta.onkeydown = e => {
+      if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); ta.setRangeText('  ', ta.selectionStart, ta.selectionEnd, 'end'); refresh(ta); }
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        const item = ta.closest('.g-item'), btn = item.querySelector(`[data-run][data-k="${ta.dataset.ta}"]`) || item.querySelector('[data-run]');
+        btn?.click();
+      }
+    };
+  });
+  app.querySelectorAll('[data-reset]').forEach(b => b.onclick = () => {
+    b.closest('.g-item').querySelectorAll('[data-ta]').forEach(ta => { ta.value = original(ta); refresh(ta); });
+    toast('คืนค่าโค้ดเดิมแล้ว');
   });
   app.querySelectorAll('[data-go]').forEach(a => a.onclick = () =>
     app.querySelector('#g-' + a.dataset.go).scrollIntoView({ behavior: 'smooth', block: 'start' }));
