@@ -675,5 +675,17 @@ export function guidePage(app) {
 }
 
 // ใช้ตอนทดสอบ: รายการโค้ดตัวอย่างทั้งหมด
+// ทุกตัวอย่างในคู่มือ สำหรับช่องค้นหาคำสั่งในหน้าเขียนโค้ด (Ctrl+Space)
+// whole = โค้ดเป็นไฟล์เต็ม (มี import/export) → ใช้แทนทั้งไฟล์ ไม่ใช่แทรก
+const plain = h => (h || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+export const guideSnippets = () => SECTIONS.flatMap(sec => sec.items.filter(it => it.code || it.slides).map(it => {
+  const code = it.slides ? it.slides[0] : it.code;
+  return {
+    sec: sec.title, fn: it.fn, desc: plain(it.desc), code,
+    params: (it.params || []).map(([k, v]) => `${k} ${plain(v)}`).join(' '),
+    whole: /^\s*(import|export)\s/m.test(code),
+  };
+}));
+
 export const allExamples = () => SECTIONS.flatMap(sec => sec.items.filter(it => (it.code || it.slides) && it.run !== false)
   .flatMap(it => (it.slides || [it.code]).map(c => ({ sec: sec.id, fn: it.fn, code: toModule(c) }))));

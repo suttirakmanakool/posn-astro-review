@@ -2,6 +2,7 @@
 // ช่องพิมพ์โปร่งใสวางทับโค้ดที่ระบายสีแล้ว → พิมพ์ไป สีเปลี่ยนตาม
 import { esc } from './util.js';
 import { highlight } from './highlight.js';
+import { openPalette } from './palette.js';
 
 /**
  * box = กล่องที่จะใส่ช่องโค้ด · opts.onChange(code) · opts.onRun() (Ctrl+Enter) · opts.onSave() (Ctrl+S)
@@ -25,6 +26,7 @@ export function codeEditor(box, code, { onChange = () => {}, onRun = () => {}, o
     const mod = e.ctrlKey || e.metaKey;
     if (e.key === 'Enter' && mod) { e.preventDefault(); onRun(); return; }
     if (e.key.toLowerCase() === 's' && mod) { e.preventDefault(); onSave(); return; }
+    if (mod && (e.code === 'Space' || e.key === ' ' || e.key.toLowerCase() === 'k')) { e.preventDefault(); palette(); return; }
     if (e.key === 'Tab') {
       e.preventDefault();
       const { selectionStart: a, selectionEnd: b } = ta;
@@ -43,7 +45,26 @@ export function codeEditor(box, code, { onChange = () => {}, onRun = () => {}, o
     }
   });
 
-  return {
+  // 🔍 ค้นหาคำสั่งจากคู่มือ: คำที่พิมพ์ค้างไว้หน้าเคอร์เซอร์ (เช่น "วงกลม" หรือ "s.cir") = คำค้นเริ่มต้น
+  function palette() {
+    const pos = ta.selectionStart;
+    const word = ta.value.slice(0, pos).match(/[\w.฀-๿]*$/)[0];
+    const query = word.replace(/^s\./, '');
+    openPalette(it => {
+      ta.focus();
+      if (!it) { ta.setSelectionRange(pos, pos); return; }
+      if (it.whole) {
+        if (!confirm(`"${it.fn}" เป็นตัวอย่างแบบไฟล์เต็ม — แทนโค้ดทั้งหมดในช่องนี้ด้วยตัวอย่างนี้?\n(ถ้าไม่ต้องการ กด ยกเลิก แล้วคัดลอกบางส่วนจากคู่มือแทน)`)) return;
+        ta.select(); put(it.code); return;
+      }
+      ta.setSelectionRange(pos - word.length, pos);
+      ta.setRangeText('', pos - word.length, pos, 'end');
+      api.insert(it.code);
+    }, { query });
+  }
+
+  const api = {
+    palette,
     get value() { return ta.value; },
     set value(v) { ta.value = v; paint(); },
     /** แทรกโค้ดที่เคอร์เซอร์ (ขึ้นบรรทัดใหม่ เยื้องตามบรรทัดปัจจุบัน) */
@@ -56,6 +77,7 @@ export function codeEditor(box, code, { onChange = () => {}, onRun = () => {}, o
     focus: () => ta.focus(),
     textarea: ta,
   };
+  return api;
 }
 
 /** เปลี่ยน import แบบ './x.js' ให้เป็นที่อยู่เต็ม เพื่อรันโค้ดจากในหน้าเว็บได้ (base = ที่อยู่ไฟล์จริง) */

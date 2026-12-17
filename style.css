@@ -393,3 +393,28 @@ pre.hl .hl-line:hover { background: #2a2d2e; }
 }
 @media (max-width: 900px) { .code-page, .code-page.data { grid-template-columns: minmax(0, 1fr); } } .code-left, .code-right { min-width: 0; }
 .draft-note { display: block; } .draft-note.has-btns { display: flex; } .code-right .b-bar { flex-wrap: wrap; } .code-right .params { min-width: 220px; }
+
+/* ---------- 🔍 ช่องค้นหาคำสั่งจากคู่มือ ---------- */
+.palette-wrap { position: fixed; inset: 0; z-index: 200; background: rgba(5, 8, 20, .55); display: flex; justify-content: center; align-items: flex-start; padding: 8vh 12px 12px; }
+.palette { width: min(980px, 100%); max-height: 80vh; display: flex; flex-direction: column; background: var(--card, #151a2e); border: 1px solid var(--accent); border-radius: 12px; box-shadow: 0 20px 60px rgba(0,0,0,.5); overflow: hidden; }
+.pal-q { margin: 10px; font-size: 1.05rem; padding: 10px 12px; }
+.pal-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); min-height: 0; flex: 1; border-top: 1px solid #2a3150; }
+.pal-list { list-style: none; margin: 0; padding: 4px; overflow: auto; border-right: 1px solid #2a3150; }
+.pal-list li { padding: 7px 10px; border-radius: 8px; cursor: pointer; display: grid; gap: 2px; }
+.pal-list li.on { background: rgba(124, 196, 255, .16); outline: 1px solid rgba(124, 196, 255, .4); }
+.pal-list li b { color: #dcdcaa; font-size: .9rem; overflow-wrap: anywhere; }
+.pal-list li small { color: var(--muted); font-size: .8rem; }
+.pal-tag { font-size: .7rem; background: #4a3b10; color: #ffd27a; padding: 1px 6px; border-radius: 6px; }
+.pal-prev { padding: 10px 12px; overflow: auto; }
+.pal-prev p { margin: 0 0 8px; }
+.pal-prev pre.hl { max-height: 40vh; overflow: auto; }
+.pal-foot { padding: 6px 12px; border-top: 1px solid #2a3150; font-size: .8rem; }
+.snips kbd { font-size: .72rem; opacity: .8; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; margin-left: 4px; }
+@media (max-width: 700px) {
+  .palette-wrap { padding: 8px; }
+  .palette { max-height: 92vh; }
+  .pal-body { grid-template-columns: 1fr; grid-template-rows: minmax(120px, 1fr) auto; }
+  .pal-list { border-right: 0; border-bottom: 1px solid #2a3150; }
+  .pal-prev pre.hl { max-height: 26vh; }
+  .snips kbd { display: none; }
+}

@@ -17,7 +17,7 @@
     (function () {
       var v = '?v=' + Date.now(), map = {};
       ['app', 'data', 'util', 'scenes', 'anim', 'practice', 'radar', 'editor', 'evalpage',
-       'builder', 'guide', 'highlight', 'lessons', 'drafts', 'codeedit', 'code'].forEach(function (n) { map['./js/' + n + '.js'] = './js/' + n + '.js' + v; });
+       'builder', 'guide', 'highlight', 'lessons', 'drafts', 'codeedit', 'code', 'palette'].forEach(function (n) { map['./js/' + n + '.js'] = './js/' + n + '.js' + v; });
       map['./scenes/_orbit.js'] = './scenes/_orbit.js' + v;
       var im = document.createElement('script');
       im.type = 'importmap';

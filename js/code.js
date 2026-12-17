@@ -81,9 +81,10 @@ function page(app, rel, init, restart) {
         <input id="c-name" class="mono" placeholder="เช่น lightCurve"></label></div>` : ''}
       <div class="code-page ${isScene ? '' : 'data'}">
         <div class="code-left">
-          ${isScene ? `<div class="snips">${SNIPPETS.map(([l], i) => `<button data-snip="${i}">${l}</button>`).join('')}</div>` : ''}
+          ${isScene ? `<div class="snips"><button id="c-pal" class="primary" title="ค้นหาคำสั่งทั้งหมดจากคู่มือ (Ctrl+Space)">🔍 ค้นหาคำสั่ง <kbd>Ctrl+Space</kbd></button>${SNIPPETS.map(([l], i) => `<button data-snip="${i}">${l}</button>`).join('')}</div>` : ''}
           <div id="c-ed"></div>
-          <p class="muted tip">⌨️ Ctrl+Enter = เล่น · Ctrl+S = บันทึก · Tab = เยื้อง${isScene ? ' · ปุ่มด้านบน = แทรกคำสั่งที่เคอร์เซอร์' : ''}</p>
+          <p class="muted tip">⌨️ <b>Ctrl+Space</b> (หรือ Ctrl+K) = ค้นหาคำสั่งจากคู่มือ — พิมพ์คำค้างไว้ก่อนกดได้ เช่น <code>วงกลม</code> แล้วกด Ctrl+Space
+            · Ctrl+Enter = เล่น · Ctrl+S = บันทึก · Tab = เยื้อง</p>
         </div>
         <div class="code-right">
           ${isScene ? `<div class="slides"><div class="stage"><svg id="c-svg"></svg><button class="replay" title="เล่นใหม่">↻</button></div></div>
@@ -120,6 +121,7 @@ function page(app, rel, init, restart) {
     dirty = !!init && init.code !== savedCode; state();
 
     app.querySelectorAll('[data-snip]').forEach(b => b.onclick = () => ed.insert(SNIPPETS[+b.dataset.snip][1]));
+    $('#c-pal')?.addEventListener('click', () => ed.palette());
     $('#c-run').onclick = run;
     if (isScene) {
       $('.replay').onclick = run;
