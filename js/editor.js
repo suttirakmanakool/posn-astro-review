@@ -1,6 +1,24 @@
-// หน้าเพิ่ม/แก้ไขโจทย์และสไลด์เฉลย (ใช้ได้ตอนรัน server.js)
-// กดบันทึก → server เขียนไฟล์ questions/<ชื่อไฟล์>.js และรูปลง questions/images/ ให้เลย
-import { allQuestions, folders, loadQuestions, api } from './data.js';
+// หน้าเพิ่ม/แก้ไขโจทย์+เฉลย และบทเรียน (ใช้ได้ตอนรัน server.js)
+// กดบันทึก → server เขียนไฟล์ questions/<ชื่อไฟล์>.js (หรือ lessons/...) และรูปลง <โฟลเดอร์>/images/ ให้เลย
+import { allQuestions, folders, loadQuestions, allLessons, topics, loadLessons, api } from './data.js';
+
+// ข้อความ/ที่อยู่ ที่ต่างกันระหว่าง "โจทย์" กับ "บทเรียน"
+const KINDS = {
+  questions: {
+    all: allQuestions, groups: folders, reload: loadQuestions, groupKey: 'folder', bodyKey: 'question',
+    list: '#/solutions', listName: 'เฉลยทั้งหมด', view: '#/sol/', edit: '#/edit/', noun: 'โจทย์',
+    groupLabel: 'แฟ้ม', groupPh: 'เช่น กลศาสตร์ท้องฟ้า', titleLabel: 'ชื่อโจทย์', titlePh: 'เช่น คาบของดาวเคราะห์น้อย',
+    bodyLabel: 'โจทย์ (ข้อความ)', bodyHint: 'ใส่สมการใน $...$ ได้ · ถ้ามีรูปโจทย์แล้วจะเว้นว่างก็ได้', imgLabel: 'รูปโจทย์',
+    stepsTitle: '🎬 สไลด์เฉลย', idPh: 'เช่น 2566-r1-q5', bodyRequired: true,
+  },
+  lessons: {
+    all: allLessons, groups: topics, reload: loadLessons, groupKey: 'topic', bodyKey: 'intro',
+    list: '#/teach', listName: 'การสอนทั้งหมด', view: '#/lesson/', edit: '#/lesson-edit/', noun: 'บทเรียน',
+    groupLabel: 'หัวข้อ', groupPh: 'เช่น กลศาสตร์ท้องฟ้า', titleLabel: 'ชื่อบทเรียน', titlePh: 'เช่น 1. กฎของเคปเลอร์ (ใส่เลขนำหน้าเพื่อเรียงลำดับ)',
+    bodyLabel: 'บทนำ / จุดประสงค์', bodyHint: 'ไม่บังคับ · ขึ้นเหนือสไลด์ · ใส่สมการใน $...$ ได้', imgLabel: 'รูปประกอบบทนำ',
+    stepsTitle: '🧑‍🏫 สไลด์การสอน', idPh: 'เช่น kepler-laws', bodyRequired: false,
+  },
+};
 import { esc, tex, toast } from './util.js';
 import { sceneList } from './scenes.js';
 import { slideshow } from './practice.js';
@@ -22,7 +40,7 @@ function suggestId(title) {
 }
 
 // ย่อรูปใหญ่ให้ไม่เกิน 1600px (รูปถ่ายจากแท็บเล็ต/มือถือมักใหญ่มาก) แล้วอัปโหลด
-async function uploadImage(file, prefix) {
+async function uploadImage(file, prefix, dir = 'questions') {
   if (!file.type.startsWith('image/')) throw new Error('รองรับเฉพาะไฟล์รูป');
   let blob = file, ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
   if (ext !== 'gif') {
@@ -39,7 +57,7 @@ async function uploadImage(file, prefix) {
   }
   if (!['png', 'jpg', 'webp', 'gif'].includes(ext)) throw new Error('รองรับเฉพาะ png, jpg, webp, gif');
   const name = `${prefix}-${Date.now().toString(36)}${rand()}.${ext}`;
-  return (await api('upload?name=' + encodeURIComponent(name), { method: 'POST', body: blob })).path;
+  return (await api(`upload?kind=${dir}&name=` + encodeURIComponent(name), { method: 'POST', body: blob })).path;
 }
 
 // ปุ่มเลือกรูป + ลากมาวาง → เรียก onFiles(files)
@@ -52,41 +70,42 @@ function dropZone(el, onFiles) {
   el.ondrop = e => { e.preventDefault(); el.classList.remove('over'); onFiles([...e.dataTransfer.files]); };
 }
 
-export function editorPage(app, id) {
-  const src = id ? allQuestions()[id] : null;
+export function editorPage(app, id, kind = 'questions') {
+  const K = KINDS[kind];
+  const src = id ? K.all()[id] : null;
 
-  // โจทย์ที่เขียนฉากเป็นฟังก์ชันไว้ในไฟล์ → ต้องแก้ใน VS Code (หน้าเว็บบันทึกโค้ดไม่ได้)
+  // ไฟล์ที่เขียนฉากเป็นฟังก์ชันไว้ในไฟล์ → ต้องแก้ใน VS Code (หน้าเว็บบันทึกโค้ดไม่ได้)
   if (src?.steps?.some(s => typeof s.scene === 'function')) {
-    app.innerHTML = `<a href="#/solutions" class="back">← เฉลยทั้งหมด</a><h1>✏️ ${esc(src.title)}</h1>
-      <p class="card">ข้อนี้มีโค้ดฉากเขียนไว้ในไฟล์โจทย์โดยตรง จึงแก้ได้ใน VS Code เท่านั้น
-      <br><br><button class="primary" id="open">🧩 เปิด questions/${esc(id)}.js ใน VS Code</button></p>`;
-    app.querySelector('#open').onclick = () => api(`open?path=questions/${id}.js`, { method: 'POST' }).catch(e => toast(e.message, 'err'));
+    app.innerHTML = `<a href="${K.list}" class="back">← ${K.listName}</a><h1>✏️ ${esc(src.title)}</h1>
+      <p class="card">${K.noun}นี้มีโค้ดฉากเขียนไว้ในไฟล์โดยตรง จึงแก้ได้ใน VS Code เท่านั้น
+      <br><br><button class="primary" id="open">🧩 เปิด ${kind}/${esc(id)}.js ใน VS Code</button></p>`;
+    app.querySelector('#open').onclick = () => api(`open?path=${kind}/${id}.js`, { method: 'POST' }).catch(e => toast(e.message, 'err'));
     return;
   }
 
-  const q = src ? JSON.parse(JSON.stringify(src)) : { folder: '', title: '', question: '', images: [], steps: [{ text: '' }] };
+  const q = src ? JSON.parse(JSON.stringify(src)) : { title: '', images: [], steps: [{ text: '' }] };
   let images = [...(q.images || [])];
   let steps = q.steps.map(s => ({ text: s.text || '', math: s.math || '', image: s.image || '', scene: s.scene || '', params: paramsText(s.params) }));
   let scenes = [];
 
   app.innerHTML = `
-    <a href="#/solutions" class="back">← เฉลยทั้งหมด</a>
-    ${id ? `<a href="#/sol/${encodeURIComponent(id)}" class="back" style="margin-left:16px">🎬 ดูสไลด์ข้อนี้</a>` : ''}
-    <div class="page-head"><h1>${id ? '✏️ แก้ไขโจทย์' : '✏️ เพิ่มโจทย์ใหม่'}</h1>
-      ${id ? `<button id="open-file" title="เปิดไฟล์โจทย์ใน VS Code">🧩 เปิดไฟล์ใน VS Code</button>` : ''}</div>
+    <a href="${K.list}" class="back">← ${K.listName}</a>
+    ${id ? `<a href="${K.view}${encodeURIComponent(id)}" class="back" style="margin-left:16px">🎬 ดูสไลด์${K.noun}นี้</a>` : ''}
+    <div class="page-head"><h1>${id ? `✏️ แก้ไข${K.noun}` : `✏️ เพิ่ม${K.noun}ใหม่`}</h1>
+      ${id ? `<button id="open-file" title="เปิดไฟล์ใน VS Code">🧩 เปิดไฟล์ใน VS Code</button>` : ''}</div>
 
     <div class="card form">
       <div class="two">
-        <label>แฟ้ม <small>พิมพ์ชื่อใหม่ = สร้างแฟ้มใหม่</small>
-          <input id="f-folder" list="folder-list" placeholder="เช่น กลศาสตร์ท้องฟ้า"></label>
+        <label>${K.groupLabel} <small>พิมพ์ชื่อใหม่ = สร้าง${K.groupLabel}ใหม่</small>
+          <input id="f-folder" list="folder-list" placeholder="${K.groupPh}"></label>
         <label>ชื่อไฟล์ <small>${id ? 'เปลี่ยนไม่ได้' : 'a-z 0-9 - (เว้นว่าง = ตั้งให้)'}</small>
-          <input id="f-id" class="mono" placeholder="เช่น 2566-r1-q5" ${id ? 'disabled' : ''}></label>
+          <input id="f-id" class="mono" placeholder="${K.idPh}" ${id ? 'disabled' : ''}></label>
       </div>
-      <datalist id="folder-list">${Object.keys(folders()).map(f => `<option value="${esc(f)}">`).join('')}</datalist>
-      <label>ชื่อโจทย์ <input id="f-title" placeholder="เช่น คาบของดาวเคราะห์น้อย"></label>
-      <label>โจทย์ (ข้อความ) <small>ใส่สมการใน $...$ ได้ · ถ้ามีรูปโจทย์แล้วจะเว้นว่างก็ได้</small>
+      <datalist id="folder-list">${Object.keys(K.groups()).map(f => `<option value="${esc(f)}">`).join('')}</datalist>
+      <label>${K.titleLabel} <input id="f-title" placeholder="${K.titlePh}"></label>
+      <label>${K.bodyLabel} <small>${K.bodyHint}</small>
         <textarea id="f-question" rows="3"></textarea></label>
-      <div class="lbl">รูปโจทย์ <small>เลือกไฟล์ · ลากมาวาง · หรือกด Ctrl+V วางภาพที่แคปไว้</small></div>
+      <div class="lbl">${K.imgLabel} <small>เลือกไฟล์ · ลากมาวาง · หรือกด Ctrl+V วางภาพที่แคปไว้</small></div>
       <div class="drop" id="q-drop">
         <div class="thumbs" id="q-thumbs"></div>
         <button class="pick" type="button">＋ เพิ่มรูป</button>
@@ -94,7 +113,7 @@ export function editorPage(app, id) {
       </div>
     </div>
 
-    <h2>🎬 สไลด์เฉลย</h2>
+    <h2>${K.stepsTitle}</h2>
     <p class="muted">แต่ละสไลด์มี: คำอธิบาย · สมการ · รูป และ/หรือ ภาพเคลื่อนไหว (เขียนโค้ดใน VS Code)</p>
     <div id="steps"></div>
     <button id="add-step">＋ เพิ่มสไลด์</button>
@@ -102,14 +121,15 @@ export function editorPage(app, id) {
     <div class="actions sticky">
       <button id="preview-btn">👁 ดูตัวอย่างสไลด์</button>
       <button id="save" class="primary">💾 บันทึกลงไฟล์</button>
-      ${id ? '<button id="del" class="danger">🗑 ลบโจทย์นี้</button>' : ''}
+      ${id ? `<button id="del" class="danger">🗑 ลบ${K.noun}นี้</button>` : ''}
     </div>
     <div id="preview"></div>`;
 
   const $ = s => app.querySelector(s);
-  $('#f-folder').value = q.folder || ''; $('#f-title').value = q.title || ''; $('#f-question').value = q.question || '';
+  $('#f-folder').value = q[K.groupKey] || ''; $('#f-title').value = q.title || ''; $('#f-question').value = q[K.bodyKey] || '';
   if (id) $('#f-id').value = id;
-  const prefix = () => id || $('#f-id').value.trim() || 'q';
+  const prefix = () => id || $('#f-id').value.trim() || (kind === 'lessons' ? 'l' : 'q');
+  const upload = f => uploadImage(f, prefix(), kind);
   const busy = async (msg, fn) => { toast(msg, 'info'); try { return await fn(); } catch (e) { toast(e.message, 'err'); } };
 
   // ---------- รูปโจทย์ ----------
@@ -119,7 +139,7 @@ export function editorPage(app, id) {
     $('#q-thumbs').querySelectorAll('button').forEach(b => b.onclick = () => { images.splice(+b.dataset.k, 1); renderImages(); });
   }
   const addQuestionImages = files => busy('กำลังอัปโหลดรูป...', async () => {
-    for (const f of files) images.push(await uploadImage(f, prefix()));
+    for (const f of files) images.push(await upload(f));
     renderImages(); toast('เพิ่มรูปแล้ว ✓');
   });
   dropZone($('#q-drop'), addQuestionImages);
@@ -189,7 +209,7 @@ export function editorPage(app, id) {
       showMath(); hint();
 
       dropZone(div.querySelector('.drop'), files => busy('กำลังอัปโหลดรูป...', async () => {
-        s.image = await uploadImage(files[0], prefix()); renderSteps();
+        s.image = await upload(files[0]); renderSteps();
       }));
       const rmImg = div.querySelector('.rm-img');
       if (rmImg) rmImg.onclick = () => { s.image = ''; renderSteps(); };
@@ -233,10 +253,11 @@ export function editorPage(app, id) {
   // ---------- รวมข้อมูลจากฟอร์ม ----------
   function build() {
     const out = {
-      folder: $('#f-folder').value.trim(),
+      [K.groupKey]: $('#f-folder').value.trim(),
       title: $('#f-title').value.trim(),
-      question: $('#f-question').value.trim(),
     };
+    const body = $('#f-question').value.trim();
+    if (body || K.bodyRequired) out[K.bodyKey] = body;
     if (images.length) out.images = images;
     out.steps = steps.map((s, k) => {
       const o = { text: s.text.trim() };
@@ -247,8 +268,8 @@ export function editorPage(app, id) {
       catch { throw new Error(`สไลด์ ${k + 1}: "ค่าที่ส่งให้ฉาก" เขียนไม่ถูก (ตัวอย่าง { a: 4 })`); }
       return o;
     });
-    if (!out.folder || !out.title) throw new Error('กรอก แฟ้ม และ ชื่อโจทย์ ให้ครบ');
-    if (!out.question && !images.length) throw new Error('ใส่ข้อความโจทย์ หรือ รูปโจทย์ อย่างน้อยหนึ่งอย่าง');
+    if (!out[K.groupKey] || !out.title) throw new Error(`กรอก ${K.groupLabel} และ ${K.titleLabel} ให้ครบ`);
+    if (K.bodyRequired && !body && !images.length) throw new Error('ใส่ข้อความโจทย์ หรือ รูปโจทย์ อย่างน้อยหนึ่งอย่าง');
     if (out.steps.some(s => !s.text && !s.math && !s.image && !s.scene)) throw new Error('มีสไลด์ที่ว่างอยู่ — ใส่เนื้อหาหรือลบสไลด์นั้น');
     return out;
   }
@@ -267,22 +288,22 @@ export function editorPage(app, id) {
       const data = build();
       const fileId = id || $('#f-id').value.trim() || suggestId(data.title);
       if (!ID_RE.test(fileId)) throw new Error('ชื่อไฟล์ใช้ได้เฉพาะ a-z 0-9 และ -');
-      if (!id && fileId in allQuestions()) throw new Error(`มีไฟล์ questions/${fileId}.js อยู่แล้ว — เปลี่ยนชื่อไฟล์`);
-      await api('question?id=' + fileId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
-      await loadQuestions();
-      toast(`บันทึกลง questions/${fileId}.js แล้ว ✓`);
-      if (!id) location.hash = '#/edit/' + fileId;
+      if (!id && fileId in K.all()) throw new Error(`มีไฟล์ ${kind}/${fileId}.js อยู่แล้ว — เปลี่ยนชื่อไฟล์`);
+      await api(`question?kind=${kind}&id=` + fileId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+      await K.reload();
+      toast(`บันทึกลง ${kind}/${fileId}.js แล้ว ✓`);
+      if (!id) location.hash = K.edit + fileId;
     } catch (e) { toast(e.message, 'err'); }
   };
 
   if (id) {
-    $('#open-file').onclick = () => api(`open?path=questions/${id}.js`, { method: 'POST' }).catch(e => toast(e.message, 'err'));
+    $('#open-file').onclick = () => api(`open?path=${kind}/${id}.js`, { method: 'POST' }).catch(e => toast(e.message, 'err'));
     $('#del').onclick = async () => {
-      if (!confirm(`ลบโจทย์ "${q.title}" และรูปของข้อนี้ออกจากโปรเจกต์?`)) return;
+      if (!confirm(`ลบ${K.noun} "${q.title}" และรูปของ${K.noun}นี้ออกจากโปรเจกต์?`)) return;
       const imgs = [...(q.images || []), ...q.steps.map(s => s.image).filter(Boolean)];
       try {
-        await api('question?id=' + id, { method: 'DELETE', body: JSON.stringify({ images: imgs }) });
-        await loadQuestions(); toast('ลบแล้ว'); location.hash = '#/solutions';
+        await api(`question?kind=${kind}&id=` + id, { method: 'DELETE', body: JSON.stringify({ images: imgs }) });
+        await K.reload(); toast('ลบแล้ว'); location.hash = K.list;
       } catch (e) { toast(e.message, 'err'); }
     };
   }

@@ -47,10 +47,14 @@ function readBody(req, limit, raw = false) {
   });
 }
 
-// questions/index.json และ scenes/index.json = รายชื่อไฟล์ .js (ยกเว้นที่ขึ้นต้นด้วย _)
+// questions / lessons (บทเรียน) ใช้ API ชุดเดียวกัน เลือกด้วย ?kind=lessons
+const kindDir = q => (q.get('kind') === 'lessons' ? 'lessons' : 'questions');
+
+// <โฟลเดอร์>/index.json = รายชื่อไฟล์ .js (ยกเว้นที่ขึ้นต้นด้วย _)
 // GitHub Pages อ่านรายชื่อโฟลเดอร์เองไม่ได้ จึงต้องมีไฟล์นี้ (สร้างอัตโนมัติ)
 async function rebuildIndexes() {
-  for (const dir of ['questions', 'scenes']) {
+  for (const dir of ['questions', 'lessons', 'scenes']) {
+    await fsp.mkdir(abs(dir), { recursive: true });
     const names = (await fsp.readdir(abs(dir)))
       .filter(f => f.endsWith('.js') && !f.startsWith('_')).map(f => f.slice(0, -3)).sort();
     const file = abs(`${dir}/index.json`), text = JSON.stringify(names, null, 2) + '\n';
@@ -74,7 +78,7 @@ fs.watch(ROOT, { recursive: true }, (_ev, f) => {
   clearTimeout(timers.get(f));
   timers.set(f, setTimeout(async () => {
     timers.delete(f);
-    if (/^(questions|scenes)\/[^/]+\.js$/.test(f)) await rebuildIndexes().catch(() => {});
+    if (/^(questions|lessons|scenes)\/[^/]+\.js$/.test(f)) await rebuildIndexes().catch(() => {});
     for (const c of clients) c.write(`data: ${f}\n\n`);
   }, 120));
 });
@@ -102,33 +106,33 @@ async function api(req, res, url) {
   }
 
   if (m === 'POST' && p === '/api/question') {
-    const id = q.get('id') || '';
+    const id = q.get('id') || '', dir = kindDir(q);
     if (!ID_RE.test(id)) throw new HttpError(400, 'ชื่อไฟล์ใช้ได้เฉพาะ a-z 0-9 และ - (ขึ้นต้นด้วยตัวอักษรหรือตัวเลข)');
     const data = JSON.parse(await readBody(req, 2e6));
-    const text = '// แก้ได้ทั้งในหน้าเว็บ (เฉลย → ✏️) และใน VS Code\n'
+    const text = `// แก้ได้ทั้งในหน้าเว็บ (${dir === 'lessons' ? 'การสอน' : 'เฉลย'} → ✏️) และใน VS Code\n`
       + `export default ${JSON.stringify(data, null, 2)};\n`;
-    await fsp.writeFile(abs(`questions/${id}.js`), text);
+    await fsp.writeFile(abs(`${dir}/${id}.js`), text);
     await rebuildIndexes();
-    return json(res, { ok: true, file: `questions/${id}.js` });
+    return json(res, { ok: true, file: `${dir}/${id}.js` });
   }
 
   if (m === 'DELETE' && p === '/api/question') {
-    const id = q.get('id') || '';
+    const id = q.get('id') || '', dir = kindDir(q);
     if (!ID_RE.test(id)) throw new HttpError(400, 'bad id');
     const { images = [] } = JSON.parse((await readBody(req, 1e5)) || '{}');
-    await fsp.unlink(abs(`questions/${id}.js`)).catch(() => {});
-    for (const img of images) if (/^questions\/images\/[^/\\]+$/.test(img)) await fsp.unlink(abs(img)).catch(() => {});
+    await fsp.unlink(abs(`${dir}/${id}.js`)).catch(() => {});
+    for (const img of images) if (/^(questions|lessons)\/images\/[^/\\]+$/.test(img)) await fsp.unlink(abs(img)).catch(() => {});
     await rebuildIndexes();
     return json(res, { ok: true });
   }
 
   if (m === 'POST' && p === '/api/upload') {
-    const name = q.get('name') || '';
+    const name = q.get('name') || '', dir = kindDir(q);
     if (!IMG_RE.test(name)) throw new HttpError(400, 'รองรับเฉพาะรูป png, jpg, webp, gif');
     const buf = await readBody(req, 15e6, true);
-    await fsp.mkdir(abs('questions/images'), { recursive: true });
-    await fsp.writeFile(abs(`questions/images/${name}`), buf);
-    return json(res, { ok: true, path: `questions/images/${name}` });
+    await fsp.mkdir(abs(`${dir}/images`), { recursive: true });
+    await fsp.writeFile(abs(`${dir}/images/${name}`), buf);
+    return json(res, { ok: true, path: `${dir}/images/${name}` });
   }
 
   if (m === 'POST' && p === '/api/scene') {
@@ -155,7 +159,7 @@ async function api(req, res, url) {
 
   if (m === 'POST' && p === '/api/open') {
     const rel = q.get('path') || '';
-    if (!/^(questions|scenes)\/[\w.-]+\.js$/.test(rel) || !(await exists(abs(rel)))) throw new HttpError(404, 'ไม่พบไฟล์');
+    if (!/^(questions|lessons|scenes)\/[\w.-]+\.js$/.test(rel) || !(await exists(abs(rel)))) throw new HttpError(404, 'ไม่พบไฟล์');
     await openInCode(rel);
     return json(res, { ok: true });
   }

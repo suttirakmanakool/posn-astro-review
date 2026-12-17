@@ -20,16 +20,42 @@ const ATTR = { width: 'stroke-width', dash: 'stroke-dasharray', cls: 'class', ca
 const norm = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null).map(([k, v]) => [ATTR[k] || k, v]));
 const lerp = (a, b, t) => a + (b - a) * t;
 
-/** @param {SVGSVGElement} svg */
-export function createStage(svg) {
+/**
+ * สร้างเวที
+ * from = เวทีของสไลด์ก่อนหน้า (ต่อเนื่อง): รูปที่ฉากใหม่สร้างซ้ำแบบเดิมเป๊ะ จะใช้ตัวเดิมต่อ
+ * (อยู่ตำแหน่ง/ขนาด/สีเดิม ไม่วาดใหม่) ส่วนรูปที่ฉากใหม่ไม่ใช้จะค่อยๆ จางหายไป
+ * @param {SVGSVGElement} svg
+ */
+export function createStage(svg, { from = null } = {}) {
   const W = 640, H = 360;
-  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-  svg.innerHTML = `<defs><marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-    <path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>`;
+  if (!from) {
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.innerHTML = `<defs><marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker></defs>`;
+  }
   const root = document.createElementNS(NS, 'g');
   svg.appendChild(root);
   let stopped = false;
   const never = new Promise(() => {}); // เมื่อเปลี่ยนสไลด์ ฉากเดิมจะค้างอยู่ที่นี่และถูกทิ้งไป
+
+  // ---- ความต่อเนื่องข้ามสไลด์ ----
+  const ctx = from ? from.ctx : { clock0: null, views: [] }; // นาฬิกาเดียวกันตลอดชุดสไลด์
+  const pool = from ? from.made.filter(m => m.el.isConnected) : []; // รูปจากสไลด์ก่อน ที่รอให้ใช้ต่อ
+  const made = [];          // รูปที่ฉากนี้สร้าง (ส่งต่อให้สไลด์ถัดไป)
+  const active = new Set(); // tween ที่กำลังเล่น
+  let viewNo = 0;
+  const claim = (sig, parent) => {
+    const k = pool.findIndex(m => m.sig === sig);
+    if (k < 0) return null;
+    const { el } = pool.splice(k, 1)[0];
+    if (el.__fading) { el.style.transition = ''; el.style.opacity = el.__fading.op; el.__fading = null; }
+    el.__carried = true; el.__intro = true;
+    parent.appendChild(el); // เรียงลำดับซ้อนตามฉากใหม่
+    return el;
+  };
+  // รูปที่ยกมาจากสไลด์ก่อน: คำสั่ง "ปรากฏ" ครั้งแรก (hide/fadeIn/grow/draw/write) ข้ามไปเลย เพราะเห็นอยู่แล้ว
+  const isIntro = el => el.__carried && el.__intro;
+  const skip = el => { el.__intro = false; return stopped ? never : Promise.resolve(); };
 
   /** สีสำเร็จรูป */
   const color = {
@@ -40,16 +66,40 @@ export function createStage(svg) {
   const s = {
     /** ความกว้างเวที (640) */ W,
     /** ความสูงเวที (360) */ H,
-    root, color, ease,
+    root, color, ease, svg, ctx, made,
     get stopped() { return stopped; },
-    stop() { stopped = true; root.remove(); },
+    /** หยุดฉาก · keep = เก็บภาพไว้ให้สไลด์ถัดไปใช้ต่อ (ภาพที่กำลังปรากฏจะถูกทำให้เสร็จทันที) */
+    stop(keep = false) {
+      stopped = true;
+      if (keep) for (const t of active) if (t.intro) t.fn(t.e(1), 1);
+      active.clear();
+      if (!keep) root.remove();
+    },
+    /** (ใช้ภายใน) เริ่มจางรูปจากสไลด์ก่อนที่ฉากนี้ไม่ได้ใช้ */
+    release() {
+      if (!from) return;
+      for (const { el } of pool) {
+        if (!el.isConnected || el.__fading) continue;
+        el.__fading = { op: el.style.opacity };
+        el.style.transition = 'opacity .5s'; el.style.opacity = 0;
+      }
+      setTimeout(() => {
+        for (const { el } of pool.splice(0)) if (el.__fading) el.remove();
+        from.root.remove();
+      }, 600);
+    },
 
     // ======================= วาด =======================
     /** สร้าง element SVG ใดก็ได้ (ขั้นสูง) */
-    add(tag, attrs = {}, parent = root) {
-      const e = document.createElementNS(NS, tag);
-      for (const [k, v] of Object.entries(norm(attrs))) e.setAttribute(k, v);
-      parent.appendChild(e);
+    add(tag, attrs = {}, parent = root, content = '') {
+      const a = norm(attrs), sig = tag + JSON.stringify(a) + content;
+      let e = claim(sig, parent);
+      if (!e) {
+        e = document.createElementNS(NS, tag);
+        for (const [k, v] of Object.entries(a)) e.setAttribute(k, v);
+        parent.appendChild(e);
+      }
+      made.push({ el: e, sig });
       return e;
     },
     /** กลุ่ม — ใช้รวมหลายรูปให้ขยับพร้อมกัน */
@@ -87,14 +137,14 @@ export function createStage(svg) {
       const t = s.add('text', {
         x, y, fill: c, 'font-size': size, 'font-weight': weight, 'text-anchor': anchor,
         'dominant-baseline': 'middle', 'font-family': 'Sarabun, sans-serif', ...o,
-      });
+      }, root, String(str));
       t.textContent = str;
       return t;
     },
 
     /** สมการ LaTeX กึ่งกลางที่ (x, y) · ตัวอย่าง: s.tex(320, 60, 'T^2 = a^3', { size: 30 }) */
     tex(x, y, latex, { size = 22, color: c = color.text, w = 600, h = 90 } = {}) {
-      const fo = s.add('foreignObject', { x: x - w / 2, y: y - h / 2, height: h });
+      const fo = s.add('foreignObject', { x: x - w / 2, y: y - h / 2, height: h }, root, `${latex}|${size}|${c}|${w}`);
       fo.setAttribute('width', w);
       fo.innerHTML = `<div xmlns="http://www.w3.org/1999/xhtml" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:${c};font-size:${size}px">${
         katex.renderToString(latex, { throwOnError: false, strict: false })}</div>`;
@@ -149,11 +199,17 @@ export function createStage(svg) {
       const ast = s.circle(...pos(0), 6, { fill: planetColor, style: 'filter: drop-shadow(0 0 5px #9fc8ff)' });
       return {
         cx, cy, a, b, e, sunX, path, glow, sun, label: lbl, ast, planet: ast, pos,
-        place(el, phase) { const [x, y] = pos(phase); el.setAttribute('cx', x); el.setAttribute('cy', y); },
-        arc(p) {
-          const pts = [];
-          for (let k = 0; k <= 160 * p; k++) pts.push(pos(k / 160));
-          pts.push(pos(p));
+        place(el, phase) {
+          const [x, y] = pos(phase); el.setAttribute('cx', x); el.setAttribute('cy', y);
+          el.dataset.phase = ((phase % 1) + 1) % 1; // จำตำแหน่งไว้ ให้สไลด์ถัดไปโคจรต่อได้
+        },
+        /** เฟสปัจจุบัน (0–1) ของดาว — ใช้ให้สไลด์ถัดไปเริ่มต่อจากเดิม เช่น const p0 = o.phase() */
+        phase: (el = ast) => +(el.dataset.phase || 0),
+        /** เส้นทางโคจร: arc(p) = จากเฟส 0 ถึง p · arc(p0, p1) = จาก p0 ถึง p1 */
+        arc(p0, p1) {
+          if (p1 === undefined) [p0, p1] = [0, p0];
+          const n = Math.max(1, Math.ceil(160 * Math.abs(p1 - p0))), pts = [];
+          for (let k = 0; k <= n; k++) pts.push(pos(p0 + (p1 - p0) * k / n));
           return 'M' + pts.map(q => q.map(n => n.toFixed(1)).join(',')).join(' L');
         },
       };
@@ -161,15 +217,16 @@ export function createStage(svg) {
 
     // ======================= เวลา =======================
     /** ทำอะไรก็ได้เป็นเวลา dur วินาที: fn(t) ถูกเรียกทุกเฟรม t วิ่งจาก 0 → 1 */
-    tween(dur, fn, e = ease.inOut) {
+    tween(dur, fn, e = ease.inOut, intro = false) {
       if (stopped) return never;
       return new Promise(res => {
-        const t0 = performance.now();
+        const t0 = performance.now(), job = { fn, e, intro };
+        active.add(job);
         const f = now => {
           if (stopped) return;
           const p = Math.min((now - t0) / 1000 / Math.max(dur, 0.001), 1);
           fn(e(p), p);
-          if (p < 1) requestAnimationFrame(f); else res();
+          if (p < 1) requestAnimationFrame(f); else { active.delete(job); res(); }
         };
         requestAnimationFrame(f);
       });
@@ -178,10 +235,14 @@ export function createStage(svg) {
     wait: sec => s.tween(sec, () => {}),
     /** เล่นหลายอย่างพร้อมกัน · ตัวอย่าง: await s.all(s.grow(a), s.fadeIn(b)) */
     all: (...ps) => (stopped ? never : Promise.all(ps)),
-    /** วนทำตลอดจนเปลี่ยนสไลด์ (ไม่ต้อง await) — fn(เวลาเป็นวินาที) */
+    /**
+     * วนทำตลอดจนเปลี่ยนสไลด์ (ไม่ต้อง await) — fn(t) โดย t = เวลา (วินาที)
+     * นาฬิกานับต่อเนื่องข้ามสไลด์ในชุดเดียวกัน → ของที่โคจร/กะพริบอยู่จะไม่กลับไปเริ่มใหม่
+     */
     loop(fn) {
-      const t0 = performance.now();
-      const f = now => { if (stopped) return; fn((now - t0) / 1000); requestAnimationFrame(f); };
+      if (stopped) return;
+      ctx.clock0 ??= performance.now();
+      const f = now => { if (stopped) return; fn(Math.max(0, now - ctx.clock0) / 1000); requestAnimationFrame(f); };
       requestAnimationFrame(f);
     },
 
@@ -189,9 +250,17 @@ export function createStage(svg) {
     /** แสดงทันที */
     show(el) { el.style.opacity = 1; return el; },
     /** ซ่อนทันที */
-    hide(el) { el.style.opacity = 0; return el; },
+    hide(el) { if (!isIntro(el)) el.style.opacity = 0; return el; },
     /** ค่อยๆ ปรากฏ */
-    fadeIn(el, dur = 0.6) { el.style.opacity = 0; return s.tween(dur, t => el.style.opacity = t); },
+    fadeIn(el, dur = 0.6) {
+      if (isIntro(el)) {
+        const o0 = parseFloat(el.style.opacity);
+        if (!(o0 < 0.99)) return skip(el);
+        el.__intro = false;
+        return s.tween(0.3, t => el.style.opacity = lerp(o0, 1, t), ease.inOut, true);
+      }
+      el.style.opacity = 0; return s.tween(dur, t => el.style.opacity = t, ease.inOut, true);
+    },
     /** ค่อยๆ จางหาย */
     fadeOut(el, dur = 0.5) {
       const o0 = +(el.style.opacity || 1);
@@ -199,25 +268,30 @@ export function createStage(svg) {
     },
     /** เขียนขึ้นมา: จางเข้า + ลอยขึ้นเล็กน้อย (เหมาะกับข้อความ/สมการ) */
     write(el, dur = 0.8) {
+      if (isIntro(el)) return s.fadeIn(el);
       el.style.opacity = 0;
-      return s.tween(dur, t => { el.style.opacity = t; el.style.transform = `translateY(${(1 - t) * 12}px)`; }, ease.out)
-        .then(() => el.style.transform = '');
+      return s.tween(dur, (t, p) => {
+        el.style.opacity = t; el.style.transform = p >= 1 ? '' : `translateY(${(1 - t) * 12}px)`;
+      }, ease.out, true);
     },
     /** ลากเส้นให้ปรากฏทีละนิด (ใช้กับเส้น วงกลม วงรี กราฟ และกลุ่ม/วัตถุ 3 มิติ) */
     draw(el, dur = 1) {
-      if (el.tagName === 'g') return Promise.all([...el.children].filter(c => c.getTotalLength).map(c => s.draw(c, dur)));
+      if (el.tagName === 'g') { el.__intro = false; return s.all(...[...el.children].filter(c => c.getTotalLength).map(c => s.draw(c, dur))); }
+      if (isIntro(el)) return skip(el);
       const len = el.getTotalLength ? el.getTotalLength() : 1000;
       const dash = el.getAttribute('stroke-dasharray');
       el.style.strokeDasharray = len; el.style.strokeDashoffset = len;
-      return s.tween(dur, t => el.style.strokeDashoffset = len * (1 - t)).then(() => {
-        el.style.strokeDasharray = dash || ''; el.style.strokeDashoffset = '';
-      });
+      return s.tween(dur, (t, p) => {
+        el.style.strokeDashoffset = len * (1 - t);
+        if (p >= 1) { el.style.strokeDasharray = dash || ''; el.style.strokeDashoffset = ''; }
+      }, ease.inOut, true);
     },
     /** ขยายจากจุดศูนย์กลาง (เด้งเล็กน้อย) */
     grow(el, dur = 0.6) {
+      if (isIntro(el)) return skip(el);
       el.style.transformBox = 'fill-box'; el.style.transformOrigin = 'center';
       el.style.transform = 'scale(0)';
-      return s.tween(dur, t => el.style.transform = `scale(${t})`, ease.back).then(() => el.style.transform = '');
+      return s.tween(dur, (t, p) => el.style.transform = p >= 1 ? '' : `scale(${t})`, ease.back, true);
     },
     /** ย้ายจุดกึ่งกลางของรูปไปที่ (x, y) ทันที */
     place(el, x, y) {
@@ -288,6 +362,10 @@ export function createStage(svg) {
      */
     view3d({ x: ox = 320, y: oy = 185, scale = 120, yaw = -35, pitch = 20 } = {}) {
       const rad = Math.PI / 180, objs = [];
+      // ต่อเนื่องข้ามสไลด์: มุมมองเดียวกับสไลด์ก่อน → เริ่มจากมุมกล้องที่หมุนค้างไว้
+      const vNo = viewNo++, vSig = JSON.stringify([ox, oy, scale, yaw, pitch]), saved = ctx.views[vNo];
+      if (from && saved?.sig === vSig) ({ yaw, pitch } = saved.now());
+      ctx.views[vNo] = { sig: vSig, now: () => ({ yaw, pitch }) };
       const norm3 = a => { const l = Math.hypot(...a) || 1; return a.map(q => q / l); };
       const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
       const fmt = (x, y) => `${x.toFixed(1)},${y.toFixed(1)}`;
@@ -411,8 +489,8 @@ export function createStage(svg) {
         },
         /** หมุนรอบตัวเองตลอด (องศาต่อวินาที) — ไม่ต้อง await */
         spin(degPerSec = 20) {
-          let last = 0;
-          s.loop(t => { yaw += (t - last) * degPerSec; last = t; v.render(); });
+          let last = null;
+          s.loop(t => { yaw += (t - (last ?? t)) * degPerSec; last = t; v.render(); });
         },
         /** เลื่อนจุด/ข้อความ 3 มิติไปที่ p ในเวลา dur วินาที */
         moveTo(el, p, dur = 1) {

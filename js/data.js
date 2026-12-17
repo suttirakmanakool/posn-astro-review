@@ -1,33 +1,39 @@
-// ข้อมูลโจทย์: questions/index.json บอกรายชื่อไฟล์ → โหลด questions/<ชื่อ>.js ทีละไฟล์
+// ข้อมูลโจทย์/บทเรียน: <โฟลเดอร์>/index.json บอกรายชื่อไฟล์ → โหลด <โฟลเดอร์>/<ชื่อ>.js ทีละไฟล์
 let QUESTIONS = {};
+let LESSONS = {};
 let DEV = false;
 
 export async function init() {
   // มี server.js รันอยู่ = โหมดนักพัฒนา (เพิ่ม/แก้โจทย์ได้) · บน GitHub Pages = อ่านอย่างเดียว
   DEV = await fetch('api/ping').then(r => r.ok).catch(() => false);
-  await loadQuestions();
+  await Promise.all([loadQuestions(), loadLessons()]);
 }
 
-export async function loadQuestions() {
+async function loadDir(dir) {
   const v = Date.now();
-  const ids = await fetch(`questions/index.json?v=${v}`).then(r => r.json()).catch(() => []);
-  const loaded = await Promise.all(ids.map(id => import(`../questions/${id}.js?v=${v}`)
+  const ids = await fetch(`${dir}/index.json?v=${v}`).then(r => r.json()).catch(() => []);
+  const loaded = await Promise.all(ids.map(id => import(`../${dir}/${id}.js?v=${v}`)
     .then(m => [id, m.default])
-    .catch(e => { console.error(`โหลดโจทย์ ${id} ไม่ได้:`, e); return null; })));
-  QUESTIONS = Object.fromEntries(loaded.filter(Boolean));
+    .catch(e => { console.error(`โหลด ${dir}/${id}.js ไม่ได้:`, e); return null; })));
+  return Object.fromEntries(loaded.filter(Boolean));
 }
+export async function loadQuestions() { QUESTIONS = await loadDir('questions'); }
+export async function loadLessons() { LESSONS = await loadDir('lessons'); }
 
 export const allQuestions = () => QUESTIONS;
+export const allLessons = () => LESSONS;
 export const isDev = () => DEV;
 
-// { ชื่อแฟ้ม: [[id, q], ...] } เรียงตามชื่อโจทย์
-export function folders() {
+// จัดกลุ่ม { ชื่อกลุ่ม: [[id, item], ...] } เรียงตามชื่อ (เลขนำหน้าเรียงแบบตัวเลข: 2 มาก่อน 10)
+function groupBy(items, key, none) {
   const out = {};
-  const sorted = Object.entries(QUESTIONS)
+  const sorted = Object.entries(items)
     .sort(([, a], [, b]) => String(a.title).localeCompare(String(b.title), 'th', { numeric: true }));
-  for (const [id, q] of sorted) (out[q.folder || 'ไม่มีแฟ้ม'] ??= []).push([id, q]);
+  for (const [id, q] of sorted) (out[q[key] || none] ??= []).push([id, q]);
   return out;
 }
+export const folders = () => groupBy(QUESTIONS, 'folder', 'ไม่มีแฟ้ม');
+export const topics = () => groupBy(LESSONS, 'topic', 'ทั่วไป');
 
 // เรียก API ของ server.js
 export async function api(path, opts = {}) {

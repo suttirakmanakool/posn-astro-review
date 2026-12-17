@@ -278,7 +278,7 @@ await s.write(s.text(320, 220, 'นับ 2'));` },
         code: R`const a = s.circle(160, 180, 30, { fill: s.color.accent });
 const b = s.circle(480, 180, 30, { fill: s.color.sun });
 await s.all(s.grow(a), s.grow(b), s.write(s.text(320, 260, 'พร้อมกัน')));` },
-      { fn: 's.loop(t => { ... })', desc: 'ทำซ้ำทุกเฟรมตลอดจนเปลี่ยนสไลด์ · t = เวลาเป็นวินาที (ไม่ต้อง await)',
+      { fn: 's.loop(t => { ... })', desc: 'ทำซ้ำทุกเฟรมตลอดจนเปลี่ยนสไลด์ · t = เวลาเป็นวินาที (ไม่ต้อง await) · <b>t นับต่อเนื่องข้ามสไลด์</b> — ของที่โคจร/หมุนด้วย loop จึงไม่กลับไปเริ่มใหม่เมื่อกดสไลด์ถัดไป',
         code: R`const c = s.circle(320, 180, 20, { fill: s.color.good });
 s.loop(t => c.setAttribute('r', 20 + 15 * Math.sin(3 * t)));` },
       { fn: 'await s.tween(วินาที, t => { ... }, ความเร็ว)', desc: 'ทำอะไรก็ได้ตาม t ที่วิ่งจาก 0 → 1 ในเวลาที่กำหนด (ใช้สร้างการเคลื่อนไหวแบบใหม่เอง)',

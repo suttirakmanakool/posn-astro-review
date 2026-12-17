@@ -334,3 +334,20 @@ pre.hl .hl-line:hover { background: #2a2d2e; }
 .hl-br0 { color: #ffd700; } .hl-br1 { color: #da70d6; } .hl-br2 { color: #179fff; }
 .g-code { background: #1e1e1e; }
 .g-code pre { padding: 12px 14px 12px 6px; font-size: .88rem; }
+
+/* ---------- พับแผงคำอธิบาย (นำเสนอ) ---------- */
+.slides { position: relative; }
+.slides.cap-off .slide-body { display: none; }
+.slides.cap-off .nav { padding-top: 10px; padding-bottom: 10px; border-top: 1px solid var(--line); }
+.nav .cap { font-size: .88rem; white-space: nowrap; }
+/* เต็มจอ + พับคำอธิบาย: ภาพเต็มจอ ปุ่มเลื่อนโผล่เมื่อเอาเมาส์ไปไว้ด้านล่าง */
+.slides.cap-off:fullscreen .nav { position: absolute; left: 0; right: 0; bottom: 0; border: 0;
+  background: linear-gradient(transparent, rgba(5, 8, 20, .85)); opacity: 0; transition: opacity .25s; }
+.slides.cap-off:fullscreen .nav:hover, .slides.cap-off:fullscreen .nav:focus-within { opacity: 1; }
+@media (max-width: 600px) { .nav .cap { font-size: 0; } .nav .cap::before { content: '📝'; font-size: 1rem; } }
+
+/* ---------- การสอน ---------- */
+.home-grid { grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 760px) { .home-grid { grid-template-columns: 1fr; } }
+.lesson-nav { display: flex; justify-content: space-between; gap: 12px; margin: 18px 0 8px; }
+.lesson-nav .btn { max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

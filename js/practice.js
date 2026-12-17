@@ -90,6 +90,7 @@ export function slideshow(box, q) {
         <button class="prev">← ก่อนหน้า</button>
         <div class="dots">${q.steps.map((_, k) => `<i data-k="${k}" title="ขั้นที่ ${k + 1}"></i>`).join('')}</div>
         <span>
+          <button class="cap" title="พับ/แสดงคำอธิบาย (H)"></button>
           <button class="full" title="เต็มจอ (F)">⛶</button>
           <button class="next primary">ต่อไป →</button>
         </span>
@@ -100,7 +101,18 @@ export function slideshow(box, q) {
   const body = $('.slide-body'), prev = $('.prev'), next = $('.next');
   let i = 0;
 
-  const play = () => { const s = q.steps[i]; if (s.scene) playScene(s.scene, svg, s.params || {}); };
+  // carry = ต่อเนื่องจากสไลด์ก่อน (กดถัดไป/ก่อนหน้า) · ปุ่ม ↻ = เล่นใหม่ตั้งแต่ต้น
+  const play = (carry = false) => { const s = q.steps[i]; if (s.scene) playScene(s.scene, svg, s.params || {}, { carry }); };
+
+  // พับแผงคำอธิบาย (จำไว้ในเครื่อง) — เหลือแค่ภาพกับปุ่มเลื่อน
+  const capBtn = $('.cap');
+  const setCap = off => {
+    slides.classList.toggle('cap-off', off);
+    capBtn.textContent = off ? '▴ คำอธิบาย' : '▾ ซ่อนคำอธิบาย';
+    localStorage.setItem('caption-off', off ? '1' : '0');
+  };
+  setCap(localStorage.getItem('caption-off') === '1');
+  capBtn.onclick = () => setCap(!slides.classList.contains('cap-off'));
   const show = () => {
     const s = q.steps[i];
     body.classList.remove('in'); void body.offsetWidth; body.classList.add('in');
@@ -118,13 +130,14 @@ export function slideshow(box, q) {
     box.querySelectorAll('.dots i').forEach((d, k) => d.classList.toggle('on', k <= i));
     prev.disabled = i === 0;
     next.disabled = i === q.steps.length - 1;
-    if (s.scene) play(); else stopScene();
+    if (s.scene) play(true); else stopScene();
   };
   const go = k => { if (k >= 0 && k < q.steps.length) { i = k; show(); } };
   prev.onclick = () => go(i - 1);
   next.onclick = () => go(i + 1);
   box.querySelectorAll('.dots i').forEach(d => d.onclick = () => go(+d.dataset.k));
-  $('.replay').onclick = play;
+  const replay = () => play(false);
+  $('.replay').onclick = replay;
   $('.full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : slides.requestFullscreen();
 
   const onKey = e => {
@@ -132,13 +145,14 @@ export function slideshow(box, q) {
     if (e.key === 'ArrowRight' || (e.key === ' ' && document.fullscreenElement)) { e.preventDefault(); go(i + 1); }
     if (e.key === 'ArrowLeft') go(i - 1);
     if (e.key === 'f' || e.key === 'F') $('.full').onclick();
+    if (e.key === 'h' || e.key === 'H') capBtn.onclick();
   };
   document.addEventListener('keydown', onKey);
-  window.addEventListener('scenes-changed', play); // แก้ไฟล์ฉากใน VS Code → เล่นใหม่
+  window.addEventListener('scenes-changed', replay); // แก้ไฟล์ฉากใน VS Code → เล่นใหม่
   show();
   return () => {
     document.removeEventListener('keydown', onKey);
-    window.removeEventListener('scenes-changed', play);
+    window.removeEventListener('scenes-changed', replay);
     stopScene();
   };
 }

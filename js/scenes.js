@@ -3,6 +3,7 @@
 import { createStage } from './anim.js';
 
 let current = null;
+let token = 0;
 let version = Date.now();
 
 // เรียกเมื่อไฟล์ฉากถูกแก้ (จาก VS Code) เพื่อให้โหลดใหม่
@@ -18,17 +19,29 @@ export async function sceneList() {
     .catch(() => ({ name, desc: '⚠ โหลดไม่ได้ (โค้ดผิด?)', params: '' }))));
 }
 
-export function stopScene() { current?.stop(); current = null; }
+export function stopScene() { token++; current?.stop(); current = null; }
 
-export async function playScene(scene, svg, params = {}) {
-  stopScene();
-  const stage = createStage(svg);
+/**
+ * เล่นฉากบน svg
+ * carry = true → ต่อเนื่องจากฉากก่อนหน้า (ใช้ตอนกดสไลด์ถัดไป/ก่อนหน้า): รูปที่ซ้ำกันจะอยู่ต่อ ไม่เริ่มใหม่
+ */
+export async function playScene(scene, svg, params = {}, { carry = false } = {}) {
+  const my = ++token;
+  let fn, loadErr;
+  try { fn = typeof scene === 'function' ? scene : (await load(scene)).default; }
+  catch (e) { loadErr = e; }
+  if (my !== token) return; // มีการเปลี่ยนสไลด์อีกระหว่างโหลด
+
+  const prev = carry && current && current.svg === svg && !current.failed ? current : null;
+  current?.stop(!!prev);
+  const stage = createStage(svg, prev ? { from: prev } : {});
   current = stage;
   try {
-    const fn = typeof scene === 'function' ? scene : (await load(scene)).default;
-    if (stage.stopped) return;
-    await fn(stage, params);
+    if (loadErr) throw loadErr;
+    const run = fn(stage, params);
+    setTimeout(() => stage.release(), 0); // หลังฉากใหม่หยิบรูปเดิมไปใช้แล้ว ที่เหลือค่อยจางหาย
+    await run;
   } catch (e) {
-    if (!stage.stopped) { stage.error(e); console.error(`ฉาก ${scene}:`, e); }
+    if (!stage.stopped) { stage.failed = true; stage.release(); stage.error(e); console.error(`ฉาก ${scene}:`, e); }
   }
 }

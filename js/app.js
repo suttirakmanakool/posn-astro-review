@@ -1,5 +1,6 @@
 // ตัวควบคุมหลัก: แถบเมนู + เปลี่ยนหน้าตาม #ลิงก์ + รีโหลดอัตโนมัติตอนพัฒนา
-import { init, loadQuestions, allQuestions, folders, store, isDev } from './data.js';
+import { init, loadQuestions, loadLessons, allQuestions, allLessons, topics, folders, store, isDev } from './data.js';
+import { teachPage, lessonPage } from './lessons.js';
 import { esc, fmt } from './util.js';
 import { bumpScenes } from './scenes.js';
 import { practicePage, solutionPage } from './practice.js';
@@ -35,6 +36,10 @@ const ROUTES = [
   [/^#\/scenes$/,     devOnly(() => scenesPage(app)),       'solutions'],
   [/^#\/scene\/new$/, devOnly(() => builderPage(app)),      'solutions'],
   [/^#\/scene\/(.+)$/, devOnly(name => builderPage(app, name)), 'solutions'],
+  [/^#\/teach$/,      () => teachPage(app),                 'teach'],
+  [/^#\/lesson\/(.+)$/, id => id in allLessons() ? lessonPage(app, id) : notFound(), 'teach'],
+  [/^#\/lesson-add$/, devOnly(() => editorPage(app, null, 'lessons')), 'teach'],
+  [/^#\/lesson-edit\/(.+)$/, devOnly(id => id in allLessons() ? editorPage(app, id, 'lessons') : notFound()), 'teach'],
   [/^#\/eval$/,       () => evalPage(app),                  'eval'],
   [/^#\/guide$/,      () => guidePage(app),                 'guide'],
 ];
@@ -72,10 +77,10 @@ function liveReload() {
     if (file.startsWith('scenes/')) {
       bumpScenes();
       window.dispatchEvent(new Event('scenes-changed'));
-    } else if (file.startsWith('questions/') && !file.startsWith('questions/images/')) {
-      await loadQuestions();
+    } else if (/^(questions|lessons)\/[^/]+\.js$/.test(file)) {
+      await (file.startsWith('lessons/') ? loadLessons() : loadQuestions());
       // ไม่รีเฟรชหน้าที่กำลังพิมพ์อยู่ (ทำโจทย์ / แก้ไข)
-      if (!/^#\/(q|edit|add|scene)\b/.test(location.hash)) route({ keepScroll: true });
+      if (!/^#\/(q|edit|add|scene|lesson-add|lesson-edit)\b/.test(location.hash)) route({ keepScroll: true });
     } else if (file.endsWith('.css')) {
       document.querySelectorAll('link[rel=stylesheet][href^="style"]').forEach(l => l.href = 'style.css?v=' + Date.now());
     } else if (file.startsWith('js/') || file === 'index.html') {
@@ -92,6 +97,8 @@ function homePage() {
     ['#/folders', '📁', 'แฟ้มโจทย์', `${nFolders} แฟ้ม · ${Object.keys(qs).length} ข้อ`, 'ฝึกทำพร้อมจับเวลา พิมพ์วิธีทำได้'],
     ['#/solutions', '🎬', 'เฉลย', 'สไลด์นำเสนอทีละขั้น',
       isDev() ? 'ดูเฉลย · เพิ่ม/แก้ไขโจทย์และเฉลย' : 'พร้อมภาพเคลื่อนไหวประกอบ'],
+    ['#/teach', '🧑‍🏫', 'การสอน', `${Object.keys(topics()).length} หัวข้อ · ${Object.keys(allLessons()).length} บท`,
+      isDev() ? 'สไลด์เนื้อหา · เพิ่ม/แก้ไขบทเรียน' : 'เนื้อหาแบบสไลด์ทีละขั้น'],
     ['#/eval', '🕸️', 'ประเมิน', `ทำไปแล้ว ${nAttempts} ครั้ง`, 'กราฟใยแมงมุมจุดแข็ง–จุดอ่อน'],
   ];
   app.innerHTML = `
