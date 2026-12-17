@@ -72,7 +72,7 @@ function page(app, rel, init, restart) {
       <div class="page-head"><h1>🧩 ${isNew ? 'เขียนฉากใหม่' : esc(rel)}</h1>
         <span class="row-btns">
           ${!isNew && isScene && /@builder/.test(code) ? `<a class="btn" href="#/scene/${encodeURIComponent(name)}">🎨 เปิดในตัวช่วย</a>` : ''}
-          ${dev && !isNew ? '<button id="c-vscode" title="ถ้าอยากใช้ VS Code">เปิดใน VS Code</button>' : ''}
+          ${dev ? `<button id="c-vscode" title="${isNew ? 'บันทึกเป็นไฟล์ก่อน แล้วเปิดใน VS Code' : 'เปิดไฟล์นี้ใน VS Code'}">🧩 เปิดใน VS Code</button>` : ''}
           <a class="btn" href="#/guide" target="_blank">📖 คู่มือคำสั่ง</a>
         </span></div>
       <div id="c-draft"></div>
@@ -135,7 +135,17 @@ function page(app, rel, init, restart) {
       const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([ed.value], { type: 'text/javascript' })), download: fileOf().split('/')[1] });
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     };
-    $('#c-vscode')?.addEventListener('click', () => api(`open?path=${rel}`, { method: 'POST' }).catch(e => toast(e.message, 'err')));
+    // ฉากใหม่ยังไม่มีไฟล์ → บันทึกก่อน · แก้ค้างไว้ → ถามว่าจะบันทึกก่อนไหม (VS Code อ่านจากไฟล์)
+    $('#c-vscode')?.addEventListener('click', async () => {
+      if (isNew) {
+        if (!SCENE_RE.test(name)) { toast('ตั้งชื่อฉากก่อน (ภาษาอังกฤษ ไม่มีเว้นวรรค) แล้วกดอีกครั้ง — ระบบจะบันทึกเป็นไฟล์แล้วเปิดใน VS Code', 'err'); $('#c-name')?.focus(); return; }
+      } else if (dirty && confirm('โค้ดที่แก้ในเว็บยังไม่ได้บันทึก — บันทึกลงไฟล์ก่อนเปิดใน VS Code ไหม?\n(กด ยกเลิก = เปิดไฟล์เดิมที่บันทึกไว้)')) {
+        if (!(await save())) return;
+      }
+      const target = fileOf();
+      if (isNew && !(await save())) return;
+      api(`open?path=${target}`, { method: 'POST' }).then(() => toast('เปิดใน VS Code แล้ว — แก้แล้วกด Ctrl+S หน้าเว็บนี้จะอัปเดตเอง', 'info')).catch(e => toast(e.message, 'err'));
+    });
 
     // ---------- เล่น ----------
     async function run() {
@@ -162,7 +172,7 @@ function page(app, rel, init, restart) {
       return true;
     }
     async function save() {
-      if (!check()) return;
+      if (!check()) return false;
       try {
         await api(`file?path=${encodeURIComponent(fileOf())}${isNew ? '&new=1' : ''}${name.startsWith('_') ? '&helper=1' : ''}`, { method: 'POST', body: ed.value });
         savedCode = ed.value; dirty = false; state(); bar.clear();
@@ -170,7 +180,8 @@ function page(app, rel, init, restart) {
         else await (dir === 'lessons' ? loadLessons() : loadQuestions());
         toast(`บันทึกลง ${fileOf()} แล้ว ✓`);
         if (isNew) location.hash = '#/code/' + fileOf();
-      } catch (e) { toast(e.message, 'err'); }
+        return true;
+      } catch (e) { toast(e.message, 'err'); return false; }
     }
     function saveDraft() {
       bar.save(isNew ? null : rel, isNew ? (name || 'ฉากใหม่') : rel, { name, code: ed.value, params: $('#c-params')?.value || '' });
