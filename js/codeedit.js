@@ -1,7 +1,7 @@
 // ช่องเขียนโค้ดในหน้าเว็บ (ใช้แทน VS Code ได้ ทั้งบนคอมและมือถือ)
 // ช่องพิมพ์โปร่งใสวางทับโค้ดที่ระบายสีแล้ว → พิมพ์ไป สีเปลี่ยนตาม
 // ✨ พิมพ์แล้วมีกล่องแนะนำคำสั่งใต้เคอร์เซอร์ (แบบ VS Code) · Ctrl+Space = เปิดกล่องแนะนำ · Ctrl+K = ช่องค้นหา
-import { esc } from './util.js';
+import { esc, ask } from './util.js';
 import { highlight } from './highlight.js';
 import { openPalette } from './palette.js';
 import { rank, markMatch, KIND_ICON } from './completions.js';
@@ -160,13 +160,13 @@ export function codeEditor(box, code, { onChange = () => {}, onRun = () => {}, o
   function palette() {
     closeSug();
     const pos = ta.selectionStart, cw = currentWord() || { w: '', start: pos };
-    openPalette((it, mode) => {
+    openPalette(async (it, mode) => {
       ta.focus();
       if (!it) { ta.setSelectionRange(pos, pos); return; }
       if (mode === 'example') {
         if (it.exampleWhole) {
-          if (!confirm(`ตัวอย่างของ "${it.label}" เป็นไฟล์เต็ม — แทนโค้ดทั้งหมดในช่องนี้?`)) return;
-          ta.select(); put(it.example); return;
+          if (!(await ask(`ตัวอย่างของ "${it.label}" เป็นไฟล์เต็ม — แทนโค้ดทั้งหมดในช่องนี้?`, { ok: 'แทนทั้งหมด' }))) return;
+          ta.focus(); ta.select(); put(it.example); return;
         }
         ta.setRangeText('', cw.start, pos, 'end');
         api.insert(it.example);

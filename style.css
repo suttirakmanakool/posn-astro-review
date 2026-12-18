@@ -191,6 +191,14 @@ button.danger:hover { border-color: #e06a86; }
 code { background: #11152b; padding: 1px 6px; border-radius: 5px; }
 #preview .slides { margin-bottom: 10px; }
 
+dialog.ask {
+  background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 14px;
+  padding: 18px 20px; width: min(420px, calc(100vw - 32px)); box-shadow: 0 20px 60px rgba(0, 0, 0, .6);
+}
+dialog.ask::backdrop { background: rgba(5, 8, 20, .6); }
+dialog.ask p { margin: 0 0 16px; white-space: pre-line; overflow-wrap: anywhere; }
+dialog.ask .row-btns { display: flex; justify-content: flex-end; gap: 10px; }
+
 .toast {
   position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 50;
   background: #1f6b4a; color: #fff; padding: 10px 20px; border-radius: 10px; transition: opacity .4s;

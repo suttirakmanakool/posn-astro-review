@@ -1,6 +1,6 @@
 // 📝 แบบร่าง: เก็บงานที่ยังไม่เสร็จไว้ในเบราว์เซอร์ของเครื่องนี้ (localStorage)
 // ใช้ได้ทั้งบนคอมและมือถือ (ไม่ต้องมี server) · ย้ายข้ามเครื่องด้วย ส่งออก/นำเข้า ในหน้า 📝 แบบร่าง
-import { esc, toast } from './util.js';
+import { esc, toast, ask } from './util.js';
 
 const KEY = 'drafts';
 
@@ -64,7 +64,7 @@ export function draftBar(box, { key, type, onOpen }) {
     box.innerHTML = d && !st.loaded ? `<div class="card draft-note has-btns">📝 มีแบบร่างที่ยังไม่ได้บันทึกลงไฟล์ (${when(d.savedAt)})
         <span class="row-btns"><button class="primary" data-d="open">เปิดแบบร่าง</button><button data-d="rm">ลบแบบร่าง</button></span></div>` : '';
     box.querySelector('[data-d=open]')?.addEventListener('click', () => { st.loaded = true; onOpen(d.data); show(); toast('เปิดแบบร่างแล้ว'); });
-    box.querySelector('[data-d=rm]')?.addEventListener('click', () => { if (confirm('ลบแบบร่างนี้?')) { drafts.remove(st.key); show(); } });
+    box.querySelector('[data-d=rm]')?.addEventListener('click', async () => { if (await ask('ลบแบบร่างนี้?', { ok: '🗑 ลบ', danger: true })) { drafts.remove(st.key); show(); } });
   };
   show();
   return {
@@ -102,7 +102,7 @@ export function draftsPage(app) {
       }).join('')}</ul>` : '<p class="card">ยังไม่มีแบบร่าง — ในหน้าเพิ่ม/แก้เฉลย บทเรียน หรือฉาก กด "📝 บันทึกแบบร่าง" เพื่อเก็บงานที่ยังไม่เสร็จ</p>'}
       <input type="file" id="d-file" accept=".json,application/json" hidden>`;
     app.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openDraft(b.dataset.open));
-    app.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { if (confirm('ลบแบบร่างนี้? (กู้คืนไม่ได้)')) { drafts.remove(b.dataset.rm); render(); } });
+    app.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (await ask('ลบแบบร่างนี้? (กู้คืนไม่ได้)', { ok: '🗑 ลบ', danger: true })) { drafts.remove(b.dataset.rm); render(); } });
     app.querySelector('#d-export').onclick = () => {
       const blob = new Blob([JSON.stringify({ app: 'posn-astro-review', drafts: drafts.all() }, null, 1)], { type: 'application/json' });
       const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: `แบบร่าง-${new Date().toISOString().slice(0, 10)}.json` });

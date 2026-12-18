@@ -3,7 +3,7 @@
 // รายการบล็อกและการแปลงโค้ด↔บล็อกอยู่ใน blocks.js · ไฟล์นี้คือหน้าตาและการใช้งาน
 import { api, isDev } from './data.js';
 import { draftBar, draftKey, takeOpenDraft } from './drafts.js';
-import { esc, tex, toast } from './util.js';
+import { esc, tex, toast, ask } from './util.js';
 import { playScene, stopScene, sceneList, bumpScenes } from './scenes.js';
 import { codeEditor, importCode } from './codeedit.js';
 import { animOpts } from './anim.js';
@@ -598,7 +598,7 @@ function builderInner(app, name, init, restart) {
     if (tab === 'blocks' && !model.desc.trim()) { toast('ใส่คำอธิบายสั้นๆ ก่อน (จะได้จำได้ว่าฉากนี้คืออะไร)', 'err'); $('#b-desc').focus(); return; }
     const code = curCode();
     try {
-      await importCode(code, 'scenes/x.js').catch(e => { if (!confirm(`โค้ดยังมีที่ผิด (${e.message}) ฉากนี้จะเล่นไม่ได้ — บันทึกไว้ก่อนไหม?`)) throw new Error('ยังไม่ได้บันทึก'); });
+      await importCode(code, 'scenes/x.js').catch(async e => { if (!(await ask(`โค้ดยังมีที่ผิด (${e.message}) ฉากนี้จะเล่นไม่ได้ — บันทึกไว้ก่อนไหม?`, { ok: '💾 บันทึก' }))) throw new Error('ยังไม่ได้บันทึก'); });
       await api(`scene-save?name=${encodeURIComponent(nm)}${isNew ? '&new=1' : ''}`, { method: 'POST', body: code });
       dirty = false; bar.clear(); bumpScenes();
       toast(`บันทึกลง scenes/${nm}.js แล้ว ✓`);

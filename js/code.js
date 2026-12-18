@@ -3,7 +3,7 @@
 // #/code/scenes/ชื่อ.js       = แก้ไฟล์ฉาก
 // #/code/questions/ชื่อ.js    = แก้ไฟล์โจทย์+เฉลยเป็นโค้ด (lessons/ ก็ได้)
 // บันทึกลงไฟล์ได้เมื่อรัน server.js · ไม่มี server → บันทึกแบบร่าง / ดาวน์โหลดไฟล์ได้
-import { esc, toast } from './util.js';
+import { esc, toast, ask } from './util.js';
 import { api, isDev, loadQuestions, loadLessons } from './data.js';
 import { playScene, stopScene, bumpScenes } from './scenes.js';
 import { slideshow } from './practice.js';
@@ -148,7 +148,7 @@ function page(app, rel, init, restart) {
     $('#c-vscode')?.addEventListener('click', async () => {
       if (isNew) {
         if (!SCENE_RE.test(name)) { toast('ตั้งชื่อฉากก่อน (ภาษาอังกฤษ ไม่มีเว้นวรรค) แล้วกดอีกครั้ง — ระบบจะบันทึกเป็นไฟล์แล้วเปิดใน VS Code', 'err'); $('#c-name')?.focus(); return; }
-      } else if (dirty && confirm('โค้ดที่แก้ในเว็บยังไม่ได้บันทึก — บันทึกลงไฟล์ก่อนเปิดใน VS Code ไหม?\n(กด ยกเลิก = เปิดไฟล์เดิมที่บันทึกไว้)')) {
+      } else if (dirty && await ask('โค้ดที่แก้ในเว็บยังไม่ได้บันทึก — บันทึกลงไฟล์ก่อนเปิดใน VS Code ไหม?', { ok: '💾 บันทึกก่อน', cancel: 'เปิดไฟล์เดิม' })) {
         if (!(await save())) return;
       }
       const target = fileOf();

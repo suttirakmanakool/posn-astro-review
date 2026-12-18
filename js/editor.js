@@ -20,7 +20,7 @@ const KINDS = {
     stepsTitle: '🧑‍🏫 สไลด์การสอน', idPh: 'เช่น kepler-laws', bodyRequired: false,
   },
 };
-import { esc, tex, toast } from './util.js';
+import { esc, tex, toast, ask } from './util.js';
 import { sceneList } from './scenes.js';
 import { slideshow } from './practice.js';
 import { isBuilderCode } from './blocks.js';
@@ -321,7 +321,7 @@ function editorInner(app, id, kind, init, restart) {
 
   if (id && dev) {
     $('#del').onclick = async () => {
-      if (!confirm(`ลบ${K.noun} "${q.title}" และรูปของ${K.noun}นี้ออกจากโปรเจกต์?`)) return;
+      if (!(await ask(`ลบ${K.noun} "${q.title}" และรูปของ${K.noun}นี้ออกจากโปรเจกต์?`, { ok: '🗑 ลบ', danger: true }))) return;
       const imgs = [...(q.images || []), ...q.steps.map(s => s.image).filter(Boolean)];
       try {
         await api(`question?kind=${kind}&id=` + id, { method: 'DELETE', body: JSON.stringify({ images: imgs }) });

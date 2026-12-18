@@ -12,6 +12,24 @@ export const renderMath = el => renderMathInElement(el, {
 export const fmt = sec =>
   `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 
+/** กล่องถามยืนยันของเว็บเอง (confirm() ของเบราว์เซอร์ถูกปิดในบางแอป ทำให้ปุ่มเหมือนกดไม่ติด)
+ *  ใช้: if (!(await ask('ลบไหม?', { ok: '🗑 ลบ', danger: true }))) return; */
+export function ask(msg, { ok = 'ตกลง', cancel = 'ยกเลิก', danger = false } = {}) {
+  return new Promise(done => {
+    const d = document.createElement('dialog');
+    d.className = 'ask';
+    d.innerHTML = `<p></p><div class="row-btns"><button data-a="no">${esc(cancel)}</button><button data-a="yes" class="${danger ? 'danger' : 'primary'}">${esc(ok)}</button></div>`;
+    d.querySelector('p').textContent = msg;
+    let yes = false;
+    d.querySelector('[data-a=yes]').onclick = () => { yes = true; d.close(); };
+    d.querySelector('[data-a=no]').onclick = () => d.close();
+    d.onclick = e => { if (e.target === d) d.close(); }; // แตะนอกกล่อง = ยกเลิก
+    d.onclose = () => { d.remove(); done(yes); };
+    document.body.appendChild(d);
+    d.showModal(); // Esc = ยกเลิก · โฟกัสเริ่มที่ปุ่มยกเลิก
+  });
+}
+
 export function toast(msg, kind = 'ok') {
   const t = document.createElement('div');
   t.className = 'toast ' + kind; t.textContent = msg;
