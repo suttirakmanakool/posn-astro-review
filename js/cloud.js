@@ -307,6 +307,8 @@ const room = s => ({ id: s.id, name: str(s.data().name, 80), owner: str(s.data()
   teachers: Object.fromEntries(Object.entries(obj(s.data().teachers)).map(([u, n]) => [u, str(n, 80) || 'ไม่มีชื่อ'])) }); // ครูร่วม { uid: ชื่อ }
 /** ฉันเป็นครูร่วมของห้องนี้ */
 export const coTeach = r => Object.hasOwn(r.teachers || {}, me.user.uid);
+/** แอดมินกำลังดูมุมมองนักเรียน → เปิดห้องดูเป็นตัวอย่างได้แม้ไม่ได้เป็นสมาชิก */
+export const peek = r => me.role === 'admin' && viewRole() === 'student' && !me.classes.includes(r.id);
 const saveMe = async patch => { await F.updateDoc(ref('users', me.user.uid), patch); Object.assign(me, patch); };
 export const saveTests = tests => saveMe({ tests }); // Test ที่เคยทำ ['ห้อง/tid'] ไว้ตามลบตอนลบบัญชี
 /** บอกนักเรียนในห้องว่ามีของใหม่ (จุดแดง) */

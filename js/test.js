@@ -1,5 +1,5 @@
 // 🧪 Test ของห้องเรียน: ครูสร้างจากแฟ้ม → นักเรียนพิมพ์ / แนบรูป / ส่งกระดาษ → ครูให้คะแนน 5 ด้าน → นักเรียนเห็นใยแมงมุม + คำแนะนำ
-import { me, isStaff, viewRole, findRoom, members, coTeach, bumpRoom, explain } from './cloud.js';
+import { me, isStaff, viewRole, findRoom, members, coTeach, peek, bumpRoom, explain } from './cloud.js';
 import { allQuestions, folderList, findFolder, hasSolution } from './data.js';
 import { gate, act, oops, loading, when } from './classroom.js';
 import { esc, renderMath, toast, ask, fmt } from './util.js';
@@ -52,7 +52,7 @@ export function testPage(app, path) {
       if (dead || my !== turn) return;
       const none = msg => { unlock(cid, tid); app.innerHTML = `${back}<h1>🧪 Test</h1><p class="card">${msg}</p>`; };
       if (tid === 'new') { if (teach) newTest(ctx, r, back); else none('สร้าง Test ได้เฉพาะครูของห้องนี้'); return; }
-      if (!t || (!see && !me.classes.includes(cid))) { none('ไม่พบ Test นี้ (อาจถูกลบ หรือคุณไม่ได้อยู่ในห้อง)'); return; }
+      if (!t || (!see && !me.classes.includes(cid) && !peek(r))) { none('ไม่พบ Test นี้ (อาจถูกลบ หรือคุณไม่ได้อยู่ในห้อง)'); return; }
       const end = await (see ? (uid ? gradePage : rosterPage)(ctx, r, t, teach, uid) : studentPage(ctx, r, t, back));
       if (dead || my !== turn) end?.(); else stop = end || (() => {});
     } catch (e) { console.error(e); if (!dead && my === turn) { app.innerHTML = back + oops(e) + '<button id="again">🔄 ลองใหม่</button>'; app.querySelector('#again').onclick = draw; } }
@@ -195,7 +195,7 @@ async function studentPage(ctx, r, t, back) {
   }
   app.innerHTML = `${head}<div class="card"><p><b>${t.questions.length} ข้อ · ${limit(t)}</b></p>${!t.open ? '<p>🔒 ครูยังไม่เปิดให้สอบ หรือปิดรับแล้ว</p>' : !t.web ? '<p>📄 Test นี้สอบบนกระดาษ ทำแล้วส่งครูได้เลย ผลจะขึ้นที่หน้านี้เมื่อครูให้คะแนนเสร็จ</p>' : `
     <ul><li>ตอบได้หลายแบบ: ✍️ พิมพ์ในเว็บ · 📷 เขียนแล้วถ่ายรูปแนบ · 📄 ส่งกระดาษกับครู</li>${t.minutes ? '<li>เริ่มแล้ว<b>พักไม่ได้</b> ปิดหน้าเว็บเวลาก็ยังเดิน หมดเวลาระบบส่งให้เอง · เวลานี้รวมเวลาถ่ายรูปและอัปโหลดด้วย</li>' : ''}<li>ระหว่างทำ เปิดเฉลยของข้อในชุดนี้ไม่ได้ · ส่งแล้วกลับมาแก้ไม่ได้</li><li>คำตอบและรูปที่ส่ง ครูของห้องและแอดมินเห็น</li></ul>`}</div>
-    <div class="row-btns add-row" style="margin-top:14px">${t.open && t.web ? '<button id="t-go" class="primary">▶ เริ่มทำ</button>' : '<button id="again">🔄 เช็กอีกครั้ง</button>'}</div>`;
+    <div class="row-btns add-row" style="margin-top:14px">${peek(r) ? '<p class="muted">👁 ตัวอย่างมุมมองนักเรียน — เริ่มทำได้เฉพาะนักเรียนในห้อง</p>' : t.open && t.web ? '<button id="t-go" class="primary">▶ เริ่มทำ</button>' : '<button id="again">🔄 เช็กอีกครั้ง</button>'}</div>`;
   const b = app.querySelector('#again'); if (b) b.onclick = redraw;
   act(app.querySelector('#t-go'), async () => { await D.startWork(cid, t.id); redraw(); });
 }

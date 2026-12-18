@@ -1,5 +1,5 @@
 // 🔐 หน้าเข้าสู่ระบบ · 👤 บัญชี · 🏫 ห้องเรียนของฉัน · 🛡️ จัดการผู้ใช้ (แอดมิน) — ข้อมูลทั้งหมดผ่าน cloud.js
-import { me, isStaff, viewRole, ROLES, CODE, explain, loadCloud, loadProfile, connect, useLocal, examOn, login, logout, sync, checkGuest, takeGuest, allRooms, getUser, unread, markSeen, refreshRooms, coTeach, editTeachers, leaving, listPosts, addPost, editPost, removePost, findRoom, joinRoom, leaveRoom, rename, myRooms, makeRoom, members, removeMember, deleteRoom, studentData, listUsers, setRole, deleteMe } from './cloud.js';
+import { me, isStaff, viewRole, ROLES, CODE, explain, loadCloud, loadProfile, connect, useLocal, examOn, login, logout, sync, checkGuest, takeGuest, allRooms, getUser, unread, markSeen, refreshRooms, coTeach, peek, editTeachers, leaving, listPosts, addPost, editPost, removePost, findRoom, joinRoom, leaveRoom, rename, myRooms, makeRoom, members, removeMember, deleteRoom, studentData, listUsers, setRole, deleteMe } from './cloud.js';
 import { allQuestions, hasServer } from './data.js';
 import { esc, renderMath, toast, ask, fmt } from './util.js';
 import { AXES, radarSVG } from './radar.js';
@@ -114,7 +114,7 @@ export function classroomPage(app) {
       <form id="c-new" class="card join-row"><label>สร้างห้องใหม่<input id="c-name" maxlength="80" placeholder="เช่น ดาราศาสตร์ ม.4 เทอม 2"></label><button class="primary">＋ สร้างห้อง</button></form>` : ''}
     ${viewRole() === 'admin' ? `<h2>🛡️ ห้องของครูทุกคน</h2><div id="c-all">${loading}</div>` : ''}
     <h2>🎒 ห้องที่ฉันเรียน</h2>
-    <ul class="qlist">${me.rooms.filter(r => r.owner !== me.user.uid && !(isStaff() && coTeach(r))).map(r => `<li><a href="#/classroom/${esc(r.id)}"><span>${esc(r.name)} ${unread(r) ? '<span class="new-post">🔔 มีของใหม่</span>' : ''}</span><small>${r.staff && !coTeach(r) ? '⏳ รอรับเป็นครูร่วม · ' : ''}ครู ${esc(r.ownerName)}</small></a></li>`).join('') || '<li class="card muted">ยังไม่ได้เข้าห้องไหน — ขอรหัส 8 ตัวจากครู</li>'}</ul>
+    <ul class="qlist">${me.rooms.filter(r => r.owner !== me.user.uid && !(isStaff() && coTeach(r))).map(r => `<li><a href="#/classroom/${esc(r.id)}"><span>${esc(r.name)} ${unread(r) ? '<span class="new-post">🔔 มีของใหม่</span>' : ''}</span><small>${r.staff && !coTeach(r) ? '⏳ รอรับเป็นครูร่วม · ' : ''}ครู ${esc(r.ownerName)}</small></a></li>`).join('') || `<li class="card muted">${me.role === 'admin' && viewRole() === 'student' ? '👁 กำลังดูแบบนักเรียน — ใส่รหัสห้องด้านล่างเพื่อดูตัวอย่าง' : 'ยังไม่ได้เข้าห้องไหน — ขอรหัส 8 ตัวจากครู'}</li>`}</ul>
     <form id="c-join" class="card join-row"><label>เข้าห้องด้วยรหัส<input id="c-code" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="เช่น AB2CD3EF"></label><button class="primary">เข้าห้อง</button></form>`;
   const $ = s => app.querySelector(s);
   $('#c-join').onsubmit = e => {
@@ -148,7 +148,7 @@ export function joinPage(app, code) {
   (CODE.test(code) ? findRoom(code) : Promise.resolve(null)).then(r => {
     if (dead) return;
     if (!r) { box.innerHTML = '<p class="card">ไม่พบห้องนี้ — เช็กรหัสกับครูอีกครั้ง<br><br><a class="btn" href="#/classroom">← ห้องเรียนของฉัน</a></p>'; return; }
-    if (r.owner === me.user.uid) { location.replace('#/classroom/' + r.id); return; }
+    if (r.owner === me.user.uid || peek(r)) { location.replace('#/classroom/' + r.id); return; }
     const mine = me.rooms.find(x => x.id === r.id);
     if (mine && (!isStaff() || mine.staff)) { box.innerHTML = `<p class="card">อยู่ในห้อง <b>${esc(r.name)}</b> แล้ว<br><br><a class="btn" href="#/classroom">← ห้องเรียนของฉัน</a></p>`; return; }
     box.innerHTML = `<div class="card"><b>${esc(r.name)}</b><p>ครู ${esc(r.ownerName)}</p><p class="muted" style="white-space:pre-line">${SEES}</p><p>จะเข้าในชื่อ <b>${esc(me.name)}</b> <a href="#/account">เปลี่ยนชื่อ</a></p>${isStaff() ? `<button id="j-co" class="primary">🧑‍🏫 ขอเป็นครูร่วม</button> ${mine ? '' : '<button id="j-go">🎒 เข้าเป็นนักเรียน</button>'}` : '<button id="j-go" class="primary">✅ เข้าห้อง</button>'} <a class="btn" href="#/classroom">ยกเลิก</a></div>`;
@@ -193,7 +193,7 @@ async function postsBox(box, r, own) {
 
 /** ห้องในมุมของนักเรียน */
 function memberRoom(box, r) {
-  box.innerHTML = `<h1>🏫 ${esc(r.name)}</h1><p class="muted">ครู ${esc([r.ownerName, ...Object.values(r.teachers)].join(', '))}</p>${me.rooms.find(x => x.id === r.id)?.staff ? '<p class="card">⏳ ส่งคำขอเป็นครูร่วมแล้ว — รอเจ้าของห้องเปิดหน้าห้องนี้แล้วกดรับ</p>' : ''}<div id="r-tests"></div><div id="r-posts"></div><div class="actions"><button id="r-leave">🚪 ออกจากห้อง</button></div>`;
+  box.innerHTML = `<h1>🏫 ${esc(r.name)}</h1><p class="muted">ครู ${esc([r.ownerName, ...Object.values(r.teachers)].join(', '))}</p>${peek(r) ? '<p class="card">👁 ตัวอย่างหน้าห้องที่นักเรียนเห็น — คุณไม่ได้เป็นนักเรียนในห้องนี้ จึงไม่มีชื่อในรายชื่อและทำ Test ไม่ได้</p>' : ''}${me.rooms.find(x => x.id === r.id)?.staff ? '<p class="card">⏳ ส่งคำขอเป็นครูร่วมแล้ว — รอเจ้าของห้องเปิดหน้าห้องนี้แล้วกดรับ</p>' : ''}<div id="r-tests"></div><div id="r-posts"></div>${peek(r) ? '' : '<div class="actions"><button id="r-leave">🚪 ออกจากห้อง</button></div>'}`;
   testsBox(box.querySelector('#r-tests'), r, false); postsBox(box.querySelector('#r-posts'), r, false);
   act(box.querySelector('#r-leave'), async () => {
     if (await ask(`ออกจากห้อง "${r.name}"? ครูจะไม่เห็นผลการทำโจทย์ของคุณอีก (งานที่ส่งใน Test แล้ว ครูยังเก็บไว้)`, { ok: 'ออกจากห้อง' })) { await leaveRoom(r.id); if (me.syncError) toast('ออกแล้ว แต่ยังซิงก์ไม่สำเร็จ: ' + me.syncError, 'err'); location.hash = '#/classroom'; }
@@ -219,7 +219,7 @@ export function roomPage(app, path) {
     if (dead) return;
     const own = isStaff() && r?.owner === me.user.uid;
     const teach = own || (isStaff() && !!r && coTeach(r)); // ครูร่วม: ดูผลและเขียนประกาศได้ · จัดการคนและลบห้องเป็นของเจ้าของ
-    if (r && !teach && viewRole() !== 'admin' && me.classes.includes(id)) { memberRoom(box, r); return; }
+    if (r && !teach && viewRole() !== 'admin' && (me.classes.includes(id) || peek(r))) { memberRoom(box, r); return; }
     if (!r || !(teach || viewRole() === 'admin')) { box.innerHTML = '<h1>ไม่พบห้องนี้</h1>'; return; }
     const all = await members(id), list = all.filter(m => !m.teacher), asking = all.filter(m => m.teacher && m.uid !== r.owner && !Object.hasOwn(r.teachers, m.uid)), co = Object.entries(r.teachers);
     if (uid) { const m = list.find(x => x.uid === uid), d = m && await studentData(uid); if (!dead) studentView(app, `<a href="#/classroom/${r.id}" class="back">← ${esc(r.name)}</a>`, m, d); return; }
