@@ -243,7 +243,7 @@ export function sync() {
 async function syncOnce() {
   const uid = me.user.uid; if (owner() !== uid) return;
   try {
-    const viewers = [...new Set(me.rooms.map(r => r.owner))].sort(), doc = ref('progress', uid);
+    const viewers = [...new Set(me.rooms.filter(r => !r.staff).flatMap(r => [r.owner, ...Object.keys(r.teachers)]))].sort().slice(0, 200), doc = ref('progress', uid);
     const all = await F.runTransaction(db, async t => {
       const s = await t.get(doc), old = s.exists() ? s.data() : null, m = merge(old ? unpack(old.json) : tidy([], [], []), collect()), json = pack(m);
       if (!old || old.json !== json || JSON.stringify(old.viewers) !== JSON.stringify(viewers)) t.set(doc, { json, viewers, updated: Date.now() });
@@ -301,7 +301,10 @@ export async function removeStd(id) { await F.deleteDoc(ref('folders', id)); awa
 
 // ---------- ห้องเรียน ----------
 export const CODE = /^[A-Z0-9]{8}$/;
-const room = s => ({ id: s.id, name: str(s.data().name, 80), owner: str(s.data().owner, 128), ownerName: str(s.data().ownerName, 80), created: num(s.data().created), lastPost: num(s.data().lastPost) });
+const room = s => ({ id: s.id, name: str(s.data().name, 80), owner: str(s.data().owner, 128), ownerName: str(s.data().ownerName, 80), created: num(s.data().created), lastPost: num(s.data().lastPost),
+  teachers: Object.fromEntries(Object.entries(obj(s.data().teachers)).map(([u, n]) => [u, str(n, 80) || 'ไม่มีชื่อ'])) }); // ครูร่วม { uid: ชื่อ }
+/** ฉันเป็นครูร่วมของห้องนี้ */
+export const coTeach = r => Object.hasOwn(r.teachers || {}, me.user.uid);
 const saveMe = async patch => { await F.updateDoc(ref('users', me.user.uid), patch); Object.assign(me, patch); };
 
 /** ห้องที่ฉันเข้าเรียน · ห้องที่ครูลบหรือเอาฉันออกแล้ว จะหายไปเอง (และครูคนนั้นเลิกเห็นผล) */
@@ -310,7 +313,7 @@ async function checkRooms() {
   roomsAt = Date.now();
   const got = await Promise.all(me.classes.map(async id => {
     const [c, m] = await Promise.all([F.getDoc(ref('classes', id)), F.getDoc(ref('classes', id, 'members', me.user.uid))]);
-    return c.exists() && m.exists() ? room(c) : null;
+    return c.exists() && m.exists() ? { ...room(c), staff: m.data().teacher === true } : null; // staff = เข้ามาในฐานะครู (ไม่ส่งผลของตัวเองให้ใคร)
   }));
   me.rooms = got.filter(Boolean);
   if (me.rooms.length !== me.classes.length) await saveMe({ classes: me.rooms.map(r => r.id) });
@@ -319,7 +322,7 @@ async function checkRooms() {
 export async function refreshRooms(age = 6e4) {
   if (!me.online || !me.classes.length || Date.now() - roomsAt < age) return;
   const old = JSON.stringify(me.rooms);
-  try { await checkRooms(); if (JSON.stringify(me.rooms) !== old) { remember(); tell('cloud-rooms'); } } catch (e) { console.error(e); }
+  try { await checkRooms(); if (JSON.stringify(me.rooms) !== old) { remember(); tell('cloud-rooms'); sync(); } } catch (e) { console.error(e); }
 }
 /** ห้องที่มีประกาศที่ยังไม่ได้อ่าน */
 export const unread = r => r.lastPost > (+localStorage.getItem('post-seen:' + r.id) || 0);
@@ -338,21 +341,32 @@ export async function addPost(cid, text) {
 export const editPost = (cid, id, patch) => F.updateDoc(ref('classes', cid, 'posts', id), patch);
 export const removePost = (cid, id) => F.deleteDoc(ref('classes', cid, 'posts', id));
 export async function findRoom(id) { const s = await F.getDoc(ref('classes', id)); return s.exists() ? room(s) : null; }
-export async function joinRoom(r) {
-  if (me.classes.includes(r.id)) return;
-  if (me.classes.length >= 30) throw new Error('เข้าได้ไม่เกิน 30 ห้อง');
-  await F.setDoc(ref('classes', r.id, 'members', me.user.uid), { name: me.name, joined: Date.now() });
-  await saveMe({ classes: [...me.classes, r.id] });
-  me.rooms = [...me.rooms, r]; await sync();
+/** staff = ครูขอเข้าเป็นครูร่วม (รอเจ้าของห้องกดรับ) */
+export async function joinRoom(r, staff = false) {
+  const old = me.classes.includes(r.id); if (old && !staff) return;
+  if (!old && me.classes.length >= 30) throw new Error('เข้าได้ไม่เกิน 30 ห้อง');
+  await F.setDoc(ref('classes', r.id, 'members', me.user.uid), { name: me.name, joined: Date.now(), ...(staff ? { teacher: true } : {}) });
+  if (!old) await saveMe({ classes: [...me.classes, r.id] });
+  me.rooms = [...me.rooms.filter(x => x.id !== r.id), { ...r, staff }]; await sync();
 }
+/** แก้รายชื่อครูร่วม: fn({ uid: ชื่อ }) */
+export const editTeachers = (id, fn) => F.runTransaction(db, async t => {
+  const s = await t.get(ref('classes', id)); if (!s.exists()) throw new Error('ไม่พบห้องนี้แล้ว');
+  const x = { ...obj(s.data().teachers) }; fn(x);
+  if (Object.keys(x).length > 5) throw new Error('มีครูร่วมได้ไม่เกิน 5 คน');
+  t.set(ref('classes', id), { ...s.data(), teachers: x });
+});
+/** เลิกเป็นครูร่วม (ถ้าเป็นอยู่) */
+async function stopTeach(id) { const r = await findRoom(id); if (r && coTeach(r)) await editTeachers(id, t => { delete t[me.user.uid]; }); }
 export async function leaveRoom(id) {
+  await stopTeach(id);
   await F.deleteDoc(ref('classes', id, 'members', me.user.uid));
   await saveMe({ classes: me.classes.filter(c => c !== id) });
   me.rooms = me.rooms.filter(r => r.id !== id); await sync();
 }
 export async function rename(name) {
   await saveMe({ name });
-  await Promise.allSettled(me.rooms.map(async r => { const m = ref('classes', r.id, 'members', me.user.uid); await F.updateDoc(m, { name }); }));
+  await Promise.allSettled(me.rooms.map(async r => { const m = ref('classes', r.id, 'members', me.user.uid); await F.updateDoc(m, { name }); if (coTeach(r)) await editTeachers(r.id, t => { t[me.user.uid] = name; }); }));
 }
 export async function myRooms() {
   const s = await F.getDocs(F.query(F.collection(db, 'classes'), F.where('owner', '==', me.user.uid)));
@@ -371,7 +385,7 @@ export async function makeRoom(name) {
 }
 export async function members(id) {
   const s = await F.getDocs(F.collection(db, 'classes', id, 'members'));
-  return s.docs.map(d => ({ uid: d.id, name: str(d.data().name, 80) || 'ไม่มีชื่อ', joined: num(d.data().joined) })).sort((a, b) => a.name.localeCompare(b.name, 'th', { numeric: true }));
+  return s.docs.map(d => ({ uid: d.id, name: str(d.data().name, 80) || 'ไม่มีชื่อ', joined: num(d.data().joined), teacher: d.data().teacher === true })).sort((a, b) => a.name.localeCompare(b.name, 'th', { numeric: true }));
 }
 export const removeMember = (id, uid) => F.deleteDoc(ref('classes', id, 'members', uid));
 export async function deleteRoom(id) {
@@ -395,6 +409,25 @@ export async function listUsers(email) {
 export const setRole = (uid, role) => F.updateDoc(ref('users', uid), { role });
 
 // ---------- ลบบัญชี ----------
+/** ลบบัญชีแล้วจะเกิดอะไรกับของที่สร้างไว้: { rooms: [ห้อง], folders: จำนวน } */
+export async function leaving() {
+  const [rooms, fs] = await Promise.all([myRooms(), myStd()]);
+  return { rooms, folders: fs.length };
+}
+const myStd = async () => (await F.getDocs(F.query(F.collection(db, 'folders'), F.where('owner', '==', me.user.uid)))).docs;
+/** ยกห้องให้ครูร่วมคนแรกที่ยังเป็นครูอยู่ (กฎเช็กให้) */
+async function handOver(r) {
+  for (const [uid, name] of Object.entries(r.teachers)) {
+    try {
+      await F.runTransaction(db, async t => {
+        const s = await t.get(ref('classes', r.id)), teachers = { ...obj(s.data().teachers) }; delete teachers[uid];
+        t.set(ref('classes', r.id), { ...s.data(), owner: uid, ownerName: name, teachers });
+      });
+      return;
+    } catch (e) { if (!/permission-denied/.test(e.code)) throw e; }
+  }
+  throw new Error(`ห้อง "${r.name}": ครูร่วมรับช่วงต่อไม่ได้ (อาจไม่ได้เป็นครูแล้ว) — เอาครูร่วมคนนั้นออก หรือลบห้องก่อน แล้วลองใหม่`);
+}
 export async function deleteMe() {
   if (examOn()) throw new Error('กำลังสอบอยู่ — ส่งข้อสอบก่อน');
   const u = auth.currentUser;
@@ -402,11 +435,12 @@ export async function deleteMe() {
   clearTimeout(timer); if (running) await running;
   closing = true;
   try {
-    if (me.role !== 'student') {
-      for (const r of await myRooms()) await deleteRoom(r.id);
-      const fs = await F.getDocs(F.query(F.collection(db, 'folders'), F.where('owner', '==', u.uid)));
-      await Promise.all(fs.docs.map(d => F.deleteDoc(ref('folders', d.id))));
-    }
+    // ยกห้องให้ครูร่วมก่อน (ถ้าติดปัญหาจะหยุดตรงนี้ ยังไม่มีอะไรถูกลบ) · ห้องที่ไม่มีครูร่วมลบทิ้ง · แฟ้มมาตรฐานอยู่ต่อแบบไม่มีชื่อคนสร้าง
+    const mine = await myRooms(), shared = r => Object.keys(r.teachers).length > 0;
+    for (const r of mine.filter(shared)) await handOver(r);
+    for (const r of mine.filter(r => !shared(r))) await deleteRoom(r.id);
+    for (const d of await myStd()) await F.updateDoc(ref('folders', d.id), { owner: '', ownerName: '' });
+    for (const id of me.classes) await stopTeach(id);
     for (const id of me.classes) await F.deleteDoc(ref('classes', id, 'members', u.uid));
     await F.deleteDoc(ref('personal', u.uid)); await F.deleteDoc(ref('progress', u.uid)); await F.deleteDoc(ref('users', u.uid));
     await locked(() => { myKeys().forEach(k => localStorage.removeItem(k)); switchOwner('guest'); localStorage.removeItem('stash:' + u.uid); localStorage.removeItem('guest-no:' + u.uid); localStorage.removeItem(CACHE(u.uid)); });

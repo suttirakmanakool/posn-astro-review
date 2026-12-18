@@ -1,5 +1,5 @@
 // 🔐 หน้าเข้าสู่ระบบ · 👤 บัญชี · 🏫 ห้องเรียนของฉัน · 🛡️ จัดการผู้ใช้ (แอดมิน) — ข้อมูลทั้งหมดผ่าน cloud.js
-import { me, isStaff, viewRole, ROLES, CODE, explain, loadCloud, loadProfile, connect, useLocal, examOn, login, logout, sync, checkGuest, takeGuest, allRooms, getUser, unread, markSeen, refreshRooms, listPosts, addPost, editPost, removePost, findRoom, joinRoom, leaveRoom, rename, myRooms, makeRoom, members, removeMember, deleteRoom, studentData, listUsers, setRole, deleteMe } from './cloud.js';
+import { me, isStaff, viewRole, ROLES, CODE, explain, loadCloud, loadProfile, connect, useLocal, examOn, login, logout, sync, checkGuest, takeGuest, allRooms, getUser, unread, markSeen, refreshRooms, coTeach, editTeachers, leaving, listPosts, addPost, editPost, removePost, findRoom, joinRoom, leaveRoom, rename, myRooms, makeRoom, members, removeMember, deleteRoom, studentData, listUsers, setRole, deleteMe } from './cloud.js';
 import { allQuestions, hasServer } from './data.js';
 import { esc, renderMath, toast, ask, fmt } from './util.js';
 import { AXES, radarSVG } from './radar.js';
@@ -12,7 +12,7 @@ const loading = '<p class="muted">กำลังโหลด...</p>';
 const oops = e => `<p class="card warn">${esc(explain(e))}</p>`;
 /** กดปุ่มแล้วทำงานทีละครั้ง · ผิดพลาดแจ้งเป็นข้อความ */
 const act = (btn, fn) => { if (btn) btn.onclick = async () => { if (btn.disabled) return; btn.disabled = true; try { await fn(); } catch (e) { console.error(e); const m = explain(e); if (m) toast(m, 'err'); } finally { btn.disabled = false; } }; };
-const SEES = 'ครูของห้องจะเห็น: ชื่อ ข้อที่ทำ วันเวลา คำตอบ คำใบ้ที่ใช้ คะแนนที่ประเมินตัวเอง และผลสอบ (รวมที่ทำก่อนเข้าห้อง)\nแอดมินของเว็บเห็นเหมือนครู และเห็นอีเมลด้วย\nไม่มีใครเห็น: โน้ตใน Goal แบบร่าง และแฟ้มของฉัน';
+const SEES = 'ครูของห้อง (รวมครูร่วมที่เพิ่มทีหลัง) จะเห็น: ชื่อ ข้อที่ทำ วันเวลา คำตอบ คำใบ้ที่ใช้ คะแนนที่ประเมินตัวเอง และผลสอบ (รวมที่ทำก่อนเข้าห้อง)\nแอดมินของเว็บเห็นเหมือนครู และเห็นอีเมลด้วย\nไม่มีใครเห็น: โน้ตใน Goal แบบร่าง และแฟ้มของฉัน';
 
 /** ต้อง login ก่อน → แสดงการ์ดแทนหน้า แล้วคืน true */
 function gate(app, title) {
@@ -59,7 +59,7 @@ export function accountPage(app) {
       <div class="row-btns add-row"><button id="a-save" class="primary" ${me.role ? '' : 'disabled'}>💾 บันทึกชื่อ</button></div></div>
     <div class="card" style="margin-top:14px"><p id="a-sync" role="status"></p><div class="row-btns add-row"><button id="a-now">🔄 ซิงก์ตอนนี้</button>${viewRole() === 'admin' ? '<a class="btn" href="#/admin">🛡️ จัดการผู้ใช้</a>' : ''}<button id="a-old">📦 หาข้อมูลเดิมในเครื่องนี้</button><button id="a-out">🚪 ออกจากระบบ</button></div>
       <p class="muted">ผลการทำโจทย์ ผลสอบ ปฏิทิน และแฟ้มของฉัน ตามไปทุกเครื่องที่ใช้บัญชีนี้ · แบบร่าง โน้ตใน Goal และดาว เห็นเฉพาะบัญชีนี้ แต่อยู่ในเครื่องที่ทำไว้ (ย้ายเครื่องด้วยปุ่มส่งออก/สำรอง)<br>ใช้เครื่องส่วนรวม? อย่าลืมออกจากระบบ</p></div>
-    <details class="card" style="margin-top:14px"><summary>ลบบัญชีและข้อมูลบนคลาวด์</summary><p class="muted">ลบชื่อ อีเมล ผลการทำโจทย์ และการเข้าห้องทั้งหมดออกจากฐานข้อมูล รวมถึงแบบร่างและโน้ตของบัญชีนี้ในเครื่องนี้${isStaff() ? ' และห้องเรียนกับแฟ้มมาตรฐานที่คุณสร้าง (นักเรียนจะไม่เห็นอีก)' : ''}</p><button id="a-del" class="danger">🗑 ลบบัญชีของฉัน</button></details>`;
+    <details class="card" style="margin-top:14px"><summary>ลบบัญชีและข้อมูลบนคลาวด์</summary><p class="muted">ลบชื่อ อีเมล ผลการทำโจทย์ และการเข้าห้องทั้งหมดออกจากฐานข้อมูล รวมถึงแบบร่างและโน้ตของบัญชีนี้ในเครื่องนี้${isStaff() ? '<br>ห้องที่มีครูร่วม: ยกให้ครูร่วมดูแลต่อ นักเรียนและประกาศอยู่ครบ · ห้องที่ไม่มีครูร่วม: ถูกลบ<br>โจทย์และแฟ้มมาตรฐาน: อยู่เหมือนเดิม แต่เอาชื่อคุณออก (หลังจากนั้นแอดมินเป็นคนแก้แฟ้ม)' : ''}</p><button id="a-del" class="danger">🗑 ลบบัญชีของฉัน</button></details>`;
   const $ = s => app.querySelector(s);
   const status = () => { const e = $('#a-sync'); if (e) e.textContent = me.syncError ? '⚠ ยังไม่ได้ซิงก์: ' + me.syncError : me.synced ? `☁️ ซิงก์แล้ว ${when(me.synced)}` : '☁️ กำลังซิงก์...'; };
   status(); window.addEventListener('cloud-sync', status);
@@ -72,7 +72,10 @@ export function accountPage(app) {
     const warn = (examOn() ? 'กำลังสอบอยู่ — ออกแล้วเวลาสอบยังเดินต่อ\n\n' : '') + (me.syncError ? `ยังซิงก์ไม่สำเร็จ (${me.syncError})\nผลล่าสุดจะพักไว้ในเครื่องนี้ และกลับมาเมื่อเข้าบัญชีนี้ในเครื่องนี้อีกครั้ง\n\n` : '');
     if (await ask(warn + 'ออกจากระบบ? หน้าเว็บจะเลิกแสดงผลของบัญชีนี้ในเครื่องนี้', { ok: '🚪 ออกจากระบบ' })) { await logout(); toast('ออกจากระบบแล้ว'); }
   }));
-  act($('#a-del'), need(async () => { if (await ask('ลบบัญชีและข้อมูลบนคลาวด์ทั้งหมด? กู้คืนไม่ได้\nGoogle จะให้ยืนยันบัญชีอีกครั้ง', { ok: '🗑 ลบถาวร', danger: true })) { await deleteMe(); toast('ลบบัญชีแล้ว'); } }));
+  act($('#a-del'), need(async () => {
+    const x = await leaving(), co = r => Object.values(r.teachers), note = [
+      ...x.rooms.map(r => (co(r).length ? `🏫 "${r.name}" → ยกให้ครูร่วม (${co(r).join(', ')})` : `🗑 "${r.name}" → ถูกลบ เพราะไม่มีครูร่วม`)), x.folders ? `📁 แฟ้มมาตรฐาน ${x.folders} แฟ้ม → อยู่ต่อ` : ''].filter(Boolean).join('\n');
+    if (await ask((note ? note + '\n\n' : '') + 'ลบบัญชีและข้อมูลส่วนตัวบนคลาวด์ทั้งหมด? กู้คืนไม่ได้\nGoogle จะให้ยืนยันบัญชีอีกครั้ง', { ok: '🗑 ลบถาวร', danger: true })) { await deleteMe(); toast('ลบบัญชีแล้ว'); } }));
   return () => window.removeEventListener('cloud-sync', status);
 }
 const accountRefresh = () => window.dispatchEvent(new Event('cloud-user'));
@@ -110,7 +113,7 @@ export function classroomPage(app) {
       <form id="c-new" class="card join-row"><label>สร้างห้องใหม่<input id="c-name" maxlength="80" placeholder="เช่น ดาราศาสตร์ ม.4 เทอม 2"></label><button class="primary">＋ สร้างห้อง</button></form>` : ''}
     ${viewRole() === 'admin' ? `<h2>🛡️ ห้องของครูทุกคน</h2><div id="c-all">${loading}</div>` : ''}
     <h2>🎒 ห้องที่ฉันเรียน</h2>
-    <ul class="qlist">${me.rooms.map(r => `<li><a href="#/classroom/${esc(r.id)}"><span>${esc(r.name)} ${unread(r) ? '<span class="new-post">📢 ประกาศใหม่</span>' : ''}</span><small>ครู ${esc(r.ownerName)}</small></a></li>`).join('') || '<li class="card muted">ยังไม่ได้เข้าห้องไหน — ขอรหัส 8 ตัวจากครู</li>'}</ul>
+    <ul class="qlist">${me.rooms.filter(r => r.owner !== me.user.uid && !(isStaff() && coTeach(r))).map(r => `<li><a href="#/classroom/${esc(r.id)}"><span>${esc(r.name)} ${unread(r) ? '<span class="new-post">📢 ประกาศใหม่</span>' : ''}</span><small>${r.staff && !coTeach(r) ? '⏳ รอรับเป็นครูร่วม · ' : ''}ครู ${esc(r.ownerName)}</small></a></li>`).join('') || '<li class="card muted">ยังไม่ได้เข้าห้องไหน — ขอรหัส 8 ตัวจากครู</li>'}</ul>
     <form id="c-join" class="card join-row"><label>เข้าห้องด้วยรหัส<input id="c-code" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="เช่น AB2CD3EF"></label><button class="primary">เข้าห้อง</button></form>`;
   const $ = s => app.querySelector(s);
   $('#c-join').onsubmit = e => {
@@ -119,7 +122,8 @@ export function classroomPage(app) {
   };
   if (isStaff()) {
     myRooms().then(list => {
-      if (!dead) $('#c-own').innerHTML = `<ul class="qlist">${list.map(r => `<li><a href="#/classroom/${r.id}"><span>${esc(r.name)}</span><small>รหัส ${esc(r.id)}</small></a></li>`).join('') || '<li class="card muted">ยังไม่มีห้อง</li>'}</ul>`;
+      list = [...list, ...me.rooms.filter(r => coTeach(r) && !list.some(x => x.id === r.id))];
+      if (!dead) $('#c-own').innerHTML = `<ul class="qlist">${list.map(r => `<li><a href="#/classroom/${r.id}"><span>${esc(r.name)}</span><small>${r.owner === me.user.uid ? '' : `ครูร่วมกับ ${esc(r.ownerName)} · `}รหัส ${esc(r.id)}</small></a></li>`).join('') || '<li class="card muted">ยังไม่มีห้อง</li>'}</ul>`;
     }, e => { if (!dead) $('#c-own').innerHTML = oops(e); });
     if ($('#c-all')) allRooms().then(list => {
       list = list.filter(r => r.owner !== me.user.uid);
@@ -144,8 +148,10 @@ export function joinPage(app, code) {
     if (dead) return;
     if (!r) { box.innerHTML = '<p class="card">ไม่พบห้องนี้ — เช็กรหัสกับครูอีกครั้ง<br><br><a class="btn" href="#/classroom">← ห้องเรียนของฉัน</a></p>'; return; }
     if (r.owner === me.user.uid) { location.replace('#/classroom/' + r.id); return; }
-    if (me.classes.includes(r.id)) { box.innerHTML = `<p class="card">อยู่ในห้อง <b>${esc(r.name)}</b> แล้ว<br><br><a class="btn" href="#/classroom">← ห้องเรียนของฉัน</a></p>`; return; }
-    box.innerHTML = `<div class="card"><b>${esc(r.name)}</b><p>ครู ${esc(r.ownerName)}</p><p class="muted" style="white-space:pre-line">${SEES}</p><p>จะเข้าในชื่อ <b>${esc(me.name)}</b> <a href="#/account">เปลี่ยนชื่อ</a></p><button id="j-go" class="primary">✅ เข้าห้อง</button> <a class="btn" href="#/classroom">ยกเลิก</a></div>`;
+    const mine = me.rooms.find(x => x.id === r.id);
+    if (mine && (!isStaff() || mine.staff)) { box.innerHTML = `<p class="card">อยู่ในห้อง <b>${esc(r.name)}</b> แล้ว<br><br><a class="btn" href="#/classroom">← ห้องเรียนของฉัน</a></p>`; return; }
+    box.innerHTML = `<div class="card"><b>${esc(r.name)}</b><p>ครู ${esc(r.ownerName)}</p><p class="muted" style="white-space:pre-line">${SEES}</p><p>จะเข้าในชื่อ <b>${esc(me.name)}</b> <a href="#/account">เปลี่ยนชื่อ</a></p>${isStaff() ? `<button id="j-co" class="primary">🧑‍🏫 ขอเป็นครูร่วม</button> ${mine ? '' : '<button id="j-go">🎒 เข้าเป็นนักเรียน</button>'}` : '<button id="j-go" class="primary">✅ เข้าห้อง</button>'} <a class="btn" href="#/classroom">ยกเลิก</a></div>`;
+    act(box.querySelector('#j-co'), async () => { await joinRoom(r, true); toast('ส่งคำขอแล้ว ✓ รอเจ้าของห้องกดรับ'); location.hash = '#/classroom/' + r.id; });
     act(box.querySelector('#j-go'), async () => { await joinRoom(r); if (me.syncError) toast('เข้าห้องแล้ว แต่ผลยังไม่ซิงก์: ' + me.syncError, 'err'); else toast('เข้าห้องแล้ว ✓'); location.hash = '#/classroom/' + r.id; });
   }).catch(e => { if (!dead) box.innerHTML = oops(e); });
   return () => { dead = true; };
@@ -181,12 +187,12 @@ async function postsBox(box, r, own) {
     else { if (!(await ask('ลบประกาศนี้? นักเรียนจะไม่เห็นอีก', { ok: '🗑 ลบ', danger: true }))) return; await removePost(r.id, p.id); if (typing[r.id]?.id === p.id) delete typing[r.id]; }
     again();
   }));
-  if (!own) markSeen(r, Math.max(r.lastPost, ...list.map(p => p.created)));
+  markSeen(r, Math.max(r.lastPost, ...list.map(p => p.created)));
 }
 
 /** ห้องในมุมของนักเรียน */
 function memberRoom(box, r) {
-  box.innerHTML = `<h1>🏫 ${esc(r.name)}</h1><p class="muted">ครู ${esc(r.ownerName)}</p><div id="r-posts"></div><div class="actions"><button id="r-leave">🚪 ออกจากห้อง</button></div>`;
+  box.innerHTML = `<h1>🏫 ${esc(r.name)}</h1><p class="muted">ครู ${esc([r.ownerName, ...Object.values(r.teachers)].join(', '))}</p>${me.rooms.find(x => x.id === r.id)?.staff ? '<p class="card">⏳ ส่งคำขอเป็นครูร่วมแล้ว — รอเจ้าของห้องเปิดหน้าห้องนี้แล้วกดรับ</p>' : ''}<div id="r-posts"></div><div class="actions"><button id="r-leave">🚪 ออกจากห้อง</button></div>`;
   postsBox(box.querySelector('#r-posts'), r, false);
   act(box.querySelector('#r-leave'), async () => {
     if (await ask(`ออกจากห้อง "${r.name}"? ครูจะไม่เห็นผลของคุณอีก`, { ok: 'ออกจากห้อง' })) { await leaveRoom(r.id); if (me.syncError) toast('ออกแล้ว แต่ยังซิงก์ไม่สำเร็จ: ' + me.syncError, 'err'); location.hash = '#/classroom'; }
@@ -211,23 +217,31 @@ export function roomPage(app, path) {
     const r = CODE.test(id) ? await findRoom(id) : null;
     if (dead) return;
     const own = isStaff() && r?.owner === me.user.uid;
-    if (r && !own && viewRole() !== 'admin' && me.classes.includes(id)) { memberRoom(box, r); return; }
-    if (!r || !(own || viewRole() === 'admin')) { box.innerHTML = '<h1>ไม่พบห้องนี้</h1>'; return; }
-    const list = await members(id);
+    const teach = own || (isStaff() && !!r && coTeach(r)); // ครูร่วม: ดูผลและเขียนประกาศได้ · จัดการคนและลบห้องเป็นของเจ้าของ
+    if (r && !teach && viewRole() !== 'admin' && me.classes.includes(id)) { memberRoom(box, r); return; }
+    if (!r || !(teach || viewRole() === 'admin')) { box.innerHTML = '<h1>ไม่พบห้องนี้</h1>'; return; }
+    const all = await members(id), list = all.filter(m => !m.teacher), asking = all.filter(m => m.teacher && m.uid !== r.owner && !Object.hasOwn(r.teachers, m.uid)), co = Object.entries(r.teachers);
     if (uid) { const m = list.find(x => x.uid === uid), d = m && await studentData(uid); if (!dead) studentView(app, `<a href="#/classroom/${r.id}" class="back">← ${esc(r.name)}</a>`, m, d); return; }
     const data = await Promise.all(list.map(m => studentData(m.uid))); if (dead) return;
     const url = `${location.origin}${location.pathname}#/join/${id}`, local = /^(localhost|127\.)/.test(location.hostname);
-    box.innerHTML = `<h1>🏫 ${esc(r.name)}</h1>${own ? '' : `<p class="muted">ห้องของครู ${esc(r.ownerName)} — แอดมินดูได้อย่างเดียว</p>`}
+    box.innerHTML = `<h1>🏫 ${esc(r.name)}</h1>${own ? '' : `<p class="muted">ห้องของครู ${esc(r.ownerName)} — ${teach ? 'คุณเป็นครูร่วม' : 'แอดมินดูได้อย่างเดียว'}</p>`}
       <div class="card one-card"><div><span class="muted">รหัสเข้าห้อง</span><br><b class="room-code">${esc(id)}</b></div><span class="row-btns"><button id="r-copy" class="primary">🔗 คัดลอกลิงก์เข้าห้อง</button><button id="r-new">🔄 โหลดใหม่</button></span></div>
       ${local ? '<p class="muted">ลิงก์จากเครื่องนี้ใช้ได้เฉพาะในเครื่อง — ส่งให้นักเรียนจากเว็บจริง หรือบอกรหัสแทน</p>' : ''}
       <div id="r-posts"></div>
+      <h2>🧑‍🏫 ครูในห้อง</h2><ul class="qlist"><li><div class="card room"><span>${esc(r.ownerName)} <small>เจ้าของห้อง</small></span></div></li>${co.map(([u, n]) => `<li><div class="card room"><span>${esc(n)} <small>ครูร่วม</small></span>${own ? `<button data-co="${esc(u)}">เอาออก</button>` : ''}</div></li>`).join('')}${asking.map((m, k) => `<li><div class="card room"><span>${esc(m.name)} <small>ขอเป็นครูร่วม</small></span>${own ? `<span class="row-btns"><button data-yes="${k}" class="primary">✓ รับ</button><button data-no="${k}">ไม่รับ</button></span>` : ''}</div></li>`).join('')}</ul>
+      ${own ? '<p class="muted">เพิ่มครูร่วม: ส่งรหัสหรือลิงก์ห้องให้ครูอีกคน ให้เลือก "ขอเป็นครูร่วม" แล้วกดรับที่นี่ · ถ้าคุณลบบัญชี ห้องจะอยู่ต่อกับครูร่วม</p>' : ''}
       <h2>นักเรียน ${list.length} คน</h2>
       ${list.length ? `<div class="table-wrap"><table class="history"><thead><tr><th>ชื่อ</th><th>ทำแล้ว</th><th>ประเมินตัวเอง</th><th>ทำล่าสุด</th><th></th></tr></thead><tbody>${list.map((m, k) => {
         const s = summary(data[k]);
         return `<tr><td><a href="#/classroom/${id}/${enc(m.uid)}">${esc(m.name)}</a></td><td>${data[k] ? s.n + ' ข้อ' : 'ยังไม่มีข้อมูล'}</td><td>${s.avg == null ? '-' : s.avg.toFixed(1) + ' / 5'}</td><td>${when(s.last)}</td><td>${own ? `<button data-rm="${k}" aria-label="เอา ${esc(m.name)} ออกจากห้อง">✕</button>` : ''}</td></tr>`;
       }).join('')}</tbody></table></div><p class="muted">"ประเมินตัวเอง" คือคะแนนที่นักเรียนให้ตัวเอง ใช้ดูว่าใครต้องการความช่วยเหลือ ไม่ควรใช้ตัดเกรด</p>` : '<p class="card muted">ยังไม่มีใครเข้าห้อง — ส่งรหัสหรือลิงก์ให้นักเรียน</p>'}
-      ${own ? '<div class="actions"><button id="r-del" class="danger">🗑 ลบห้องนี้</button></div>' : ''}`;
-    const $ = s => box.querySelector(s); postsBox($('#r-posts'), r, own);
+      ${own ? '<div class="actions"><button id="r-del" class="danger">🗑 ลบห้องนี้</button></div>' : me.classes.includes(id) ? '<div class="actions"><button id="r-quit">🚪 ออกจากห้อง</button></div>' : ''}`;
+    const $ = s => box.querySelector(s); postsBox($('#r-posts'), r, teach);
+    act($('#r-quit'), async () => { if (await ask(`ออกจากห้อง "${r.name}"?${teach ? ' คุณจะไม่เห็นผลของนักเรียนในห้องนี้อีก' : ''}`, { ok: 'ออกจากห้อง' })) { await leaveRoom(id); location.hash = '#/classroom'; } });
+    const drop = uid => editTeachers(id, t => { delete t[uid]; }).then(() => removeMember(id, uid));
+    box.querySelectorAll('[data-yes]').forEach(b => act(b, async () => { const m = asking[b.dataset.yes]; if (await ask(`รับ "${m.name}" เป็นครูร่วม? จะเห็นผลการทำของนักเรียนทุกคนในห้อง และเขียนประกาศได้`, { ok: 'รับ' })) { await editTeachers(id, t => { t[m.uid] = m.name; }); toast('เพิ่มครูร่วมแล้ว ✓'); accountRefresh(); } }));
+    box.querySelectorAll('[data-no]').forEach(b => act(b, async () => { await removeMember(id, asking[b.dataset.no].uid); accountRefresh(); }));
+    box.querySelectorAll('[data-co]').forEach(b => act(b, async () => { if (await ask(`เอา "${r.teachers[b.dataset.co]}" ออกจากครูร่วม?`, { ok: 'เอาออก', danger: true })) { await drop(b.dataset.co); accountRefresh(); } }));
     act($('#r-copy'), async () => { try { await navigator.clipboard.writeText(url); toast('คัดลอกลิงก์แล้ว ✓'); } catch { await ask('คัดลอกลิงก์นี้:\n' + url, { ok: 'ปิด' }); } });
     $('#r-new').onclick = accountRefresh;
     box.querySelectorAll('[data-rm]').forEach(b => act(b, async () => { const m = list[b.dataset.rm]; if (await ask(`เอา "${m.name}" ออกจากห้อง? ผลการทำของนักเรียนไม่หาย`, { ok: 'เอาออก', danger: true })) { await removeMember(id, m.uid); accountRefresh(); } }));

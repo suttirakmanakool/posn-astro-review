@@ -40,7 +40,7 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['json', 'viewers', 'updated'])
         && text(request.resource.data.json, 1000000)
         && request.resource.data.viewers is list
-        && request.resource.data.viewers.size() <= 30
+        && request.resource.data.viewers.size() <= 200
         && request.resource.data.updated is number;
       allow delete: if isMe(uid);
     }
@@ -68,17 +68,27 @@ service cloud.firestore {
         && request.resource.data.owner == request.auth.uid
         && text(request.resource.data.ownerName, 80)
         && request.resource.data.created is number;
-      allow update: if isStaff() && goodFolder()
-        && (resource.data.owner == request.auth.uid || isAdmin())
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'questions', 'updated']);
+      allow update: if (isStaff() && goodFolder()
+          && (resource.data.owner == request.auth.uid || isAdmin())
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'questions', 'updated']))
+        // คนสร้างลบบัญชี: แฟ้มอยู่ต่อ แค่เอาชื่อออก
+        || (signed() && resource.data.owner == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['owner', 'ownerName'])
+          && request.resource.data.owner == '' && request.resource.data.ownerName == '');
       allow delete: if isStaff() && (resource.data.owner == request.auth.uid || isAdmin());
     }
 
     // ห้องเรียน: ชื่อเอกสาร = รหัสเข้าห้อง · ต้องรู้รหัสจึงเปิดได้ ไล่ดูรายชื่อห้องทั้งหมดไม่ได้
     match /classes/{cid} {
-      function owns() { return signed() && get(/databases/$(database)/documents/classes/$(cid)).data.owner == request.auth.uid; }
+      function room() { return get(/databases/$(database)/documents/classes/$(cid)).data; }
+      function owns() { return signed() && room().owner == request.auth.uid; }
+      // เจ้าของห้อง หรือครูร่วม (teachers = { uid: ชื่อ })
+      function teaches() { return signed() && (room().owner == request.auth.uid || request.auth.uid in room().get('teachers', {})); }
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+      function co() { return resource.data.get('teachers', {}); }
+      function isOwner() { return signed() && resource.data.owner == request.auth.uid; }
       allow get: if signed();
-      allow list: if isAdmin() || (isStaff() && resource.data.owner == request.auth.uid);
+      allow list: if isAdmin() || isOwner();
       allow create: if isStaff()
         && cid.matches('^[A-Z0-9]{8}$')
         && request.resource.data.keys().hasOnly(['name', 'owner', 'ownerName', 'created'])
@@ -86,29 +96,44 @@ service cloud.firestore {
         && text(request.resource.data.name, 80)
         && text(request.resource.data.ownerName, 80)
         && request.resource.data.created is number;
-      allow update: if isStaff() && resource.data.owner == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastPost'])
-        && request.resource.data.lastPost is number;
+      allow update: if
+        // มีประกาศใหม่
+        (isStaff() && (isOwner() || request.auth.uid in co())
+          && changed().hasOnly(['lastPost']) && request.resource.data.lastPost is number)
+        // เจ้าของเพิ่ม/เอาครูร่วมออก
+        || (isOwner() && changed().hasOnly(['teachers'])
+          && request.resource.data.teachers is map && request.resource.data.teachers.size() <= 5)
+        // ครูร่วมเปลี่ยนชื่อตัวเองหรือออกเอง (แตะของคนอื่นไม่ได้)
+        || (signed() && request.auth.uid in co() && changed().hasOnly(['teachers'])
+          && request.resource.data.teachers is map
+          && request.resource.data.teachers.diff(co()).affectedKeys().hasOnly([request.auth.uid]))
+        // ยกห้องให้ครูร่วมที่ยังเป็นครูอยู่
+        || (isOwner() && changed().hasOnly(['owner', 'ownerName', 'teachers'])
+          && request.resource.data.owner in co()
+          && get(/databases/$(database)/documents/users/$(request.resource.data.owner)).data.role in ['teacher', 'admin']
+          && text(request.resource.data.ownerName, 80)
+          && request.resource.data.teachers is map && request.resource.data.teachers.size() <= 5);
       allow delete: if signed() && resource.data.owner == request.auth.uid;
 
-      // ประกาศ: ครูเจ้าของห้องเขียน · นักเรียนในห้องอ่าน
+      // ประกาศ: ครูของห้องเขียน · นักเรียนในห้องอ่าน
       match /posts/{pid} {
-        allow read: if signed() && (exists(/databases/$(database)/documents/classes/$(cid)/members/$(request.auth.uid)) || owns() || isAdmin());
-        allow create, update: if isStaff() && owns()
+        allow read: if signed() && (exists(/databases/$(database)/documents/classes/$(cid)/members/$(request.auth.uid)) || teaches() || isAdmin());
+        allow create, update: if isStaff() && teaches()
           && request.resource.data.keys().hasOnly(['text', 'created', 'edited', 'pinned'])
           && text(request.resource.data.text, 3000)
           && request.resource.data.created is number
           && request.resource.data.edited is number
           && request.resource.data.pinned is bool;
-        allow delete: if owns();
+        allow delete: if isStaff() && teaches() || owns();
       }
 
       match /members/{uid} {
-        allow get: if isMe(uid) || owns() || isAdmin();
-        allow list: if owns() || isAdmin();
+        allow get: if isMe(uid) || teaches() || isAdmin();
+        allow list: if teaches() || isAdmin();
         allow create, update: if isMe(uid)
           && exists(/databases/$(database)/documents/classes/$(cid))
-          && request.resource.data.keys().hasOnly(['name', 'joined'])
+          && request.resource.data.keys().hasOnly(['name', 'joined', 'teacher'])
+          && (!('teacher' in request.resource.data) || (request.resource.data.teacher == true && isStaff())) // ขอเป็นครูร่วมได้เฉพาะครู
           && text(request.resource.data.name, 80)
           && request.resource.data.joined is number;
         allow delete: if isMe(uid) || owns();
