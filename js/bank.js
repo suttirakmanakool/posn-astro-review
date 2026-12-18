@@ -170,7 +170,7 @@ export function bankPage(app) {
 export function foldersPage(app) {
   const dev = isDev(), fs = folderList();
   app.innerHTML = `<div class="page-head"><h1>📁 แฟ้มโจทย์</h1>${dev ? '<span class="row-btns"><button id="f-new" class="primary">＋ สร้างแฟ้ม</button></span>' : ''}</div>
-    <p class="muted">กดเลือกข้อเพื่อเริ่มทำ เวลาจะเริ่มจับทันที</p>${fs.map(f => `
+    <p class="muted">กดเลือกข้อเพื่อฝึกทำทีละข้อ (เวลาเริ่มจับทันที) หรือกด 📝 สอบทั้งแฟ้ม เพื่อทำทุกข้อแบบจำกัดเวลา</p>${fs.map(f => `
     <details class="folder" open>
       <summary>${starBtn('f', f.name, f.name)} 📁 ${esc(f.name)} <small>${f.items.length} ข้อ</small></summary>
       <ul class="qlist">${f.items.map(([id, q]) => {
@@ -178,7 +178,7 @@ export function foldersPage(app) {
         return `<li><a href="#/q/${enc(id)}"><span>${isStar('q', id) ? '<span class="star-mark">★</span> ' : ''}${q.images?.length ? '🖼️ ' : ''}${esc(q.title)} ${tagsHTML(q)}</span>
           <small>${hasSolution(q) ? '' : 'ยังไม่มีเฉลย · '}${at.length ? `ทำแล้ว ${at.length} ครั้ง · ล่าสุด ${fmt(last.seconds)}` : 'ยังไม่ทำ'}</small></a></li>`;
       }).join('') || '<li class="muted">ยังไม่มีโจทย์ในแฟ้มนี้</li>'}</ul>
-      ${dev ? `<div class="folder-tools"><button data-add="${esc(f.name)}">＋ เพิ่มโจทย์จากคลัง</button><a class="btn" href="#/folder/${enc(f.name)}">✏️ แก้ไขแฟ้ม</a></div>` : ''}
+      <div class="folder-tools">${f.items.length ? `<a class="btn primary" href="#/exam/${enc(f.name)}">📝 สอบทั้งแฟ้ม</a>` : ''}${dev ? `<button data-add="${esc(f.name)}">＋ เพิ่มโจทย์จากคลัง</button><a class="btn" href="#/folder/${enc(f.name)}">✏️ แก้ไขแฟ้ม</a>` : ''}</div>
     </details>`).join('') || `<p class="card">ยังไม่มีแฟ้ม ${dev ? '— กด ＋ สร้างแฟ้ม แล้วเลือกโจทย์จากคลังมาใส่' : ''}</p>`}`;
   const again = () => { const closed = [...app.querySelectorAll('details.folder')].map(d => !d.open), y = scrollY; foldersPage(app); if (closed.some(Boolean) && closed.length === folderList().length) app.querySelectorAll('details.folder').forEach((d, k) => { d.open = !closed[k]; }); scrollTo(0, y); };
   wireStars(app, () => foldersPage(app));

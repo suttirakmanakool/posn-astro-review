@@ -610,3 +610,13 @@ dialog.ask .pick-row { display: flex; gap: 12px; align-items: flex-start; font-w
 dialog.present { width: min(1000px, calc(100vw - 24px), max(340px, calc((96vh - 330px) * 16 / 9))); max-width: none; max-height: 96vh; padding: 12px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 16px; }
 dialog.present::backdrop { background: rgba(5, 8, 20, .85); }
 dialog.present .pr-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+/* ---------- สอบทั้งแฟ้ม ---------- */
+.exam-bar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 8px 16px; background: var(--bg); padding: 10px 0; border-bottom: 1px solid var(--line); }
+.exam-bar > b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.exam-bar .clock { white-space: nowrap; } .exam-bar .clock.low { color: #ff8a8a; }
+.exam-nums { display: flex; flex-wrap: wrap; gap: 6px; margin: 12px 0; }
+.exam-nums button { min-width: 42px; padding: 5px 8px; }
+.exam-nums .ans { background: #1f4a3a; border-color: #3c8a68; }
+.exam-nums .on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.exam-nav { display: flex; justify-content: space-between; gap: 10px; margin-top: 16px; }
+.exam-set .pal-chips { padding: 0; } .exam-set ul { padding-left: 20px; }

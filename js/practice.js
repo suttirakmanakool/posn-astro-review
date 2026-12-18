@@ -4,7 +4,7 @@ import { esc, tex, renderMath, fmt } from './util.js';
 import { playScene, stopScene } from './scenes.js';
 import { AXES, radarSVG } from './radar.js';
 
-const imagesHTML = imgs => imgs?.length
+export const imagesHTML = imgs => imgs?.length
   ? `<div class="q-images">${imgs.map(src => `<a href="${esc(src)}" target="_blank"><img src="${esc(src)}" alt="รูปโจทย์" loading="lazy"></a>`).join('')}</div>`
   : '';
 
@@ -56,7 +56,7 @@ export function practicePage(app, id) {
   return () => { clearInterval(iv); extra.forEach(f => f()); };
 }
 
-const noSolution = id => `<p class="card">⬜ ข้อนี้ยังไม่มีเฉลย${isDev() ? ` — <a href="#/edit/${encodeURIComponent(id)}">เพิ่มเฉลย</a>` : ''}</p>`;
+export const noSolution = id => `<p class="card">⬜ ข้อนี้ยังไม่มีเฉลย${isDev() ? ` — <a href="#/edit/${encodeURIComponent(id)}">เพิ่มเฉลย</a>` : ''}</p>`;
 
 // ---------- หน้าดูเฉลยอย่างเดียว ----------
 export function solutionPage(app, id) {
@@ -161,7 +161,8 @@ export function slideshow(box, q) {
 }
 
 // ---------- ให้คะแนนตัวเองหลังทำ ----------
-function selfEvaluation(box, id, getResult) {
+// onSaved = ทำแทนการล้างร่างคำตอบของหน้าฝึกทำ (ใช้ในผลสอบ)
+export function selfEvaluation(box, id, getResult, onSaved = () => store.setDraft(id, '')) {
   const prevAttempt = store.attempts(id).filter(a => a.scores).at(-1);
   const scores = AXES.map(() => 3);
   box.innerHTML = `
@@ -181,7 +182,7 @@ function selfEvaluation(box, id, getResult) {
   });
   box.querySelector('#save').onclick = e => {
     store.addAttempt(id, { date: new Date().toISOString(), ...getResult(), scores: [...scores] });
-    store.setDraft(id, '');
+    onSaved();
     e.target.disabled = true; e.target.textContent = '✔ บันทึกแล้ว — ดูภาพรวมที่หน้า "ประเมิน"';
   };
   draw();

@@ -6,6 +6,7 @@ import { practicePage, solutionPage } from './practice.js';
 import { editorPage } from './editor.js';
 import { evalPage } from './evalpage.js';
 import { scenesPage, builderPage, deckPage } from './builder.js';
+import { examPage, examResultPage, examLocked, lockedPage, watchExam } from './exam.js';
 import { questionsHub, bankPage, foldersPage, folderEditPage } from './bank.js';
 import { guidePage } from './guide.js';
 import { codePage } from './code.js';
@@ -30,6 +31,8 @@ const ROUTES = [
   [/^#?\/?$/,         () => homePage(),                     'home'],
   [/^#\/folders$/,    () => foldersPage(app),               'folders'],
   [/^#\/folder\/(.+)$/, name => folderEditPage(app, name), 'folders'],
+  [/^#\/exam\/(.+)$/, name => examPage(app, name),         'folders'],
+  [/^#\/exam-result\/(.+)$/, p => examResultPage(app, p), 'folders'],
   [/^#\/questions$/,  () => questionsHub(app),              'questions'],
   [/^#\/bank$/,       () => bankPage(app),                  'questions', 'bank'],
   [/^#\/q\/(.+)$/,    id => has(id) ? practicePage(app, id) : notFound(), 'folders'],
@@ -57,6 +60,7 @@ let cleanup = () => {};
 function route({ keepScroll = false } = {}) {
   cleanup();
   const y = scrollY;
+  if (examLocked(location.hash)) { cleanup = () => {}; lockedPage(app); window.scrollTo(0, 0); return; }
   for (const [re, page, nav, sub] of ROUTES) {
     const m = location.hash.match(re);
     if (!m) continue;
@@ -78,6 +82,7 @@ app.innerHTML = '<p class="muted">กำลังโหลด...</p>';
 await init();
 window.addEventListener('hashchange', () => route());
 route();
+watchExam();
 if (isDev()) liveReload();
 
 // แก้ไฟล์ใน VS Code → หน้าเว็บอัปเดตเอง
@@ -90,7 +95,7 @@ function liveReload() {
     } else if (/^(questions|lessons)\/[^/]+\.js$/.test(file)) {
       await (file.startsWith('lessons/') ? loadLessons() : loadQuestions());
       // ไม่รีเฟรชหน้าที่กำลังพิมพ์อยู่ (ทำโจทย์ / แก้ไข)
-      if (!/^#\/(q|edit|add|scene|code|lesson-add|lesson-edit)\b/.test(location.hash)) route({ keepScroll: true });
+      if (!/^#\/(q|exam|edit|add|scene|code|lesson-add|lesson-edit)\b/.test(location.hash)) route({ keepScroll: true });
     } else if (file === 'questions/folders.json') {
       if (await reloadBank() && /^#\/(folders|bank|solutions|questions)?$/.test(location.hash)) route({ keepScroll: true });
     } else if (/^decks\/[^/]+\.js$/.test(file)) {
