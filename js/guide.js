@@ -551,6 +551,101 @@ await s.zoom(320, 180, 1, 1.5);` },
   },
 
   {
+    id: 'eqfx', title: '🧮 ลูกเล่นสมการ',
+    intro: `<p>เขียนสมการแบบ<b>แยกพจน์</b>ด้วย <code>s.eq</code> (พจน์ละช่องในวงเล็บ [ ]) แล้วเปลี่ยนเป็นแถวใหม่ด้วย <code>s.eqTo</code> — พจน์ชื่อเดียวกันจะเลื่อนไปที่ใหม่เอง (เหมือน TransformMatchingTex ของ Manim)</p>
+      <ul>
+        <li>พจน์ที่มี <code>+</code> <code>-</code> ติดอยู่ เขียนรวมเป็นช่องเดียว เช่น <code>'+3'</code> จะย้ายข้างได้สวยกว่า</li>
+        <li>ตั้งชื่อเรียกพจน์ยาวๆ: <code>['\\\\frac{8}{2}', 'f']</code> แล้วเรียกว่า <code>'f'</code></li>
+        <li><code>from: { พจน์ใหม่: 'พจน์เดิม' }</code> = พจน์เดิมกลายเป็นพจน์ใหม่ · <code>['ก', 'ข']</code> = หลายพจน์ยุบรวม · <code>รูปบนเวที</code> = ค่าบินออกมาจากรูปนั้น</li>
+        <li>ขีดฆ่าในเศษส่วนใช้ <code>\\\\cancel{2}</code> ของ LaTeX ได้ด้วย</li>
+      </ul>`,
+    items: [
+      { fn: 's.eq(x, y, [พจน์, ...]) · s.eqTo(สมการ, [พจน์ใหม่, ...])', desc: 'สร้างสมการแยกพจน์ แล้วจัดเรียงใหม่ (สลับที่ / ย้ายตำแหน่ง) — พจน์ชื่อเดียวกันเลื่อนไปเอง',
+        code: R`const eq = s.eq(320, 180, ['a', '+', 'b', '+', 'c'], { size: 44 });
+await s.write(eq);
+await s.wait(0.5);
+await s.eqTo(eq, ['c', '+', 'a', '+', 'b']);
+await s.wait(0.5);
+await s.eqTo(eq, ['b', '+', 'c', '+', 'a']);` },
+      { fn: 'ย้ายข้าง: from: { พจน์ใหม่: พจน์เดิม }', desc: 'แก้สมการ 2x + 3 = 11 ทีละขั้น — +3 ย้ายข้างกลายเป็น −3, 11 กับ −3 ยุบรวมเป็น 8',
+        code: R`const eq = s.eq(320, 180, ['2x', '+3', '=', '11'], { size: 44 });
+await s.write(eq);
+await s.wait(0.6);
+await s.eqTo(eq, ['2x', '=', '11', '-3'], { from: { '-3': '+3' }, colors: { '-3': s.color.warn } });
+await s.wait(0.6);
+await s.eqTo(eq, ['2x', '=', '8'], { from: { '8': ['11', '-3'] } });
+await s.wait(0.6);
+await s.eqTo(eq, ['x', '=', ['\\frac{8}{2}', 'f']], { from: { x: '2x', f: '8' } });
+await s.wait(0.6);
+await s.eqTo(eq, ['x', '=', '4'], { from: { '4': 'f' }, colors: { '4': s.color.good } });
+await s.circumscribe(eq);` },
+      { fn: 'บวก/ลบเท่ากันทั้งสองข้าง + s.cancel(สมการ, พจน์)', desc: 'เติมพจน์ใหม่ทั้งสองข้าง (สีเด่น) → ขีดฆ่าพจน์ที่หักล้างกัน → ยุบเหลือคำตอบ · ตั้งชื่อพจน์ซ้ำให้ต่างกันด้วย [\'+4\', \'ชื่อ\']',
+        code: R`const eq = s.eq(320, 180, ['x', '-4', '=', '6'], { size: 44 });
+await s.write(eq);
+await s.wait(0.5);
+await s.eqTo(eq, ['x', '-4', ['+4', 'L'], '=', '6', ['+4', 'R']], { colors: { L: s.color.sun, R: s.color.sun } });
+await s.wait(0.4);
+await s.cancel(eq, '-4');
+await s.cancel(eq, 'L');
+await s.wait(0.4);
+await s.eqTo(eq, ['x', '=', '10'], { from: { '10': ['6', 'R'] }, colors: { '10': s.color.good } });` },
+      { fn: 'คูณ/หารทั้งสองข้าง + \\cancel', desc: 'หารด้วย 2 ทั้งสองข้าง แล้วตัด 2 บน-ล่างด้วย <code>\\\\cancel{}</code>',
+        code: R`const eq = s.eq(320, 180, ['2x', '=', '8'], { size: 44 });
+await s.write(eq);
+await s.wait(0.5);
+await s.eqTo(eq, [['\\frac{2x}{2}', 'L'], '=', ['\\frac{8}{2}', 'R']], { from: { L: '2x', R: '8' }, colors: { L: s.color.accent, R: s.color.accent } });
+await s.wait(0.5);
+await s.eqTo(eq, [['\\frac{\\cancel{2}x}{\\cancel{2}}', 'L2'], '=', 'R'], { from: { L2: 'L' } });
+await s.wait(0.5);
+await s.eqTo(eq, ['x', '=', '4'], { from: { x: 'L2', '4': 'R' }, colors: { x: s.color.text, '4': s.color.good } });` },
+      { fn: 'ยุบพจน์ (รวมพจน์ที่เหมือนกัน) + s.mark(สมการ, พจน์, สี)', desc: 'ระบายสีพจน์ x กับ y ให้เห็นกลุ่ม → จัดเรียงให้อยู่ติดกัน → ยุบรวม',
+        code: R`const eq = s.eq(320, 180, ['3x', '+2y', '+5x', '-y'], { size: 42 });
+await s.write(eq);
+await s.wait(0.4);
+await s.all(s.mark(eq, '3x', s.color.accent), s.mark(eq, '+5x', s.color.accent), s.mark(eq, '+2y', s.color.sun), s.mark(eq, '-y', s.color.sun));
+await s.wait(0.4);
+await s.eqTo(eq, ['3x', '+5x', '+2y', '-y']);
+await s.wait(0.4);
+await s.eqTo(eq, ['8x', '+y'], { from: { '8x': ['3x', '+5x'], '+y': ['+2y', '-y'] }, colors: { '8x': s.color.accent, '+y': s.color.sun } });` },
+      { fn: 'ดึงตัวแปรจากวัตถุ: s.follow · s.live · from: { พจน์: รูป }', desc: 'รถวิ่งด้วยความเร็ว v ป้าย v ติดตามรถ (<code>s.follow</code>) นาฬิกานับเวลาตลอด (<code>s.live</code>) แล้ว<b>ดึงค่า v และ t ที่เห็นบนจอ</b>บินเข้าไปแทนในสมการ s = vt',
+        code: R`const v = 12;   // m/s
+s.line(30, 262, 610, 262, { stroke: s.color.muted });
+const car = s.rect(40, 232, 50, 26, { fill: s.color.accent, stroke: 'none' });
+const vLab = s.tex(0, 0, 'v = ' + v + '\\ \\text{m/s}', { size: 18, color: s.color.sun, w: 160, h: 30 });
+s.follow(vLab, car, 0, -36);
+const t = s.tracker(0);
+const tLab = s.text(90, 40, '', { size: 18, color: s.color.good });
+s.live(tLab, () => 't = ' + t.value.toFixed(1) + ' s');
+s.always(() => s.place(car, 65 + 12 * v * t.value, 245));
+await t.to(3, 3, s.ease.linear);
+const eq = s.eq(320, 120, ['s', '=', 'v', 't'], { size: 34 });
+await s.write(eq);
+await s.wait(0.4);
+await s.eqTo(eq, ['s', '=', String(v), '\\times', '3'], { from: { [v]: vLab, '3': tLab }, colors: { [v]: s.color.sun, '3': s.color.good } });
+await s.wait(0.5);
+await s.eqTo(eq, ['s', '=', ['36\\ \\text{m}', 'ans']], { from: { ans: [String(v), '\\times', '3'] }, colors: { ans: s.color.accent } });
+await s.flash(s.part(eq, 'ans')[0]);` },
+      { fn: 'ดึงค่า ณ ขณะนั้น (ค่าเปลี่ยนตลอด)', desc: 'ลูกบอลตกอิสระ ความเร็วเพิ่มขึ้นเรื่อยๆ — หยุดแล้วดึงค่า v ที่อ่านได้ตอนนั้นมาคำนวณพลังงานจลน์ (ค่าในสมการคำนวณจากตัวแปรจริง)',
+        code: R`const g = 9.8, m = 2;
+const ball = s.circle(200, 40, 14, { fill: s.color.sun });
+const t = s.tracker(0);
+const vLab = s.text(0, 0, '', { size: 16, color: s.color.accent, anchor: 'start' });
+s.live(vLab, () => 'v = ' + (g * t.value).toFixed(1) + ' m/s');
+s.follow(vLab, ball, 30, 0);
+s.always(() => s.place(ball, 200, 40 + 0.5 * g * t.value ** 2 * 25));
+await t.to(1.5, 1.5, s.ease.linear);
+const vNow = (g * t.value).toFixed(1);
+const eq = s.eq(460, 150, ['E_k', '=', '\\tfrac{1}{2}', 'm', 'v^2'], { size: 30, w: 340 });
+await s.write(eq);
+await s.wait(0.4);
+await s.eqTo(eq, ['E_k', '=', '\\tfrac{1}{2}', ['(' + m + ')', 'm'], ['(' + vNow + ')^2', 'v']], { from: { v: vLab }, colors: { v: s.color.accent } });
+await s.wait(0.5);
+const Ek = (0.5 * m * vNow ** 2).toFixed(0);
+await s.eqTo(eq, ['E_k', '=', [Ek + '\\ \\text{J}', 'ans']], { from: { ans: ['\\tfrac{1}{2}', 'm', 'v'] }, colors: { ans: s.color.good } });` },
+    ],
+  },
+
+  {
     id: 'three', title: '🧊 3 มิติ',
     intro: `<p>สร้างมุมมอง 3 มิติด้วย <code>const v = s.view3d({...})</code> แล้ววาดผ่าน <code>v.</code> · พิกัด [x, y, z] โดย <b>z ชี้ขึ้น</b> (จุดเหนือศีรษะ / ขั้วฟ้าเหนือ) · 1 หน่วย = scale พิกเซล</p>
       <p>ส่วนที่อยู่ด้านหลังทรงกลมจะเป็น<b>เส้นประอัตโนมัติ</b> · คำสั่งเคลื่อนไหว 2 มิติ (fadeIn, draw, grow, write, recolor) ใช้กับวัตถุ 3 มิติได้เลย</p>`,

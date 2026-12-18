@@ -86,12 +86,38 @@ export function createStage(svg, { from = null } = {}) {
   // กรอบของรูปบนจอ (สมการ = เฉพาะตัวสมการ ไม่ใช่กล่องทั้งหมด) รวมระยะที่เลื่อนไปแล้ว
   const bb = el => {
     const b = el.getBBox(), [tx, ty] = shift(el);
-    const k = el.tagName === 'foreignObject' && el.querySelector('.katex');
+    const k = el.tagName === 'foreignObject' && (el.querySelector('.eqrow:not(.ghost)') || el.querySelector('.katex'));
     if (k) {
       const fr = el.getBoundingClientRect(), kr = k.getBoundingClientRect(), sc = fr.width ? b.width / fr.width : 1;
       if (kr.width) return { x: b.x + tx + (kr.left - fr.left) * sc, y: b.y + ty + (kr.top - fr.top) * sc, width: kr.width * sc, height: kr.height * sc };
     }
     return { x: b.x + tx, y: b.y + ty, width: b.width, height: b.height };
+  };
+  // กรอบของ element HTML (พจน์ในสมการ) เป็นพิกัดบนเวที
+  const stageRect = el => {
+    const r = el.getBoundingClientRect(), m = root.getScreenCTM().inverse();
+    const p = new DOMPoint(r.left, r.top).matrixTransform(m), q = new DOMPoint(r.right, r.bottom).matrixTransform(m);
+    return { x: p.x, y: p.y, width: q.x - p.x, height: q.y - p.y, cx: (p.x + q.x) / 2, cy: (p.y + q.y) / 2 };
+  };
+  // จุดกลางของอะไรก็ได้: พจน์ในสมการ (HTML) หรือรูปบนเวที
+  const anyCenter = el => {
+    if (el instanceof SVGElement) { const b = bb(el); return [b.x + b.width / 2, b.y + b.height / 2]; }
+    const r = stageRect(el); return [r.cx, r.cy];
+  };
+  // สร้างแถวพจน์ของสมการ: tokens = ['2x', '+3', ['\\frac{8}{2}', 'ชื่อเรียก'], ...]
+  const tokList = tokens => tokens.map(t => (Array.isArray(t) ? { tex: String(t[0]), key: String(t[1]) } : { tex: String(t), key: String(t) }));
+  const eqRow = (tokens, colors) => {
+    const row = document.createElement('div');
+    row.className = 'eqrow';
+    row.style.cssText = 'white-space:nowrap;display:flex;align-items:baseline;gap:0.28em';
+    for (const { tex: t, key } of tokList(tokens)) {
+      const sp = document.createElement('span');
+      sp.className = 'tk'; sp.dataset.k = key;
+      sp.style.cssText = `display:inline-block;position:relative;transition:color .4s;${colors[key] ? 'color:' + colors[key] : ''}`;
+      sp.innerHTML = katex.renderToString(t, { throwOnError: false, strict: false });
+      row.appendChild(sp);
+    }
+    return row;
   };
   const isGeo = el => typeof el.getTotalLength === 'function' && el.tagName !== 'text';
   const cam = { x: 320, y: 180, k: 1 };
@@ -383,6 +409,118 @@ export function createStage(svg, { from = null } = {}) {
       await s.fadeIn(el, dur / 2);
     },
 
+    // ======================= สมการแยกพจน์ (ย้ายข้าง ยุบพจน์ แทนค่า) =======================
+    /**
+     * สมการที่แยกเป็นพจน์ๆ — แต่ละพจน์ขยับไปตำแหน่งใหม่ได้ด้วย s.eqTo
+     * tokens = ['2x', '+3', '=', '11'] (พจน์ละช่อง, LaTeX) · ตั้งชื่อเรียกพจน์: ['\\frac{8}{2}', 'f']
+     * colors = { ชื่อพจน์: สี } · ตัวอย่าง: const eq = s.eq(320, 180, ['2x', '+3', '=', '11'], { size: 40 })
+     */
+    eq(x, y, tokens, { size = 30, color: c = color.text, w = 620, h = 120, colors = {} } = {}) {
+      const fo = s.add('foreignObject', { x: x - w / 2, y: y - h / 2, height: h }, root, `eq|${JSON.stringify(tokens)}|${size}|${c}|${w}`);
+      fo.setAttribute('width', w);
+      fo.innerHTML = `<div xmlns="http://www.w3.org/1999/xhtml" class="eqbox" style="position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:${c};font-size:${size}px"></div>`;
+      fo.__eq = { colors: { ...colors } };
+      fo.firstChild.appendChild(eqRow(tokens, fo.__eq.colors));
+      return fo;
+    },
+    /**
+     * เปลี่ยนสมการเป็นแถวพจน์ใหม่: พจน์ชื่อเดียวกันจะ "เลื่อน" ไปตำแหน่งใหม่ (ย้ายข้าง/สลับที่)
+     * พจน์ที่หายไปจะจางออก · พจน์ใหม่จะจางเข้า
+     * from = { พจน์ใหม่: 'พจน์เดิม' | ['พจน์เดิม', ...] | รูปบนเวที }
+     *   'พจน์เดิม' = พจน์เดิมบินมารวม/กลายเป็นพจน์ใหม่ (ยุบพจน์, ย้ายข้างแล้วเปลี่ยนเครื่องหมาย)
+     *   รูปบนเวที = ค่าบินออกมาจากรูปนั้น (ดึงตัวแปรจากวัตถุมาแทนค่า)
+     * ตัวอย่าง: await s.eqTo(eq, ['2x', '=', '11', '-3'], { from: { '-3': '+3' } })
+     */
+    eqTo(fo, tokens, { dur = 1, from = {}, colors = {} } = {}) {
+      const st = fo.__eq;
+      if (!st) throw new Error('s.eqTo ใช้ได้กับสมการที่สร้างด้วย s.eq เท่านั้น');
+      Object.assign(st.colors, colors);
+      const box = fo.firstChild;
+      box.querySelectorAll('.ghost').forEach(g => g.remove());
+      const old = box.querySelector('.eqrow');
+      const oldSp = [...old.children];
+      oldSp.forEach(sp => { sp.style.transform = ''; sp.style.opacity = ''; });
+      const oldPos = oldSp.map(stageRect);
+      // แถวเดิมกลายเป็น "เงา" ค้างที่เดิม ใช้จางออก/บินออก
+      const ol = old.offsetLeft, ot = old.offsetTop;
+      old.classList.add('ghost');
+      old.style.position = 'absolute'; old.style.left = ol + 'px'; old.style.top = ot + 'px';
+      const row = eqRow(tokens, st.colors);
+      box.appendChild(row);
+      const newSp = [...row.children], newPos = newSp.map(stageRect);
+      const used = new Set(), jobs = [];
+      const take = key => { const i = oldSp.findIndex((sp, j) => !used.has(j) && sp.dataset.k === key); if (i >= 0) used.add(i); return i; };
+      // 1) พจน์ใหม่ที่มีที่มาระบุใน from
+      newSp.forEach((sp, i) => {
+        const src = from[sp.dataset.k];
+        if (src == null) return;
+        const P = newPos[i];
+        if (typeof src === 'object' && !Array.isArray(src)) { // รูปบนเวที/พจน์ HTML
+          const [x, y] = anyCenter(src);
+          jobs.push(t => { sp.style.transform = `translate(${(x - P.cx) * (1 - t)}px, ${(y - P.cy) * (1 - t)}px) scale(${lerp(0.7, 1, t)})`; sp.style.opacity = Math.min(1, 0.4 + t); });
+          return;
+        }
+        for (const k of [].concat(src)) {
+          const j = take(String(k));
+          if (j < 0) continue;
+          const g = oldSp[j], Q = oldPos[j];
+          jobs.push(t => { g.style.transform = `translate(${(P.cx - Q.cx) * t}px, ${(P.cy - Q.cy) * t}px)`; g.style.opacity = 1 - t; });
+        }
+        jobs.push(t => { sp.style.opacity = t; });
+      });
+      // 2) พจน์ชื่อเดียวกัน → เลื่อนไปที่ใหม่
+      newSp.forEach((sp, i) => {
+        if (from[sp.dataset.k] != null) return;
+        const j = take(sp.dataset.k), P = newPos[i];
+        if (j >= 0) {
+          const Q = oldPos[j];
+          oldSp[j].style.visibility = 'hidden';
+          jobs.push(t => { sp.style.transform = `translate(${(Q.cx - P.cx) * (1 - t)}px, ${(Q.cy - P.cy) * (1 - t)}px)`; });
+        } else jobs.push(t => { sp.style.opacity = t; sp.style.transform = `translateY(${-14 * (1 - t)}px)`; }); // พจน์ใหม่
+      });
+      // 3) พจน์เดิมที่ไม่ได้ใช้ → จางหาย
+      oldSp.forEach((g, j) => { if (!used.has(j)) jobs.push(t => { g.style.opacity = 1 - t; g.style.transform = `translateY(${14 * t}px)`; }); });
+      jobs.forEach(f => f(0));
+      return s.tween(dur, (t, p) => {
+        jobs.forEach(f => f(t));
+        if (p >= 1) { old.remove(); newSp.forEach(sp => { sp.style.transform = ''; sp.style.opacity = ''; }); }
+      }, ease.inOut, true);
+    },
+    /** พจน์ในสมการที่ชื่อ key (ได้เป็นรายการ) · ใช้กับ s.flash / s.focus ได้ เช่น s.flash(s.part(eq, 'x')[0]) */
+    part: (fo, key) => [...fo.querySelectorAll('.eqrow:not(.ghost) .tk')].filter(sp => sp.dataset.k === String(key)),
+    /** เปลี่ยนสีพจน์ในสมการ (เน้นพจน์) · ตัวอย่าง: await s.mark(eq, '2x', s.color.sun) */
+    mark(fo, key, c = color.sun, dur = 0.4) {
+      if (fo.__eq) fo.__eq.colors[key] = c;
+      s.part(fo, key).forEach(sp => { sp.style.transition = `color ${dur}s`; sp.style.color = c; });
+      return s.wait(dur);
+    },
+    /** ขีดฆ่าพจน์ในสมการ (พจน์ที่หักล้างกัน / ตัดทิ้ง) · ตัวอย่าง: await s.cancel(eq, '-4') */
+    cancel(fo, key, { color: c = color.warn, dur = 0.5 } = {}) {
+      const lines = s.part(fo, key).map(sp => {
+        const ln = document.createElement('i');
+        ln.style.cssText = `position:absolute;left:-8%;top:50%;width:116%;height:0.09em;min-height:2px;background:${c};border-radius:2px;transform-origin:left center;transform:rotate(-22deg) scaleX(0);pointer-events:none`;
+        sp.appendChild(ln);
+        return ln;
+      });
+      return s.tween(dur, t => lines.forEach(ln => { ln.style.transform = `rotate(-22deg) scaleX(${t})`; }), ease.out, true);
+    },
+    /** ให้รูป (เช่น ป้ายค่า v) ติดตามวัตถุที่เคลื่อนที่ ห่าง (dx, dy) ตลอด · ไม่ต้อง await */
+    follow(el, target, dx = 0, dy = -30) {
+      s.always(() => { if (!target.isConnected) return; const [x, y] = s.center(target); s.place(el, x + dx, y + dy); });
+      return el;
+    },
+    /** ข้อความที่อัปเดตตัวเลขตลอด เช่น s.live(lab, () => 't = ' + k.value.toFixed(1) + ' s') · ไม่ต้อง await */
+    live(el, fn) {
+      s.always(() => {
+        const v = String(fn());
+        if (el.__live === v) return;
+        el.__live = v;
+        if (el.tagName === 'foreignObject') el.firstElementChild.innerHTML = katex.renderToString(v, { throwOnError: false, strict: false });
+        else el.textContent = v;
+      });
+      return el;
+    },
+
     // ======================= รูปทรงคณิตศาสตร์ (แบบ Manim) =======================
     // มุมทุกคำสั่งในหมวดนี้เป็น "องศา ทวนเข็มนาฬิกา เริ่มจากทางขวา" แบบคณิตศาสตร์ (0 = ขวา, 90 = บน)
     /** ส่วนโค้งของวงกลม ศูนย์กลาง (x, y) รัศมี r จากมุม a0 ถึง a1 (องศา) · ตัวอย่าง: s.arc(320, 180, 80, 0, 120) */
@@ -644,7 +782,7 @@ export function createStage(svg, { from = null } = {}) {
     /** แสงวาบเป็นรัศมีรอบจุด (Flash) · s.flash(รูป) หรือ s.flash(x, y) */
     flash(target, y, o = {}) {
       let x = target;
-      if (typeof target === 'object') { o = y || {}; [x, y] = s.center(target); }
+      if (typeof target === 'object') { o = y || {}; [x, y] = anyCenter(target); }
       const { color: c = color.sun, r = 36, n = 12, dur = 0.6 } = o;
       const rays = Array.from({ length: n }, () => temp('line', { stroke: c, width: 3, cap: 'round' }));
       return s.tween(dur, (t, p) => {
@@ -684,7 +822,7 @@ export function createStage(svg, { from = null } = {}) {
     /** วงแสงหดเข้าหาจุดเพื่อชี้ให้ดู (FocusOn) · s.focus(รูป) หรือ s.focus(x, y) */
     focus(target, y, o = {}) {
       let x = target;
-      if (typeof target === 'object') { o = y || {}; [x, y] = s.center(target); }
+      if (typeof target === 'object') { o = y || {}; [x, y] = anyCenter(target); }
       const { color: c = color.text, dur = 0.8 } = o;
       const e = temp('circle', { cx: x, cy: y, r: 300, fill: c, opacity: 0 });
       return s.tween(dur, (t, p) => {
