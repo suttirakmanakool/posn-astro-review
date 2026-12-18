@@ -51,7 +51,7 @@ export function evalPage(app) {
       <tbody>${history.slice(0, 30).map(({ id, q, a }) => `
         <tr><td>${new Date(a.date).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}</td>
           <td><a href="#/sol/${encodeURIComponent(id)}">${esc(q.title)}</a></td>
-          <td>${fmt(a.seconds)}</td>
+          <td>${a.seconds == null ? 'ไม่จับเวลา' : fmt(a.seconds)}</td>
           <td>${a.scores ? (mean(a.scores)).toFixed(1) + ' / 5' : '-'}</td></tr>`).join('')}
       </tbody>
     </table>`;

@@ -7,6 +7,7 @@ import { editorPage } from './editor.js';
 import { evalPage } from './evalpage.js';
 import { scenesPage, builderPage, deckPage } from './builder.js';
 import { examPage, examResultPage, examLocked, lockedPage, watchExam } from './exam.js';
+import { goalPage, notesPage, noteEditPage, progressPage, onePage } from './goal.js';
 import { questionsHub, bankPage, foldersPage, folderEditPage } from './bank.js';
 import { guidePage } from './guide.js';
 import { codePage } from './code.js';
@@ -29,6 +30,12 @@ const has = id => id in allQuestions();
 // หน้าสร้าง/แก้ไข เปิดได้ทุกที่ (รวมมือถือ) — ไม่มี server = บันทึกได้แค่แบบร่าง
 const ROUTES = [
   [/^#?\/?$/,         () => homePage(),                     'home'],
+  [/^#\/goal$/,       () => goalPage(app),                  'goal'],
+  [/^#\/goal\/notes$/, () => notesPage(app),              'goal'],
+  [/^#\/goal\/progress$/, () => progressPage(app),        'goal'],
+  [/^#\/goal\/note\/(.+)$/, id => noteEditPage(app, id),  'goal'],
+  [/^#\/one$/,        () => onePage(app),                   'goal'],
+  [/^#\/one\/(.+)$/,  id => has(id) ? practicePage(app, id, { easy: true }) : notFound(), 'goal'],
   [/^#\/folders$/,    () => foldersPage(app),               'folders'],
   [/^#\/folder\/(.+)$/, name => folderEditPage(app, name), 'folders'],
   [/^#\/exam\/(.+)$/, name => examPage(app, name),         'folders'],
@@ -94,7 +101,7 @@ if (isDev()) liveReload();
 // แก้ไฟล์ใน VS Code → หน้าเว็บอัปเดตเอง
 function liveReload() {
   // หน้าที่กำลังพิมพ์/แก้อยู่ ไม่รีเฟรชทับ
-  const busy = () => /^#\/(q|exam|edit|add|scene|code|deck-edit|lesson-add|lesson-edit)\b/.test(location.hash);
+  const busy = () => /^#\/(q|one|exam|edit|add|scene|code|deck-edit|lesson-add|lesson-edit|goal\/note)\b/.test(location.hash);
   const es = new EventSource('api/events'); let seen = false;
   // หลุดจาก server แล้วต่อใหม่ (ปิดเปิด server / คอมหลับ) → ไฟล์อาจถูกลบหรือเพิ่มไประหว่างนั้น โหลดรายการใหม่ทั้งหมด
   es.onopen = async () => {
@@ -128,7 +135,9 @@ function liveReload() {
 function homePage() {
   const qs = allQuestions(), nQ = Object.keys(qs).length, nSol = Object.values(qs).filter(hasSolution).length;
   const nAttempts = Object.keys(qs).reduce((n, id) => n + store.attempts(id).length, 0);
+  const days = store.days(), today = days.get(new Date().toLocaleDateString('sv'))?.size;
   const cards = [
+    ['#/goal', '🎯', 'Goal', today ? `วันนี้ทำแล้ว ${today} ข้อ 🎉` : 'วันนี้ขอแค่ข้อเดียว', 'โน้ต เป้าหมาย ปฏิทิน และดูว่ามาไกลแค่ไหน'],
     ['#/folders', '📁', 'แฟ้มโจทย์', `${folderList().length} แฟ้ม`, 'ฝึกทำพร้อมจับเวลา พิมพ์วิธีทำได้'],
     ['#/questions', '❓', 'โจทย์', `${nQ} ข้อ · มีเฉลย ${nSol}`,
       'เพิ่มโจทย์ · คลังโจทย์ ค้นหาด้วยแท็ก ดูเฉลยเป็นสไลด์'],

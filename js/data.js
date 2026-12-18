@@ -112,6 +112,17 @@ const read = (k, d) => JSON.parse(localStorage.getItem(k) || JSON.stringify(d));
 export const store = {
   attempts: id => read('attempts:' + id, []),
   addAttempt(id, a) { localStorage.setItem('attempts:' + id, JSON.stringify([...store.attempts(id), a])); },
+  // ทุกครั้งที่ส่งคำตอบ (แม้ไม่ได้ให้คะแนนตัวเอง): { t: เวลา, id, hints: จำนวนคำใบ้ที่ขอ }
+  acts: () => read('acts', []),
+  logAct(id, x = {}) { localStorage.setItem('acts', JSON.stringify([...store.acts(), { t: Date.now(), id, ...x }])); },
+  /** วันที่มาทำ: Map('2026-12-18' → Set(id โจทย์)) รวมข้อที่ลบไปแล้วด้วย ประวัติจะได้ไม่หาย */
+  days() {
+    const out = new Map(), add = (t, id) => { const d = new Date(t).toLocaleDateString('sv'); if (!out.has(d)) out.set(d, new Set()); out.get(d).add(id); };
+    for (const a of store.acts()) add(a.t, a.id);
+    for (const k of Object.keys(localStorage)) if (k.startsWith('attempts:')) for (const a of read(k, [])) add(a.date, k.slice(9));
+    for (const r of read('exams', [])) for (const id of r.ids) if (r.answers[id]?.trim()) add(r.start, id);
+    return out;
+  },
   draft: id => localStorage.getItem('draft:' + id) || '',
   setDraft: (id, v) => localStorage.setItem('draft:' + id, v),
 };

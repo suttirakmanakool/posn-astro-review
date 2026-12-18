@@ -1,6 +1,6 @@
 // 📝 สอบทั้งแฟ้ม: 1 ข้อต่อหน้า · จับเวลาถอยหลัง ไม่มีพัก · ดูเฉลยได้หลังส่งหรือหมดเวลาเท่านั้น
 // เก็บในเบราว์เซอร์: 'exam' = ที่กำลังสอบอยู่ (เก็บเวลาสิ้นสุดจริง ปิดหน้าเว็บเวลาก็เดินต่อ) · 'exams' = ผลสอบที่ผ่านมา
-import { allQuestions, folderList, hasSolution } from './data.js';
+import { allQuestions, folderList, hasSolution, store } from './data.js';
 import { esc, renderMath, fmt, toast, ask } from './util.js';
 import { imagesHTML, noSolution, slideshow, selfEvaluation } from './practice.js';
 import { solBadge, tagsHTML } from './bank.js';
@@ -27,6 +27,7 @@ function finish(reason) {
   const list = [{ ...rest, used, reason, evaluated: [] }, ...results().filter(r => r.start !== x.start)].slice(0, 50);
   while (!put('exams', list) && list.length > 1) list.pop(); // ที่เก็บเต็ม → ทิ้งผลเก่าสุดก่อน
   localStorage.removeItem('exam');
+  for (const id of x.ids) if (answered(x, id)) store.logAct(id, { t: Math.min(Date.now(), x.end) });
   return x.start;
 }
 /** เฝ้าเวลาทุกหน้า: หมดเวลา → ส่งให้เองแล้วไปหน้าเลือกดูเฉลย */
@@ -37,14 +38,14 @@ export function watchExam() {
     document.querySelectorAll('dialog[open]').forEach(d => d.close());
     toast('⏰ หมดเวลาสอบ — ส่งคำตอบให้แล้ว', 'info');
     // กำลังแก้งานอื่นค้างอยู่ → ไม่ดึงออกจากหน้า (งานที่ยังไม่บันทึกจะหาย)
-    if (!/^#\/(edit|add|scene\/|code|deck-edit|lesson-add|lesson-edit)/.test(location.hash)) location.hash = '#/exam-result/' + id;
+    if (!/^#\/(edit|add|scene\/|code|deck-edit|lesson-add|lesson-edit|goal\/note\/)/.test(location.hash)) location.hash = '#/exam-result/' + id;
   };
   check(); setInterval(check, 500);
 }
 /** ระหว่างสอบ: หน้าที่เห็นเฉลยของข้อในชุดสอบเปิดไม่ได้ */
 export function examLocked(hash) {
   const x = active(); if (!x) return false;
-  let m = hash.match(/^#\/(?:sol|q|edit)\/(.+)$/) || hash.match(/^#\/code\/questions\/(.+)\.js$/);
+  let m = hash.match(/^#\/(?:sol|q|one|edit)\/(.+)$/) || hash.match(/^#\/code\/questions\/(.+)\.js$/);
   if (m) { try { return x.ids.includes(decodeURIComponent(m[1])); } catch { return false; } }
   m = hash.match(/^#\/exam-result\/(\d+)\/(\d+)$/);
   return !!m && x.ids.includes(results().find(r => r.start === +m[1])?.ids[+m[2] - 1]);

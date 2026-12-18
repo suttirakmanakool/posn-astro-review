@@ -176,7 +176,7 @@ export function foldersPage(app) {
       <ul class="qlist">${f.items.map(([id, q]) => {
         const at = store.attempts(id), last = at.at(-1);
         return `<li><a href="#/q/${enc(id)}"><span>${isStar('q', id) ? '<span class="star-mark">★</span> ' : ''}${q.images?.length ? '🖼️ ' : ''}${esc(q.title)} ${tagsHTML(q)}</span>
-          <small>${hasSolution(q) ? '' : 'ยังไม่มีเฉลย · '}${at.length ? `ทำแล้ว ${at.length} ครั้ง · ล่าสุด ${fmt(last.seconds)}` : 'ยังไม่ทำ'}</small></a></li>`;
+          <small>${hasSolution(q) ? '' : 'ยังไม่มีเฉลย · '}${at.length ? `ทำแล้ว ${at.length} ครั้ง ${last.seconds == null ? '' : ` · ล่าสุด ${fmt(last.seconds)}`}` : 'ยังไม่ทำ'}</small></a></li>`;
       }).join('') || '<li class="muted">ยังไม่มีโจทย์ในแฟ้มนี้</li>'}</ul>
       <div class="folder-tools">${f.items.length ? `<a class="btn primary" href="#/exam/${enc(f.name)}">📝 สอบทั้งแฟ้ม</a>` : ''}${dev ? `<button data-add="${esc(f.name)}">＋ เพิ่มโจทย์จากคลัง</button><a class="btn" href="#/folder/${enc(f.name)}">✏️ แก้ไขแฟ้ม</a>` : ''}</div>
     </details>`).join('') || `<p class="card">ยังไม่มีแฟ้ม ${dev ? '— กด ＋ สร้างแฟ้ม แล้วเลือกโจทย์จากคลังมาใส่' : ''}</p>`}`;

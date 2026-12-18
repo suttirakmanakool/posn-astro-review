@@ -17,7 +17,7 @@
     (function () {
       var v = '?v=' + Date.now(), map = {};
       ['app', 'data', 'util', 'scenes', 'anim', 'anim3d', 'guidemore', 'practice', 'radar', 'editor', 'evalpage',
-       'bank', 'exam', 'builder', 'blocks', 'guide', 'highlight', 'lessons', 'drafts', 'codeedit', 'code', 'palette', 'completions'].forEach(function (n) { map['./js/' + n + '.js'] = './js/' + n + '.js' + v; });
+       'bank', 'exam', 'goal', 'builder', 'blocks', 'guide', 'highlight', 'lessons', 'drafts', 'codeedit', 'code', 'palette', 'completions'].forEach(function (n) { map['./js/' + n + '.js'] = './js/' + n + '.js' + v; });
       map['./scenes/_orbit.js'] = './scenes/_orbit.js' + v;
       var im = document.createElement('script');
       im.type = 'importmap';
@@ -41,6 +41,7 @@
     </div>
     <nav>
       <a href="#/"          data-nav="home"      title="หน้าแรก"><span class="ic">🏠</span><span class="tx">หน้าแรก</span></a>
+      <a href="#/goal"      data-nav="goal"      title="Goal"><span class="ic">🎯</span><span class="tx">Goal</span></a>
       <a href="#/folders"   data-nav="folders"   title="แฟ้มโจทย์"><span class="ic">📁</span><span class="tx">แฟ้มโจทย์</span></a>
       <a href="#/questions" data-nav="questions" title="โจทย์"><span class="ic">❓</span><span class="tx">โจทย์</span></a>
       <div class="sub" data-of="questions" hidden>
