@@ -620,3 +620,7 @@ dialog.present .pr-head { display: flex; justify-content: space-between; align-i
 .exam-nums .on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .exam-nav { display: flex; justify-content: space-between; gap: 10px; margin-top: 16px; }
 .exam-set .pal-chips { padding: 0; } .exam-set ul { padding-left: 20px; }
+.exam-set .pal-chips .on { background: var(--accent); border-color: var(--accent); color: #0b1020; }
+.own-time { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+.own-time[hidden] { display: none; }
+.form .own-time input { width: 66px; padding-inline: 10px; margin: 0; }

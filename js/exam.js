@@ -6,6 +6,7 @@ import { imagesHTML, noSolution, slideshow, selfEvaluation } from './practice.js
 import { solBadge, tagsHTML } from './bank.js';
 
 const enc = encodeURIComponent;
+const PRESETS = [15, 30, 60, 90, 120, 180]; // นาที
 const get = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const put = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
 const active = () => get('exam', null);
@@ -63,8 +64,10 @@ export function examPage(app, name) {
     ${x ? `<p class="card warn">มีการสอบแฟ้ม "${esc(x.folder)}" ค้างอยู่ — ต้องส่งก่อนจึงเริ่มชุดใหม่ได้<br><br><a class="btn primary" href="${examUrl(x)}">ไปที่การสอบนั้น</a></p>`
     : !n ? '<p class="card">แฟ้มนี้ยังไม่มีโจทย์</p>' : `
     <div class="card form exam-set"><p><b>${n} ข้อ</b> · 1 ข้อต่อหน้า</p>
-      <label>เวลาสอบ (นาที) <input id="x-min" type="number" min="1" max="600" step="1" inputmode="numeric" value="${past[0]?.limit || Math.min(600, n * 15)}"></label>
-      <div class="pal-chips">${[15, 30, 60, 90, 120, 180].map(m => `<button data-m="${m}">${long(m)}</button>`).join('')}</div>
+      <b>เวลาสอบ</b>
+      <div class="pal-chips" role="group" aria-label="เวลาสอบ">${PRESETS.map(m => `<button data-m="${m}">${long(m)}</button>`).join('')}<button data-m="own">✏️ กำหนดเอง</button></div>
+      <div class="own-time" id="x-own"><input id="x-h" type="number" min="0" max="10" step="1" inputmode="numeric" aria-label="ชั่วโมง"> ชั่วโมง
+        <input id="x-min" type="number" min="0" max="600" step="1" inputmode="numeric" aria-label="นาที"> นาที</div>
       <p class="muted" id="x-info"></p>
       <ul class="muted"><li>เริ่มแล้ว<b>พักไม่ได้</b> ปิดหน้าเว็บเวลาก็ยังเดิน (กลับมาทำต่อได้ถ้ายังไม่หมดเวลา)</li>
         <li>ไปข้อถัดไปหรือย้อนกลับได้ตลอด คำตอบบันทึกให้อัตโนมัติ · เว้นว่างได้ ส่งกระดาษเปล่าก็ได้</li>
@@ -73,17 +76,25 @@ export function examPage(app, name) {
     ${past.length ? `<h2>ผลสอบที่ผ่านมา</h2><ul class="qlist">${past.map(r => `<li><a href="#/exam-result/${r.start}"><span>${when(r.start)}</span>
       <small>ตอบ ${r.ids.filter(i => answered(r, i)).length}/${r.ids.length} ข้อ · ใช้เวลา ${clock(r.used)}</small></a></li>`).join('')}</ul>` : ''}`;
   if (x || !n) return;
-  const inp = app.querySelector('#x-min'), go = app.querySelector('#x-go');
+  const inH = app.querySelector('#x-h'), inM = app.querySelector('#x-min'), go = app.querySelector('#x-go');
+  let total = past[0]?.limit || Math.min(600, n * 15), own = !PRESETS.includes(total);
+  const fill = () => { inH.value = Math.floor(total / 60); inM.value = total % 60; };
   const info = () => {
-    const m = +inp.value, ok = Number.isInteger(m) && m >= 1 && m <= 600; go.disabled = !ok;
-    app.querySelector('#x-info').textContent = ok ? `${long(m)} · เฉลี่ยข้อละ ${clock(m * 60 / n)} นาที` : 'ใส่จำนวนนาทีเต็ม 1–600';
+    if (own) total = [inH, inM].some(i => i.validity.badInput) ? NaN : +inH.value * 60 + +inM.value; // ช่องว่าง = 0
+    const m = total, ok = Number.isInteger(m) && +inH.value >= 0 && +inM.value >= 0 && m >= 1 && m <= 600; go.disabled = !ok;
+    app.querySelector('#x-own').hidden = !own;
+    app.querySelectorAll('[data-m]').forEach(b => { const on = own ? b.dataset.m === 'own' : +b.dataset.m === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+    app.querySelector('#x-info').textContent = ok ? `${long(m)} · เฉลี่ยข้อละ ${clock(m * 60 / n)} ${m / n >= 60 ? 'ชั่วโมง' : 'นาที'}` : 'ตั้งได้ตั้งแต่ 1 นาที ถึง 10 ชั่วโมง (เลขจำนวนเต็ม)';
   };
-  inp.oninput = info; info();
-  inp.onkeydown = e => { if (e.key === 'Enter' && !go.disabled) go.click(); };
-  app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { inp.value = b.dataset.m; info(); });
+  fill(); info();
+  for (const i of [inH, inM]) { i.oninput = info; i.onkeydown = e => { if (e.key === 'Enter' && !go.disabled) go.click(); }; }
+  app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => {
+    if (b.dataset.m === 'own') { own = true; info(); inM.focus(); inM.select(); }
+    else { own = false; total = +b.dataset.m; fill(); info(); }
+  });
   go.onclick = () => {
     if (active()) { dispatchEvent(new HashChangeEvent('hashchange')); return; } // เริ่มจากอีกแท็บไปแล้ว
-    const start = Date.now(), limit = +inp.value;
+    const start = Date.now(), limit = total;
     const ok = put('exam', { folder: name, ids: f.ids, titles: Object.fromEntries(f.items.map(([id, q]) => [id, q.title])), start, limit, end: start + limit * 60000, cur: 0, answers: {}, spent: {} });
     if (!ok) { toast('ที่เก็บข้อมูลของเบราว์เซอร์เต็ม — ลบแบบร่างเก่าก่อน', 'err'); return; }
     dispatchEvent(new HashChangeEvent('hashchange'));

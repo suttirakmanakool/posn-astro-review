@@ -51,6 +51,7 @@ const ROUTES = [
   [/^#\/lesson\/(.+)$/, id => id in allLessons() ? lessonPage(app, id) : notFound(), 'teach'],
   [/^#\/lesson-add$/, () => editorPage(app, null, 'lessons'), 'teach'],
   [/^#\/lesson-edit\/(.+)$/, id => id in allLessons() ? editorPage(app, id, 'lessons') : notFound(), 'teach'],
+  [/^#\/classroom$/,  () => classroomPage(),                'classroom'],
   [/^#\/eval$/,       () => evalPage(app),                  'eval'],
   [/^#\/drafts$/,     () => draftsPage(app),                'drafts'],
   [/^#\/guide$/,      () => guidePage(app),                 'guide'],
@@ -71,6 +72,11 @@ function route({ keepScroll = false } = {}) {
     return;
   }
   cleanup = notFound() || (() => {});
+}
+
+// ห้องเรียนของฉัน: เว้นว่างไว้ก่อน
+function classroomPage() {
+  app.innerHTML = '<h1>🏫 ห้องเรียนของฉัน</h1>';
 }
 
 function notFound(msg = 'ไม่พบหน้านี้') {
