@@ -452,3 +452,4 @@ pre.hl .hl-line:hover { background: #2a2d2e; }
 .pal-sig { color: #dcdcaa; overflow-wrap: anywhere; }
 .pal-sub { margin-top: 8px; font-size: .8rem; color: var(--muted); }
 .pal-detail pre.hl { margin: 4px 0; max-height: 34vh; overflow: auto; }
+.sug[hidden] { display: none !important; }
