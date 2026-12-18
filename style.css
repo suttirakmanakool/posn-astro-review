@@ -418,3 +418,37 @@ pre.hl .hl-line:hover { background: #2a2d2e; }
   .pal-prev pre.hl { max-height: 26vh; }
   .snips kbd { display: none; }
 }
+
+/* ---------- ✨ กล่องแนะนำคำสั่งใต้เคอร์เซอร์ (แบบ VS Code) ---------- */
+.sug { position: fixed; z-index: 150; display: flex; align-items: flex-start; gap: 4px; max-width: min(720px, calc(100vw - 8px)); font-size: .88rem; }
+.sug ul { list-style: none; margin: 0; padding: 3px; width: 300px; max-width: 62vw; max-height: 264px; overflow: auto;
+  background: #252526; border: 1px solid #454545; border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+.sug li { display: flex; align-items: center; gap: 6px; padding: 2px 6px; border-radius: 4px; cursor: pointer; white-space: nowrap; line-height: 1.6; }
+.sug li.on { background: #04395e; outline: 1px solid #007fd4; }
+.sug li .ic { font-size: .8rem; width: 1.2em; text-align: center; }
+.sug li .lb { color: #d4d4d4; overflow: hidden; text-overflow: ellipsis; flex: 1; font-size: .86rem; }
+.sug li .lb b { color: #2aaaff; font-weight: 700; }
+.sug li small { color: #8b8b8b; font-size: .76rem; }
+.sug-doc { width: 300px; max-width: 36vw; padding: 8px 10px; background: #252526; border: 1px solid #454545; border-radius: 6px; color: #ccc; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+.sug-doc .mono { color: #dcdcaa; font-size: .82rem; overflow-wrap: anywhere; }
+.sug-doc p { margin: 6px 0; font-size: .84rem; line-height: 1.45; }
+@media (max-width: 700px) {
+  .sug { flex-direction: column; }
+  .sug ul { width: 260px; max-width: calc(100vw - 16px); max-height: 180px; }
+  .sug-doc { display: none; }
+}
+
+/* ช่องค้นหาคำสั่ง: รายการคำสั่งสั้น + กดขยายดูคำอธิบาย */
+.palette .pal-list { flex: 1; min-height: 0; border-right: 0; border-top: 1px solid #2a3150; }
+.pal-list li { display: block; padding: 0; }
+.pal-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; }
+.pal-ic { width: 1.3em; text-align: center; }
+.pal-label { color: #dcdcaa; flex: 0 1 auto; overflow-wrap: anywhere; }
+.pal-label b { color: #2aaaff; }
+.pal-th { color: var(--muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pal-row button { padding: 2px 10px; min-width: 34px; }
+.pal-detail { padding: 4px 12px 12px 36px; }
+.pal-detail p { margin: 6px 0; }
+.pal-sig { color: #dcdcaa; overflow-wrap: anywhere; }
+.pal-sub { margin-top: 8px; font-size: .8rem; color: var(--muted); }
+.pal-detail pre.hl { margin: 4px 0; max-height: 34vh; overflow: auto; }

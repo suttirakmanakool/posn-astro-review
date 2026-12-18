@@ -50,8 +50,10 @@ function page(app, rel, init, restart) {
 
   const onBeforeUnload = e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } };
   window.addEventListener('beforeunload', onBeforeUnload);
+  let edRef = null;
   const cleanup = () => {
-    clearTimeout(timer); stopShow(); stopScene();
+    clearTimeout(timer); stopShow(); stopScene(); edRef?.destroy();
+    document.querySelector('.palette-wrap')?.remove();
     document.body.classList.remove('wide');
     window.removeEventListener('beforeunload', onBeforeUnload);
   };
@@ -81,9 +83,10 @@ function page(app, rel, init, restart) {
         <input id="c-name" class="mono" placeholder="เช่น lightCurve"></label></div>` : ''}
       <div class="code-page ${isScene ? '' : 'data'}">
         <div class="code-left">
-          ${isScene ? `<div class="snips"><button id="c-pal" class="primary" title="ค้นหาคำสั่งทั้งหมดจากคู่มือ (Ctrl+Space)">🔍 ค้นหาคำสั่ง <kbd>Ctrl+Space</kbd></button>${SNIPPETS.map(([l], i) => `<button data-snip="${i}">${l}</button>`).join('')}</div>` : ''}
+          ${isScene ? `<div class="snips"><button id="c-pal" class="primary" title="ค้นหาคำสั่งทั้งหมด พร้อมคำอธิบาย (Ctrl+K)">🔍 ค้นหาคำสั่ง <kbd>Ctrl+K</kbd></button>${SNIPPETS.map(([l], i) => `<button data-snip="${i}">${l}</button>`).join('')}</div>` : ''}
           <div id="c-ed"></div>
-          <p class="muted tip">⌨️ <b>Ctrl+Space</b> (หรือ Ctrl+K) = ค้นหาคำสั่งจากคู่มือ — พิมพ์คำค้างไว้ก่อนกดได้ เช่น <code>วงกลม</code> แล้วกด Ctrl+Space
+          <p class="muted tip">✨ พิมพ์แล้วมีคำสั่งแนะนำขึ้นใต้เคอร์เซอร์ (พิมพ์ไทยได้ เช่น <code>รอ</code> → await) · ↑↓ เลือก · Enter/Tab แทรก
+            · <b>Ctrl+Space</b> = เปิดคำแนะนำ · <b>Ctrl+K</b> = ค้นหาพร้อมคำอธิบาย
             · Ctrl+Enter = เล่น · Ctrl+S = บันทึก · Tab = เยื้อง</p>
         </div>
         <div class="code-right">
@@ -121,6 +124,7 @@ function page(app, rel, init, restart) {
     dirty = !!init && init.code !== savedCode; state();
 
     app.querySelectorAll('[data-snip]').forEach(b => b.onclick = () => ed.insert(SNIPPETS[+b.dataset.snip][1]));
+    edRef = ed;
     $('#c-pal')?.addEventListener('click', () => ed.palette());
     $('#c-run').onclick = run;
     if (isScene) {
