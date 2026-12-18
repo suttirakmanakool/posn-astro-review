@@ -107,14 +107,15 @@ export async function api(path, opts = {}) {
   return j;
 }
 
-// ประวัติการทำ (เก็บในเบราว์เซอร์)
+// ประวัติการทำ (เก็บในเบราว์เซอร์ · ถ้า login จะซิงก์ขึ้นคลาวด์ด้วย ดู cloud.js)
+export const resultsChanged = () => window.dispatchEvent(new Event('results-changed'));
 const read = (k, d) => JSON.parse(localStorage.getItem(k) || JSON.stringify(d));
 export const store = {
   attempts: id => read('attempts:' + id, []),
-  addAttempt(id, a) { localStorage.setItem('attempts:' + id, JSON.stringify([...store.attempts(id), a])); },
+  addAttempt(id, a) { localStorage.setItem('attempts:' + id, JSON.stringify([...store.attempts(id), a])); resultsChanged(); },
   // ทุกครั้งที่ส่งคำตอบ (แม้ไม่ได้ให้คะแนนตัวเอง): { t: เวลา, id, hints: จำนวนคำใบ้ที่ขอ }
   acts: () => read('acts', []),
-  logAct(id, x = {}) { localStorage.setItem('acts', JSON.stringify([...store.acts(), { t: Date.now(), id, ...x }])); },
+  logAct(id, x = {}) { localStorage.setItem('acts', JSON.stringify([...store.acts(), { t: Date.now(), id, ...x }])); resultsChanged(); },
   /** วันที่มาทำ: Map('2026-12-18' → Set(id โจทย์)) รวมข้อที่ลบไปแล้วด้วย ประวัติจะได้ไม่หาย */
   days() {
     const out = new Map(), add = (t, id) => { const d = new Date(t).toLocaleDateString('sv'); if (!out.has(d)) out.set(d, new Set()); out.get(d).add(id); };

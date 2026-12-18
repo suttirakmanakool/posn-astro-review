@@ -8,6 +8,8 @@ import { evalPage } from './evalpage.js';
 import { scenesPage, builderPage, deckPage } from './builder.js';
 import { examPage, examResultPage, examLocked, lockedPage, watchExam } from './exam.js';
 import { goalPage, notesPage, noteEditPage, progressPage, onePage } from './goal.js';
+import { me, startCloud } from './cloud.js';
+import { accountPage, classroomPage, joinPage, roomPage, adminPage } from './classroom.js';
 import { questionsHub, bankPage, foldersPage, folderEditPage } from './bank.js';
 import { guidePage } from './guide.js';
 import { codePage } from './code.js';
@@ -58,7 +60,11 @@ const ROUTES = [
   [/^#\/lesson\/(.+)$/, id => id in allLessons() ? lessonPage(app, id) : notFound(), 'teach'],
   [/^#\/lesson-add$/, () => editorPage(app, null, 'lessons'), 'teach'],
   [/^#\/lesson-edit\/(.+)$/, id => id in allLessons() ? editorPage(app, id, 'lessons') : notFound(), 'teach'],
-  [/^#\/classroom$/,  () => classroomPage(),                'classroom'],
+  [/^#\/classroom$/,  () => classroomPage(app),             'classroom'],
+  [/^#\/classroom\/(.+)$/, p => roomPage(app, p),        'classroom'],
+  [/^#\/join\/(.+)$/, code => joinPage(app, code),      'classroom'],
+  [/^#\/account$/,    () => accountPage(app),               'account'],
+  [/^#\/admin$/,      () => adminPage(app),                 'account'],
   [/^#\/eval$/,       () => evalPage(app),                  'eval'],
   [/^#\/drafts$/,     () => draftsPage(app),                'drafts'],
   [/^#\/guide$/,      () => guidePage(app),                 'guide'],
@@ -81,11 +87,6 @@ function route({ keepScroll = false } = {}) {
   cleanup = notFound() || (() => {});
 }
 
-// ห้องเรียนของฉัน: เว้นว่างไว้ก่อน
-function classroomPage() {
-  app.innerHTML = '<h1>🏫 ห้องเรียนของฉัน</h1>';
-}
-
 function notFound(msg = 'ไม่พบหน้านี้') {
   app.innerHTML = `<h1>🛰️ ${msg}</h1><p><a href="#/">กลับหน้าแรก</a></p>`;
 }
@@ -96,6 +97,15 @@ await init();
 window.addEventListener('hashchange', () => route());
 route();
 watchExam();
+// เข้า/ออกจากระบบ หรือผลจากเครื่องอื่นเข้ามา → วาดหน้าที่แสดงข้อมูลนั้นใหม่ (ไม่แตะหน้าที่กำลังทำโจทย์อยู่)
+const redraw = re => () => {
+  const t = document.querySelector('[data-nav=account]'), name = me.user ? me.name || 'บัญชีของฉัน' : 'เข้าสู่ระบบ';
+  t.querySelector('.tx').textContent = name; t.title = name;
+  if (re.test(location.hash)) route({ keepScroll: true });
+};
+window.addEventListener('cloud-user', redraw(/^#\/(account|admin|classroom|join)\b/));
+window.addEventListener('cloud-data', redraw(/^(#\/?)?$|^#\/(goal|goal\/progress|eval)$/));
+startCloud();
 if (isDev()) liveReload();
 
 // แก้ไฟล์ใน VS Code → หน้าเว็บอัปเดตเอง

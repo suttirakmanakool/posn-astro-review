@@ -1,0 +1,74 @@
+rules_version = '2';
+
+// กฎสิทธิ์ของฐานข้อมูล — ตัวที่ป้องกันข้อมูลจริงๆ คือไฟล์นี้ (ไม่ใช่ปุ่มที่ซ่อนในหน้าเว็บ)
+// แก้แล้วต้องคัดลอกทั้งไฟล์ไปวางที่ Firebase → Firestore → Rules → Publish เอง
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function isMe(uid) { return signed() && request.auth.uid == uid; }
+    function role() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role; }
+    function isAdmin() { return signed() && role() == 'admin'; }
+    function isStaff() { return signed() && role() in ['teacher', 'admin']; }
+    function text(v, n) { return v is string && v.size() <= n; }
+
+    // ผู้ใช้: ทุกคนเริ่มเป็น student · เปลี่ยนประเภทตัวเองไม่ได้ · admin เปลี่ยนได้เฉพาะช่อง role
+    match /users/{uid} {
+      allow read: if isMe(uid) || isAdmin();
+      allow create: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['name', 'email', 'role', 'classes', 'created'])
+        && request.resource.data.role == 'student'
+        && request.resource.data.email == request.auth.token.email
+        && text(request.resource.data.name, 80)
+        && request.resource.data.classes is list
+        && request.resource.data.classes.size() <= 30
+        && request.resource.data.created is number;
+      allow update: if (isMe(uid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'classes'])
+          && text(request.resource.data.name, 80)
+          && request.resource.data.classes is list
+          && request.resource.data.classes.size() <= 30)
+        || (isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+          && request.resource.data.role in ['student', 'teacher', 'admin']);
+      allow delete: if isMe(uid);
+    }
+
+    // ผลการทำโจทย์: เจ้าของอ่าน/เขียนได้ · ครูอ่านได้เฉพาะคนที่เข้าห้องของตัวเอง (viewers)
+    match /progress/{uid} {
+      allow get: if isMe(uid) || (isStaff() && request.auth.uid in resource.data.viewers);
+      allow create, update: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['json', 'viewers', 'updated'])
+        && text(request.resource.data.json, 1000000)
+        && request.resource.data.viewers is list
+        && request.resource.data.viewers.size() <= 30
+        && request.resource.data.updated is number;
+      allow delete: if isMe(uid);
+    }
+
+    // ห้องเรียน: ชื่อเอกสาร = รหัสเข้าห้อง · ต้องรู้รหัสจึงเปิดได้ ไล่ดูรายชื่อห้องทั้งหมดไม่ได้
+    match /classes/{cid} {
+      function owns() { return signed() && get(/databases/$(database)/documents/classes/$(cid)).data.owner == request.auth.uid; }
+      allow get: if signed();
+      allow list: if isStaff() && resource.data.owner == request.auth.uid;
+      allow create: if isStaff()
+        && cid.matches('^[A-Z0-9]{8}$')
+        && request.resource.data.keys().hasOnly(['name', 'owner', 'ownerName', 'created'])
+        && request.resource.data.owner == request.auth.uid
+        && text(request.resource.data.name, 80)
+        && text(request.resource.data.ownerName, 80)
+        && request.resource.data.created is number;
+      allow delete: if signed() && resource.data.owner == request.auth.uid;
+
+      match /members/{uid} {
+        allow get: if isMe(uid) || owns();
+        allow list: if owns();
+        allow create, update: if isMe(uid)
+          && exists(/databases/$(database)/documents/classes/$(cid))
+          && request.resource.data.keys().hasOnly(['name', 'joined'])
+          && text(request.resource.data.name, 80)
+          && request.resource.data.joined is number;
+        allow delete: if isMe(uid) || owns();
+      }
+    }
+  }
+}

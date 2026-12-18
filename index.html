@@ -17,7 +17,7 @@
     (function () {
       var v = '?v=' + Date.now(), map = {};
       ['app', 'data', 'util', 'scenes', 'anim', 'anim3d', 'guidemore', 'practice', 'radar', 'editor', 'evalpage',
-       'bank', 'exam', 'goal', 'builder', 'blocks', 'guide', 'highlight', 'lessons', 'drafts', 'codeedit', 'code', 'palette', 'completions'].forEach(function (n) { map['./js/' + n + '.js'] = './js/' + n + '.js' + v; });
+       'bank', 'exam', 'goal', 'cloud', 'classroom', 'builder', 'blocks', 'guide', 'highlight', 'lessons', 'drafts', 'codeedit', 'code', 'palette', 'completions'].forEach(function (n) { map['./js/' + n + '.js'] = './js/' + n + '.js' + v; });
       map['./scenes/_orbit.js'] = './scenes/_orbit.js' + v;
       var im = document.createElement('script');
       im.type = 'importmap';
@@ -53,6 +53,7 @@
       <a href="#/eval"      data-nav="eval"      title="ประเมิน"><span class="ic">🕸️</span><span class="tx">ประเมิน</span></a>
       <a href="#/drafts"    data-nav="drafts"    title="แบบร่าง / เขียนโค้ด"><span class="ic">📝</span><span class="tx">แบบร่าง / เขียนโค้ด</span></a>
       <a href="#/guide"     data-nav="guide"     title="คู่มือทำเฉลย"><span class="ic">📖</span><span class="tx">คู่มือทำเฉลย</span></a>
+      <a href="#/account"   data-nav="account"   title="เข้าสู่ระบบ"><span class="ic">👤</span><span class="tx">เข้าสู่ระบบ</span></a>
     </nav>
   </aside>
   <div class="scrim" onclick="document.getElementById('toggle').click()"></div>

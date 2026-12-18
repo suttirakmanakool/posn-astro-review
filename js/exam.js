@@ -1,6 +1,6 @@
 // 📝 สอบทั้งแฟ้ม: 1 ข้อต่อหน้า · จับเวลาถอยหลัง ไม่มีพัก · ดูเฉลยได้หลังส่งหรือหมดเวลาเท่านั้น
 // เก็บในเบราว์เซอร์: 'exam' = ที่กำลังสอบอยู่ (เก็บเวลาสิ้นสุดจริง ปิดหน้าเว็บเวลาก็เดินต่อ) · 'exams' = ผลสอบที่ผ่านมา
-import { allQuestions, folderList, hasSolution, store } from './data.js';
+import { allQuestions, folderList, hasSolution, store, resultsChanged } from './data.js';
 import { esc, renderMath, fmt, toast, ask } from './util.js';
 import { imagesHTML, noSolution, slideshow, selfEvaluation } from './practice.js';
 import { solBadge, tagsHTML } from './bank.js';
@@ -28,6 +28,7 @@ function finish(reason) {
   while (!put('exams', list) && list.length > 1) list.pop(); // ที่เก็บเต็ม → ทิ้งผลเก่าสุดก่อน
   localStorage.removeItem('exam');
   for (const id of x.ids) if (answered(x, id)) store.logAct(id, { t: Math.min(Date.now(), x.end) });
+  resultsChanged();
   return x.start;
 }
 /** เฝ้าเวลาทุกหน้า: หมดเวลา → ส่งให้เองแล้วไปหน้าเลือกดูเฉลย */
@@ -187,7 +188,7 @@ function reviewPage(app, r, k) {
   const ev = app.querySelector('#eval');
   if (r.evaluated.includes(id)) ev.innerHTML = '<p class="card">✔ บันทึกผลประเมินข้อนี้แล้ว — ดูภาพรวมที่ <a href="#/eval">หน้าประเมิน</a></p>';
   else selfEvaluation(ev, id, () => ({ seconds: Math.round(r.spent[id] || 0), answer: r.answers[id] || '' }), () => {
-    put('exams', results().map(a => (a.start === r.start ? { ...a, evaluated: [...a.evaluated, id] } : a)));
+    put('exams', results().map(a => (a.start === r.start ? { ...a, evaluated: [...a.evaluated, id] } : a))); resultsChanged();
   });
   const box = app.querySelector('#slides');
   if (!hasSolution(q)) { box.innerHTML = noSolution(id); return; }
