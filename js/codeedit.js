@@ -111,7 +111,15 @@ export function codeEditor(box, code, { onChange = () => {}, onRun = () => {}, o
     else closeSug();
   });
   ta.addEventListener('blur', () => setTimeout(closeSug, 120));
+  ta.addEventListener('mousedown', closeSug);
   ta.addEventListener('click', closeSug);
+  // เคอร์เซอร์ออกนอกคำที่กำลังพิมพ์ (ลูกศร, คลิก, เลือกข้อความ ฯลฯ) → ปิดกล่อง แบบ VS Code
+  const onSel = () => {
+    if (sug.hidden || document.activeElement !== ta) return;
+    const cw = currentWord();
+    if (ta.selectionStart !== ta.selectionEnd || !cw || cw.start !== wordStart) closeSug();
+  };
+  document.addEventListener('selectionchange', onSel);
   const onScroll = () => { if (!sug.hidden) closeSug(); };
   window.addEventListener('scroll', onScroll, true);
 
@@ -183,7 +191,7 @@ export function codeEditor(box, code, { onChange = () => {}, onRun = () => {}, o
     focus: () => ta.focus(),
     textarea: ta,
     /** เรียกตอนออกจากหน้า */
-    destroy() { sug.remove(); window.removeEventListener('scroll', onScroll, true); },
+    destroy() { sug.remove(); window.removeEventListener('scroll', onScroll, true); document.removeEventListener('selectionchange', onSel); },
   };
   return api;
 }

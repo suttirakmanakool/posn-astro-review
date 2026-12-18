@@ -120,12 +120,15 @@ export function rank(query, { limit = 50, loose = true } = {}) {
   if (!q) return all.slice(0, limit);
   const bare = q.replace(/^s\./, '');
   const out = [];
+  const ns = q.match(/^(s|v|o|math)\.(\w+\.)?/)?.[0]; // พิมพ์ "s." แล้ว → แนะนำเฉพาะคำสั่ง s.
   for (const c of all) {
+    if (ns && !c.low.startsWith(ns)) continue;
     const name = c.low, short = name.replace(/^(s|v|o|math)\./, '');
     let score = 0;
     if (name.startsWith(q) || short.startsWith(bare)) score = 100 - name.length / 100;
-    else if (name.includes(bare)) score = 70;
-    else if (subseq(bare, short)) score = 50;
+    // ไม่ขึ้นต้นตรง: ต้องพิมพ์อย่างน้อย 2–3 ตัว และตัวแรกต้องตรงต้นคำ (กันคำแนะนำที่ไม่เกี่ยว เช่น x → toFixed)
+    else if (bare.length >= 3 && name.includes(bare)) score = 70;
+    else if (bare.length >= 2 && camelStart(bare, c.label) && subseq(bare, short)) score = 50;
     else if (loose && q.split(/\s+/).every(w => c.hay.includes(w))) {
       const words = c.th.split(' ');
       score = words.includes(q) ? 45 : words.some(w => w.startsWith(q)) ? 40 : c.th.includes(q) ? 30 : 20;
@@ -134,6 +137,11 @@ export function rank(query, { limit = 50, loose = true } = {}) {
   }
   return out.sort((a, b) => b[0] - a[0]).slice(0, limit).map(x => x[1]);
 }
+// ตัวแรกที่พิมพ์ ตรงกับตัวแรกของชื่อ หรือต้นคำแบบ camelCase (เช่น "mt" → moveTo)
+const camelStart = (q, label) => {
+  const short = label.replace(/^(s|v|o|Math)\./, '');
+  return [short[0], ...short.slice(1).match(/[A-Z]|\.\w/g) || []].some(ch => ch.replace('.', '')[0].toLowerCase() === q[0]);
+};
 const subseq = (q, s) => { let i = 0; for (const ch of s) if (ch === q[i]) i++; return q.length > 1 && i === q.length; };
 
 /** ไฮไลต์ตัวอักษรที่ตรงกับคำค้น (ตัวหนา) แบบ VS Code */
