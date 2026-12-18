@@ -3,16 +3,19 @@
 // คำสั่งวาด: คืนค่ารูปที่วาด  ·  คำสั่งเคลื่อนไหว: ใช้กับ await เพื่อเล่นทีละอย่าง
 // ใน VS Code: พิมพ์ s. แล้วจะมีรายการคำสั่งพร้อมคำอธิบายภาษาไทยขึ้นมาให้เลือก
 
+import { createView3d } from './anim3d.js';
+
 /** @typedef {ReturnType<typeof createStage>} Stage  เวทีสำหรับวาดฉาก */
 
 const NS = 'http://www.w3.org/2000/svg';
 
-/** รูปแบบความเร็ว: linear = คงที่, out = เร็วแล้วช้าลง, in = ช้าแล้วเร็วขึ้น, inOut = นุ่มทั้งต้นและท้าย, back = เด้งเล็กน้อย */
+/** รูปแบบความเร็ว: linear = คงที่, out = เร็วแล้วช้าลง, in = ช้าแล้วเร็วขึ้น, inOut = นุ่มทั้งต้นและท้าย, back = เด้งเล็กน้อย, smooth = นุ่มแบบ Manim (เหมาะกับกล้อง) */
 export const ease = {
   linear: x => x,
   out: x => 1 - Math.pow(1 - x, 3),
   in: x => x * x * x,
   inOut: x => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2),
+  smooth: x => x * x * x * (x * (6 * x - 15) + 10),
   back: x => 1 + 2.7 * Math.pow(x - 1, 3) + 1.7 * Math.pow(x - 1, 2),
 };
 
@@ -108,12 +111,27 @@ export function createStage(svg, { from = null } = {}) {
     const r = stageRect(el); return [r.cx, r.cy];
   };
   // สร้างแถวพจน์ของสมการ: tokens = ['2x', '+3', ['\\frac{8}{2}', 'ชื่อเรียก'], ...]
-  const tokList = tokens => tokens.map(t => (Array.isArray(t) ? { tex: String(t[0]), key: String(t[1]) } : { tex: String(t), key: String(t) }));
+  // เศษส่วนที่แต่ละตัวขยับได้: { num: [พจน์บน, ...], den: [พจน์ล่าง, ...] }
+  const tokList = tokens => tokens.map(t => (t && t.num ? t : Array.isArray(t) ? { tex: String(t[0]), key: String(t[1]) } : { tex: String(t), key: String(t) }));
   const eqRow = (tokens, colors) => {
     const row = document.createElement('div');
     row.className = 'eqrow';
     row.style.cssText = 'white-space:nowrap;display:flex;align-items:baseline;gap:0.28em';
-    for (const { tex: t, key } of tokList(tokens)) {
+    const list = tokList(tokens);
+    if (list.some(t => t.num)) row.style.alignItems = 'center';
+    for (const tok of list) {
+      if (tok.num) { // เศษส่วน: แถวบน · เส้นคั่น · แถวล่าง
+        const fr = document.createElement('span');
+        fr.style.cssText = 'display:inline-flex;flex-direction:column;align-items:center;gap:0.1em';
+        const part = a => { const r = eqRow([].concat(a), colors); r.className = ''; return r; };
+        const bar = document.createElement('span');
+        bar.className = 'tk'; bar.dataset.k = tok.key || 'bar';
+        bar.style.cssText = 'display:block;align-self:stretch;height:0.06em;min-height:1.5px;margin:0 -0.12em;background:currentColor;border-radius:1px';
+        fr.append(part(tok.num), bar, part(tok.den));
+        row.appendChild(fr);
+        continue;
+      }
+      const { tex: t, key } = tok;
       const sp = document.createElement('span');
       sp.className = 'tk'; sp.dataset.k = key;
       sp.style.cssText = `display:inline-block;position:relative;transition:color .4s;${colors[key] ? 'color:' + colors[key] : ''}`;
@@ -124,6 +142,19 @@ export function createStage(svg, { from = null } = {}) {
   };
   const isGeo = el => typeof el.getTotalLength === 'function' && el.tagName !== 'text';
   const cam = { x: 320, y: 180, k: 1 };
+  let camNo = 0;
+  const applyCam = () => root.setAttribute('transform', `translate(${W / 2} ${H / 2}) scale(${cam.k}) translate(${-cam.x} ${-cam.y})`);
+  // ซูมแบบทวีคูณ + จุดเล็งเลื่อนสัมพันธ์กับการซูม → ภาพเคลื่อนนุ่มตลอดทาง (at เป็นฟังก์ชัน: ตามเป้าที่กำลังเคลื่อนที่ได้)
+  const camTo = (at, k1, dur, e = ease.smooth) => {
+    const { x: x0, y: y0, k: k0 } = cam, my = ++camNo, zooming = Math.abs(Math.log(k1 / k0)) > 0.02;
+    return s.tween(dur, t => {
+      if (my !== camNo) return;
+      cam.k = k0 * Math.pow(k1 / k0, t);
+      const u = zooming ? (1 / cam.k - 1 / k0) / (1 / k1 - 1 / k0) : t, [x, y] = at();
+      cam.x = lerp(x0, x, u); cam.y = lerp(y0, y, u);
+      applyCam();
+    }, e);
+  };
 
   /** สีสำเร็จรูป */
   const color = {
@@ -416,11 +447,13 @@ export function createStage(svg, { from = null } = {}) {
     /**
      * สมการที่แยกเป็นพจน์ๆ — แต่ละพจน์ขยับไปตำแหน่งใหม่ได้ด้วย s.eqTo
      * tokens = ['2x', '+3', '=', '11'] (พจน์ละช่อง, LaTeX) · ตั้งชื่อเรียกพจน์: ['\\frac{8}{2}', 'f']
+     * เศษส่วนที่ย้ายตัวบน/ล่างได้: { num: ['x'], den: ['4'] }
      * colors = { ชื่อพจน์: สี } · ตัวอย่าง: const eq = s.eq(320, 180, ['2x', '+3', '=', '11'], { size: 40 })
      */
     eq(x, y, tokens, { size = 30, color: c = color.text, w = 620, h = 120, colors = {} } = {}) {
       const fo = s.add('foreignObject', { x: x - w / 2, y: y - h / 2, height: h }, root, `eq|${JSON.stringify(tokens)}|${size}|${c}|${w}`);
       fo.setAttribute('width', w);
+      fo.style.overflow = 'visible'; // พจน์ที่บินมาจากนอกกรอบต้องเห็นตลอดทาง
       fo.innerHTML = `<div xmlns="http://www.w3.org/1999/xhtml" class="eqbox" style="position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:${c};font-size:${size}px"></div>`;
       fo.__eq = { colors: { ...colors } };
       fo.firstChild.appendChild(eqRow(tokens, fo.__eq.colors));
@@ -432,16 +465,17 @@ export function createStage(svg, { from = null } = {}) {
      * from = { พจน์ใหม่: 'พจน์เดิม' | ['พจน์เดิม', ...] | รูปบนเวที }
      *   'พจน์เดิม' = พจน์เดิมบินมารวม/กลายเป็นพจน์ใหม่ (ยุบพจน์, ย้ายข้างแล้วเปลี่ยนเครื่องหมาย)
      *   รูปบนเวที = ค่าบินออกมาจากรูปนั้น (ดึงตัวแปรจากวัตถุมาแทนค่า)
+     * พจน์ที่ข้ามเครื่องหมาย = จะกระโดดโค้งข้ามไป · arc = ความสูงที่กระโดด (0 = เลื่อนตรงๆ)
      * ตัวอย่าง: await s.eqTo(eq, ['2x', '=', '11', '-3'], { from: { '-3': '+3' } })
      */
-    eqTo(fo, tokens, { dur = 1, from = {}, colors = {} } = {}) {
+    eqTo(fo, tokens, { dur = 1, from = {}, colors = {}, arc = 42 } = {}) {
       const st = fo.__eq;
       if (!st) throw new Error('s.eqTo ใช้ได้กับสมการที่สร้างด้วย s.eq เท่านั้น');
       Object.assign(st.colors, colors);
       const box = fo.firstChild;
       box.querySelectorAll('.ghost').forEach(g => g.remove());
       const old = box.querySelector('.eqrow');
-      const oldSp = [...old.children];
+      const oldSp = [...old.querySelectorAll('.tk')];
       oldSp.forEach(sp => { sp.style.transform = ''; sp.style.opacity = ''; });
       const oldPos = oldSp.map(stageRect);
       // แถวเดิมกลายเป็น "เงา" ค้างที่เดิม ใช้จางออก/บินออก
@@ -450,7 +484,11 @@ export function createStage(svg, { from = null } = {}) {
       old.style.position = 'absolute'; old.style.left = ol + 'px'; old.style.top = ot + 'px';
       const row = eqRow(tokens, st.colors);
       box.appendChild(row);
-      const newSp = [...row.children], newPos = newSp.map(stageRect);
+      const newSp = [...row.querySelectorAll('.tk')], newPos = newSp.map(stageRect);
+      // โค้งข้ามเครื่องหมาย = : ตัวที่อยู่ล่าง (ตัวส่วน) อ้อมลงล่าง ตัวอื่นอ้อมขึ้นบน
+      const eqAt = (sps, pos) => { const k = sps.findIndex(sp => sp.dataset.k === '='); return k < 0 ? null : pos[k]; };
+      const e0 = eqAt(oldSp, oldPos), e1 = eqAt(newSp, newPos);
+      const hop = (Q, P) => (e0 && e1 && (Q.cx - e0.cx) * (P.cx - e1.cx) < 0 ? (Q.cy > e0.cy + 8 ? arc : -arc) : 0);
       const used = new Set(), jobs = [];
       const take = key => { const i = oldSp.findIndex((sp, j) => !used.has(j) && sp.dataset.k === key); if (i >= 0) used.add(i); return i; };
       // 1) พจน์ใหม่ที่มีที่มาระบุใน from
@@ -467,7 +505,10 @@ export function createStage(svg, { from = null } = {}) {
           const j = take(String(k));
           if (j < 0) continue;
           const g = oldSp[j], Q = oldPos[j];
-          jobs.push(t => { g.style.transform = `translate(${(P.cx - Q.cx) * t}px, ${(P.cy - Q.cy) * t}px)`; g.style.opacity = 1 - t; });
+          const h = hop(Q, P), one = ![].concat(src).slice(1).length;
+          jobs.push(t => { g.style.transform = `translate(${(P.cx - Q.cx) * t}px, ${(P.cy - Q.cy) * t + h * Math.sin(Math.PI * t)}px)`; g.style.opacity = 1 - t; });
+          // พจน์เดียว → พจน์เดียว: ตัวใหม่บินตามเส้นทางเดียวกัน (เปลี่ยนเครื่องหมายระหว่างทาง)
+          if (one) jobs.push(t => { sp.style.transform = `translate(${(Q.cx - P.cx) * (1 - t)}px, ${(Q.cy - P.cy) * (1 - t) + h * Math.sin(Math.PI * t)}px)`; });
         }
         jobs.push(t => { sp.style.opacity = t; });
       });
@@ -476,9 +517,9 @@ export function createStage(svg, { from = null } = {}) {
         if (from[sp.dataset.k] != null) return;
         const j = take(sp.dataset.k), P = newPos[i];
         if (j >= 0) {
-          const Q = oldPos[j];
+          const Q = oldPos[j], h = hop(Q, P);
           oldSp[j].style.visibility = 'hidden';
-          jobs.push(t => { sp.style.transform = `translate(${(Q.cx - P.cx) * (1 - t)}px, ${(Q.cy - P.cy) * (1 - t)}px)`; });
+          jobs.push(t => { sp.style.transform = `translate(${(Q.cx - P.cx) * (1 - t)}px, ${(Q.cy - P.cy) * (1 - t) + h * Math.sin(Math.PI * t)}px)`; });
         } else jobs.push(t => { sp.style.opacity = t; sp.style.transform = `translateY(${-14 * (1 - t)}px)`; }); // พจน์ใหม่
       });
       // 3) พจน์เดิมที่ไม่ได้ใช้ → จางหาย
@@ -601,7 +642,10 @@ export function createStage(svg, { from = null } = {}) {
       return g;
     },
     /** จุดกึ่งกลางของรูปบนจอ [x, y] (รวมระยะที่เลื่อนไปแล้ว) · ตัวอย่าง: const [x, y] = s.center(c) */
-    center(el) { const b = el.getBBox(), [tx, ty] = shift(el); return [b.x + b.width / 2 + tx, b.y + b.height / 2 + ty]; },
+    center(el) {
+      if (!(el instanceof SVGElement)) return anyCenter(el); // พจน์ในสมการ (s.part)
+      const b = el.getBBox(), [tx, ty] = shift(el); return [b.x + b.width / 2 + tx, b.y + b.height / 2 + ty];
+    },
     /** วางรูปไว้ข้างรูปอื่น · dir = 'right' | 'left' | 'up' | 'down' · ตัวอย่าง: s.nextTo(label, c, 'down') */
     nextTo(el, other, dir = 'right', gap = 12) {
       const a = bb(el), b = bb(other), cx = b.x + b.width / 2, cy = b.y + b.height / 2;
@@ -692,6 +736,17 @@ export function createStage(svg, { from = null } = {}) {
             const h = fn(a + (i + (at === 'mid' ? 0.5 : at === 'right' ? 1 : 0)) * dx), yy = Y(cl(h, ya, yb));
             const r = s.add('rect', { x: X(a + i * dx), y: Math.min(yy, y0), height: Math.abs(y0 - yy), fill: color.purple, 'fill-opacity': 0.45, stroke: color.purple, width: 1, ...o }, grp);
             r.setAttribute('width', Math.abs(X(a + dx) - X(a)));
+          }
+          return grp;
+        },
+        /** สนามเวกเตอร์ 2 มิติ fn(x, y) = [u, v] ทุกขีดของแกน (คืนกลุ่ม) · step = ระยะห่าง · len = ยาวสุดกี่พิกเซล */
+        field(fn, { step = [xs, ys], len = 26, color: c = color.accent, width = 1.6 } = {}) {
+          const grp = s.group({ 'data-k': 'field' }), P = [];
+          for (const a of ticks(xa, xb, step[0])) for (const b of ticks(ya, yb, step[1])) { const [p, q] = fn(a, b), m = Math.hypot(p, q); if (m > 1e-9 && Number.isFinite(m)) P.push([a, b, p, q, m]); }
+          const top = [...P].sort((a, b) => a[4] - b[4])[Math.floor(P.length * 0.9)]?.[4] || 1;
+          for (const [a, b, p, q, m] of P) {
+            const k = Math.min(1, m / top), h = len * (0.35 + 0.65 * k) / 2 / m, x = X(a), y = Y(b);
+            s.add('line', { x1: (x - p * h).toFixed(1), y1: (y + q * h).toFixed(1), x2: (x + p * h).toFixed(1), y2: (y - q * h).toFixed(1), stroke: c, opacity: (0.35 + 0.65 * k).toFixed(2), width, cap: 'round', 'marker-end': 'url(#arrowhead)' }, grp);
           }
           return grp;
         },
@@ -974,13 +1029,39 @@ export function createStage(svg, { from = null } = {}) {
       });
       return path;
     },
-    /** กล้อง: ซูมไปที่จุด (x, y) ขยาย k เท่า (MovingCamera) · s.zoom(320, 180, 1) = กลับปกติ · มีผลในสไลด์นั้น */
-    zoom(x, y, k = 1, dur = 1) {
-      const c0 = { ...cam };
-      return s.tween(dur, t => {
-        cam.x = lerp(c0.x, x, t); cam.y = lerp(c0.y, y, t); cam.k = lerp(c0.k, k, t);
-        root.setAttribute('transform', `translate(${W / 2} ${H / 2}) scale(${cam.k}) translate(${-cam.x} ${-cam.y})`);
-      });
+    // ======================= กล้อง (แบบ MovingCamera ของ Manim) =======================
+    /** กล้อง: ซูมไปที่จุด (x, y) ขยาย k เท่า แบบนุ่ม · s.zoom(320, 180, 1) = กลับปกติ · มีผลในสไลด์นั้น */
+    zoom(x, y, k = 1, dur = 1.5, e = ease.smooth) { return camTo(() => [x, y], k, dur, e); },
+    /** แพลนกล้องไปที่จุด (x, y) หรือรูป โดยไม่เปลี่ยนการซูม · ตัวอย่าง: await s.pan(star, 2) หรือ s.pan(500, 100, 2) */
+    pan(x, y, dur = 1.5) {
+      if (typeof x === 'object') { const el = x; return camTo(() => s.center(el), cam.k, y ?? dur); }
+      return camTo(() => [x, y], cam.k, dur);
+    },
+    /** ซูมให้เห็นรูปที่ระบุพอดีจอ (รูปเดียวหรือหลายรูป) · ตัวอย่าง: await s.fit([a, b], { pad: 40 }) */
+    fit(els, { pad = 40, max = 6, dur = 1.5 } = {}) {
+      const B = [].concat(els).map(el => (el instanceof SVGElement ? bb(el) : stageRect(el))), x0 = Math.min(...B.map(b => b.x)), y0 = Math.min(...B.map(b => b.y));
+      const x1 = Math.max(...B.map(b => b.x + b.width)), y1 = Math.max(...B.map(b => b.y + b.height));
+      return camTo(() => [(x0 + x1) / 2, (y0 + y1) / 2], Math.min(max, W / (x1 - x0 + 2 * pad), H / (y1 - y0 + 2 * pad)), dur);
+    },
+    /** กล้องตามรูปที่เคลื่อนที่ตลอด ขยาย k เท่า (เข้าหาแบบนุ่มใน dur วินาที) · s.zoom / s.resetCam = เลิกตาม */
+    camFollow(el, k = cam.k, dur = 1.2) {
+      const p = camTo(() => s.center(el), k, dur), my = camNo;
+      p.then(() => s.loop(() => { if (my === camNo && el.isConnected) { [cam.x, cam.y] = s.center(el); applyCam(); } }));
+      return p;
+    },
+    /** กล้องกลับมุมปกติ */
+    resetCam: (dur = 1.5) => camTo(() => [W / 2, H / 2], 1, dur),
+
+    /** สปริงจาก (x1, y1) ถึง (x2, y2) · ยืด-หด: sp.set(x1, y1, x2, y2) · coils = จำนวนขด */
+    spring(x1, y1, x2, y2, { coils = 9, h = 11, ...o } = {}) {
+      const d = (ax, ay, bx, by) => {
+        const L = Math.hypot(bx - ax, by - ay) || 1, ux = (bx - ax) / L, uy = (by - ay) / L, e = Math.min(14, L * 0.12), n = coils * 2;
+        const pts = [[0, 0], [e, 0], ...Array.from({ length: n }, (_, i) => [e + (L - 2 * e) * (i + 0.5) / n, i % 2 ? h : -h]), [L - e, 0], [L, 0]];
+        return D(pts.map(([u, w]) => [ax + u * ux - w * uy, ay + u * uy + w * ux]));
+      };
+      const el = s.path(d(x1, y1, x2, y2), { stroke: color.muted, ...o });
+      el.set = (...a) => { el.setAttribute('d', d(...a)); return el; };
+      return el;
     },
 
     // ======================= 3 มิติ =======================
@@ -997,148 +1078,10 @@ export function createStage(svg, { from = null } = {}) {
     /**
      * สร้างมุมมอง 3 มิติ แล้ววาดด้วย v.point / v.line / v.circle / v.sphere ...
      * x, y = ตำแหน่งจุดกำเนิดบนจอ · scale = 1 หน่วยกี่พิกเซล · yaw = หมุนซ้าย-ขวา · pitch = ก้มมองลง (องศา)
+     * roll = เอียงจอ · at = จุดที่กล้องเล็ง [x, y, z] · persp = ระยะกล้องแบบมีมิติใกล้-ไกล (0 = ไม่มี, 4–8 = ใกล้ใหญ่ไกลเล็ก)
      * ตัวอย่าง: const v = s.view3d({ scale: 120, yaw: -30, pitch: 20 })
      */
-    view3d({ x: ox = 320, y: oy = 185, scale = 120, yaw = -35, pitch = 20 } = {}) {
-      const rad = Math.PI / 180, objs = [];
-      // ต่อเนื่องข้ามสไลด์: มุมมองเดียวกับสไลด์ก่อน → เริ่มจากมุมกล้องที่หมุนค้างไว้
-      const vNo = viewNo++, vSig = JSON.stringify([ox, oy, scale, yaw, pitch]), saved = ctx.views[vNo];
-      if (from && saved?.sig === vSig) ({ yaw, pitch } = saved.now());
-      ctx.views[vNo] = { sig: vSig, now: () => ({ yaw, pitch }) };
-      const norm3 = a => { const l = Math.hypot(...a) || 1; return a.map(q => q / l); };
-      const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-      const fmt = (x, y) => `${x.toFixed(1)},${y.toFixed(1)}`;
-      const reg = (el, update) => { el.update3d = update; objs.push(el); update(); return el; };
-
-      // แบ่งเส้นเป็นส่วนหน้า (เส้นทึบ) กับส่วนหลัง (เส้นประ) ตามความลึก
-      const split = pts => {
-        let f = '', b = '', last = null, lastF = null;
-        for (const p of pts) {
-          const [x, y, d] = v.project(p), isF = d >= -1e-9, xy = fmt(x, y);
-          const seg = isF !== lastF ? `M${last || xy} L${xy} ` : `L${xy} `;
-          if (isF) f += seg; else b += seg;
-          last = xy; lastF = isF;
-        }
-        return [f.trim(), b.trim()];
-      };
-      const twoPaths = (o, getPts) => {
-        const g = s.group();
-        const front = s.add('path', { fill: 'none', stroke: color.line, width: 2, cap: 'round', ...o }, g);
-        const back = s.add('path', { fill: 'none', stroke: color.line, width: 2, ...o, dash: '4 5', opacity: 0.45 }, g);
-        g.front = front; g.back = back;
-        return reg(g, () => { const [f, b] = split(getPts()); front.setAttribute('d', f); back.setAttribute('d', b); });
-      };
-      const ring = (c, n, r, a0 = 0, a1 = 360, steps = 120) => {
-        n = norm3(n);
-        const t = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
-        const u = norm3(cross(n, t)), w = cross(n, u), pts = [];
-        for (let i = 0; i <= steps; i++) {
-          const a = (a0 + (a1 - a0) * i / steps) * rad;
-          pts.push([0, 1, 2].map(k => c[k] + r * (Math.cos(a) * u[k] + Math.sin(a) * w[k])));
-        }
-        return pts;
-      };
-
-      const v = {
-        get yaw() { return yaw; }, set yaw(a) { yaw = a; },
-        get pitch() { return pitch; }, set pitch(a) { pitch = a; },
-        /** แปลงจุด 3 มิติ [x, y, z] → [x จอ, y จอ, ความลึก (บวก = อยู่ด้านหน้า)] */
-        project([px, py, pz]) {
-          const a = yaw * rad, p = pitch * rad;
-          const x1 = px * Math.cos(a) - py * Math.sin(a);
-          const d = -(px * Math.sin(a) + py * Math.cos(a));
-          return [ox + x1 * scale, oy - (pz * Math.cos(p) - d * Math.sin(p)) * scale, d * Math.cos(p) + pz * Math.sin(p)];
-        },
-        /** วาดใหม่ทั้งหมด (เรียกหลังเปลี่ยน el.at เอง) */
-        render() { objs.forEach(o => o.update3d()); },
-
-        /** จุด/ดาว ที่ตำแหน่ง p = [x, y, z] · เปลี่ยนตำแหน่ง: v.moveTo(el, [x, y, z]) */
-        point(p, { r = 5, ...o } = {}) {
-          const el = s.add('circle', { r, fill: color.sun, ...o });
-          el.at = p;
-          return reg(el, () => { const [x, y] = v.project(el.at); el.setAttribute('cx', x); el.setAttribute('cy', y); });
-        },
-        /** เส้นตรง 3 มิติจาก p1 ไป p2 */
-        line(p1, p2, o = {}) {
-          const el = s.line(0, 0, 0, 0, o);
-          el.at = [p1, p2];
-          return reg(el, () => {
-            const [a, b] = el.at.map(v.project);
-            el.setAttribute('x1', a[0]); el.setAttribute('y1', a[1]); el.setAttribute('x2', b[0]); el.setAttribute('y2', b[1]);
-          });
-        },
-        /** ลูกศร 3 มิติจาก p1 ชี้ไป p2 */
-        arrow: (p1, p2, o = {}) => v.line(p1, p2, { 'marker-end': 'url(#arrowhead)', ...o }),
-        /** เส้นต่อจุด 3 มิติ [[x,y,z], ...] (ส่วนที่อยู่ด้านหลังเป็นเส้นประ) */
-        polyline(pts, o = {}) {
-          const box = { pts };
-          const g = twoPaths(o, () => box.pts);
-          Object.defineProperty(g, 'at', { get: () => box.pts, set: p => { box.pts = p; } });
-          return g;
-        },
-        /**
-         * วงกลมในอวกาศ: ศูนย์กลาง c, ตั้งฉากกับทิศ n, รัศมี r (ด้านหลังเป็นเส้นประอัตโนมัติ)
-         * เช่น เส้นขอบฟ้า/ศูนย์สูตร: v.circle([0,0,0], [0,0,1], 1)
-         */
-        circle(c, n, r, o = {}) { const g = twoPaths(o, () => ring(c, n, r)); return g; },
-        /** ส่วนโค้งบอกมุมระหว่างทิศ a กับทิศ b (วัดจากจุด c) รัศมี r — ใช้แสดงมุมเงย มุมทิศ ฯลฯ */
-        angle(c, a, b, r = 0.3, o = {}) {
-          const A = norm3(a.map((q, k) => q - c[k])), B = norm3(b.map((q, k) => q - c[k]));
-          const th = Math.acos(Math.min(1, Math.max(-1, A[0] * B[0] + A[1] * B[1] + A[2] * B[2])));
-          const pts = [];
-          for (let i = 0; i <= 40; i++) {
-            const t = i / 40, s1 = Math.sin((1 - t) * th), s2 = Math.sin(t * th), sn = Math.sin(th) || 1;
-            pts.push([0, 1, 2].map(k => c[k] + r * (s1 * A[k] + s2 * B[k]) / sn));
-          }
-          return v.polyline(pts, { stroke: color.accent, width: 2.5, ...o });
-        },
-        /** ทรงกลมรัศมี r ที่จุดกำเนิด (เช่น ทรงกลมท้องฟ้า, ดาวเคราะห์) */
-        sphere(r = 1, { at = [0, 0, 0], ...o } = {}) {
-          const el = s.add('circle', { fill: 'rgba(124,196,255,0.06)', stroke: color.line, width: 1.5, ...o });
-          el.at = at;
-          return reg(el, () => { const [x, y] = v.project(el.at); el.setAttribute('cx', x); el.setAttribute('cy', y); el.setAttribute('r', r * scale); });
-        },
-        /** ข้อความที่ตำแหน่ง 3 มิติ p */
-        text(p, str, o = {}) {
-          const el = s.text(0, 0, str, o);
-          el.at = p;
-          return reg(el, () => { const [x, y] = v.project(el.at); el.setAttribute('x', x); el.setAttribute('y', y); });
-        },
-        /** สมการ LaTeX ที่ตำแหน่ง 3 มิติ p */
-        tex(p, latex, o = {}) {
-          const el = s.tex(0, 0, latex, { w: 300, h: 60, ...o });
-          el.at = p;
-          const w = +el.getAttribute('width'), h = +el.getAttribute('height');
-          return reg(el, () => { const [x, y] = v.project(el.at); el.setAttribute('x', x - w / 2); el.setAttribute('y', y - h / 2); });
-        },
-        /** แกน x y z ยาว len หน่วย พร้อมชื่อแกน */
-        axes(len = 1.3, names = ['x', 'y', 'z']) {
-          const g = s.group();
-          [[len, 0, 0], [0, len, 0], [0, 0, len]].forEach((p, i) => {
-            g.appendChild(v.arrow([0, 0, 0], p, { stroke: color.muted, width: 1.5 }));
-            g.appendChild(v.text(p.map(q => q * 1.12), names[i], { size: 15, color: color.muted }));
-          });
-          return g;
-        },
-
-        /** หมุนมุมมองไปที่ { yaw, pitch } ในเวลา dur วินาที */
-        rotateTo({ yaw: y1 = yaw, pitch: p1 = pitch }, dur = 2) {
-          const y0 = yaw, p0 = pitch;
-          return s.tween(dur, t => { yaw = lerp(y0, y1, t); pitch = lerp(p0, p1, t); v.render(); });
-        },
-        /** หมุนรอบตัวเองตลอด (องศาต่อวินาที) — ไม่ต้อง await */
-        spin(degPerSec = 20) {
-          let last = null;
-          s.loop(t => { yaw += (t - (last ?? t)) * degPerSec; last = t; v.render(); });
-        },
-        /** เลื่อนจุด/ข้อความ 3 มิติไปที่ p ในเวลา dur วินาที */
-        moveTo(el, p, dur = 1) {
-          const p0 = [...el.at];
-          return s.tween(dur, t => { el.at = p0.map((q, k) => lerp(q, p[k], t)); el.update3d(); });
-        },
-      };
-      return v;
-    },
+    view3d: (o = {}) => createView3d(s, { from, ctx, vNo: viewNo++, ease, color, svg }, o),
 
     /** แสดง error ในจอ (ช่วยตอนเขียนโค้ด) */
     error(e) {

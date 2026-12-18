@@ -16,7 +16,7 @@
     // ⚠ เพิ่มไฟล์ใหม่ใน js/ → ใส่ชื่อในรายการนี้ด้วย
     (function () {
       var v = '?v=' + Date.now(), map = {};
-      ['app', 'data', 'util', 'scenes', 'anim', 'practice', 'radar', 'editor', 'evalpage',
+      ['app', 'data', 'util', 'scenes', 'anim', 'anim3d', 'guidemore', 'practice', 'radar', 'editor', 'evalpage',
        'builder', 'guide', 'highlight', 'lessons', 'drafts', 'codeedit', 'code', 'palette', 'completions'].forEach(function (n) { map['./js/' + n + '.js'] = './js/' + n + '.js' + v; });
       map['./scenes/_orbit.js'] = './scenes/_orbit.js' + v;
       var im = document.createElement('script');

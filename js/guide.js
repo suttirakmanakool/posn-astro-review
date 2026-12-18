@@ -4,13 +4,26 @@ import { esc, tex, toast } from './util.js';
 import { playScene, stopScene } from './scenes.js';
 import { highlight } from './highlight.js';
 import { animOpts } from './anim.js';
+import { openPalette } from './palette.js';
+import { EQ_MOVE, CAMERA, PHYS_MOTION, PHYS_WAVE, THREE_CAM, THREE_OBJ, THREE_FX } from './guidemore.js';
 
 const R = String.raw; // เขียนโค้ดตัวอย่างโดยไม่ต้อง escape \
 
-// item: { fn: ชื่อคำสั่ง, desc, params: [[ชื่อ, ความหมาย]], code, run: false = ไม่มีปุ่มเล่น, lang }
+// item: { fn: ชื่อคำสั่ง, desc, params: [[ชื่อ, ความหมาย]], code, kw: คำค้นเพิ่ม, run: false = ไม่มีปุ่มเล่น, lang }
+// หมวดใหญ่ (ใช้จัดสารบัญและปุ่มกรองในช่องค้นหา) · แต่ละหัวข้อใน SECTIONS บอกหมวดด้วย group
+const GROUPS = [
+  { id: 'start', icon: '🚀', title: 'เริ่มต้น' },
+  { id: 'draw', icon: '✏️', title: 'วาดภาพ' },
+  { id: 'anim', icon: '🎬', title: 'แอนิเมชัน' },
+  { id: 'math', icon: '🧮', title: 'คณิตศาสตร์' },
+  { id: 'phys', icon: '⚛️', title: 'ฟิสิกส์ / ดาราศาสตร์' },
+  { id: 'three', icon: '🧊', title: '3 มิติ' },
+];
+
 const SECTIONS = [
+  // ==================== เริ่มต้น ====================
   {
-    id: 'start', title: '🚀 เริ่มต้น',
+    id: 'start', group: 'start', title: 'โครงไฟล์และพิกัด',
     intro: `
       <p>ภาพเคลื่อนไหวในสไลด์เรียกว่า <b>ฉาก</b> — 1 ฉาก = 1 ไฟล์ในโฟลเดอร์ <code>scenes/</code></p>
       <ol>
@@ -51,7 +64,7 @@ await s.moveTo(a, 320, 100, 1);   // 3) แล้วค่อยเลื่อ�
   },
 
   {
-    id: 'question', title: '📄 ไฟล์โจทย์และสไลด์',
+    id: 'question', group: 'start', title: 'ไฟล์โจทย์และสไลด์',
     intro: `<p>โจทย์ 1 ข้อ = 1 ไฟล์ใน <code>questions/</code> · ปกติสร้างจากหน้าเว็บ (เฉลย → ＋ เพิ่มโจทย์) แต่เขียน/แก้ใน VS Code ได้เหมือนกัน</p>`,
     items: [
       {
@@ -89,647 +102,7 @@ await s.moveTo(a, 320, 100, 1);   // 3) แล้วค่อยเลื่อ�
   },
 
   {
-    id: 'latex', title: '∑ สมการ LaTeX',
-    intro: `<p>ใช้ได้ทั้งในช่อง "สมการ" ของสไลด์ และใน <code>s.tex(...)</code></p>
-      <p class="callout">⚠ ในไฟล์ .js ต้องเขียน <b>\\ สองตัว</b> แทน \\ ตัวเดียว เช่น <code>'\\\\frac{a}{b}'</code> · แต่ในช่องกรอกบนหน้าเว็บพิมพ์ตัวเดียวตามปกติ</p>`,
-    cheat: [
-      ['a^2', 'ยกกำลัง'], ['a_{1}', 'ตัวห้อย'], [R`\frac{a}{b}`, 'เศษส่วน'], [R`\sqrt{x}`, 'ราก'], [R`\sqrt[3]{x}`, 'รากที่ 3'],
-      [R`\log_{10} x`, 'ล็อก'], [R`\sin\theta`, 'ตรีโกณ'], [R`\times`, 'คูณ'], [R`\approx`, 'ประมาณ'], [R`\propto`, 'แปรผันตาม'],
-      [R`\pi`, 'พาย'], [R`\alpha\ \beta\ \delta\ \lambda`, 'อักษรกรีก'], [R`\Delta`, 'เดลตา'], [R`\odot`, 'ดวงอาทิตย์ (M_\odot)'], [R`^\circ`, 'องศา'],
-      [R`\text{AU}`, 'ตัวหนังสือปกติ'], [R`a\ b`, 'เว้นวรรค'], [R`\vec{F}`, 'เวกเตอร์'], [R`\left( \frac{a}{b} \right)`, 'วงเล็บพอดี'],
-      [R`\sum_{i=1}^{n}`, 'ผลรวม'], [R`\int_0^1`, 'อินทิกรัล'], [R`\le\ \ge\ \ne`, 'มากน้อย'], [R`\cdot`, 'จุดคูณ'], [R`10^{-3}`, 'ยกกำลังลบ'],
-    ],
-    items: [],
-  },
-
-  {
-    id: 'draw2d', title: '✏️ วาด 2 มิติ',
-    intro: '<p>คำสั่งวาดจะคืนค่า "รูป" ให้เก็บใส่ตัวแปร (const) ไว้สั่งให้เคลื่อนไหวทีหลัง · ทุกคำสั่งรับ <code>opt</code> ท้ายสุดสำหรับสีและสไตล์ (ดูหมวด 🎨)</p>',
-    items: [
-      { fn: 's.circle(x, y, r, opt)', desc: 'วงกลมศูนย์กลาง (x, y) รัศมี r', params: [['x, y', 'จุดศูนย์กลาง'], ['r', 'รัศมี (พิกเซล)']],
-        code: R`const a = s.circle(220, 180, 40, { fill: s.color.accent });
-const b = s.circle(420, 180, 40, { fill: 'none', stroke: s.color.sun, width: 3 });
-await s.all(s.grow(a, 0.9), s.draw(b, 1.4));` },
-      { fn: 's.dot(x, y, opt)', desc: 'จุดเล็ก (วงกลมรัศมี 4) ใช้มาร์กตำแหน่ง',
-        code: R`const dots = [];
-for (let i = 0; i < 8; i++) dots.push(s.dot(80 + i * 70, 180 - i * 15));
-await s.stagger(dots, d => s.grow(d), 0.15);` },
-      { fn: 's.ellipse(x, y, rx, ry, opt)', desc: 'วงรี รัศมีแนวนอน rx แนวตั้ง ry',
-        code: R`const e = s.ellipse(320, 180, 220, 110, { stroke: s.color.line, dash: '6 6' });
-await s.draw(e, 1.5);` },
-      { fn: 's.rect(x, y, w, h, opt)', desc: 'สี่เหลี่ยม มุมซ้ายบน (x, y) กว้าง w สูง h (มุมมนอัตโนมัติ)',
-        code: R`const box = s.rect(200, 120, 240, 120, { stroke: s.color.good, fill: 'rgba(123,224,168,0.1)' });
-await s.draw(box);
-await s.write(s.text(320, 180, 'กล้องโทรทรรศน์'));` },
-      { fn: 's.line(x1, y1, x2, y2, opt)', desc: 'เส้นตรงจาก (x1, y1) ไป (x2, y2)',
-        code: R`const l = s.line(100, 300, 540, 60, { stroke: s.color.warn, width: 3 });
-await s.draw(l, 1.5);` },
-      { fn: 's.arrow(x1, y1, x2, y2, opt)', desc: 'ลูกศรชี้ไป (x2, y2) — ใช้แทนแรง ความเร็ว ทิศแสง',
-        code: R`const earth = s.circle(160, 180, 16, { fill: s.color.accent });
-const light = s.arrow(480, 180, 190, 180, { stroke: s.color.sun, width: 3 });
-await s.draw(light, 1.2);
-await s.write(s.text(335, 155, 'แสงจากดาว', { color: s.color.sun }));` },
-      { fn: 's.polyline([[x, y], ...], opt)', desc: 'เส้นต่อจุดหลายจุด',
-        code: R`const zig = s.polyline([[80, 260], [200, 100], [320, 260], [440, 100], [560, 260]], { stroke: s.color.purple, width: 3 });
-await s.draw(zig, 1.5);` },
-      { fn: 's.path(d, opt)', desc: 'เส้นอิสระแบบ SVG path (ขั้นสูง) — M = ย้ายไป, L = ลากเส้น, Q = โค้ง, Z = ปิดรูป',
-        code: R`const curve = s.path('M 80 280 Q 320 -40 560 280', { stroke: s.color.accent, width: 3 });
-await s.draw(curve, 1.5);` },
-      { fn: 's.text(x, y, ข้อความ, { size, color, anchor, weight })', desc: 'ข้อความ (ไทยได้) · anchor: "start" ชิดซ้าย / "middle" กึ่งกลาง (ค่าเริ่มต้น) / "end" ชิดขวา',
-        params: [['size', 'ขนาดตัวอักษร (18)'], ['weight', 'ความหนา 400 ปกติ / 700 หนา']],
-        code: R`await s.write(s.text(320, 120, 'หัวข้อใหญ่', { size: 34, weight: 700 }));
-await s.write(s.text(40, 200, 'ชิดซ้าย', { anchor: 'start', color: s.color.good }));
-await s.write(s.text(600, 260, 'ชิดขวา', { anchor: 'end', color: s.color.sun }));` },
-      { fn: 's.tex(x, y, latex, { size, color })', desc: 'สมการ LaTeX กึ่งกลางที่ (x, y) (อย่าลืม \\\\ สองตัว)',
-        code: R`const eq = s.tex(320, 140, 'F = \\frac{G M m}{r^2}', { size: 40 });
-await s.write(eq);
-await s.write(s.tex(320, 240, 'L = 4\\pi R^2 \\sigma T^4', { size: 30, color: s.color.sun }));` },
-      { fn: 's.group()', desc: 'กลุ่ม — ใส่หลายรูปไว้ด้วยกัน แล้วสั่งเคลื่อนไหวทั้งกลุ่มทีเดียว (ใช้ g.appendChild(รูป))',
-        code: R`const g = s.group();
-g.appendChild(s.circle(150, 180, 22, { fill: s.color.accent }));
-g.appendChild(s.text(150, 220, 'โลก', { size: 14 }));
-await s.fadeIn(g);
-await s.moveTo(g, 480, 180, 1.5);` },
-    ],
-  },
-
-  {
-    id: 'style', title: '🎨 สีและสไตล์',
-    intro: '<p>สีสำเร็จรูปเรียกด้วย <code>s.color.ชื่อ</code> หรือใช้รหัสสี เช่น <code>\'#ff9900\'</code></p>',
-    colors: true,
-    items: [
-      { fn: 'opt (ตัวเลือกท้ายคำสั่งวาด)', desc: 'ใส่ใน { } ท้ายคำสั่งวาดทุกคำสั่ง',
-        params: [['fill', 'สีพื้น (\'none\' = โปร่ง)'], ['stroke', 'สีเส้น'], ['width', 'ความหนาเส้น'], ['dash', 'เส้นประ เช่น \'6 6\''], ['opacity', 'ความทึบ 0–1']],
-        code: R`s.circle(120, 180, 40, { fill: s.color.sun });
-s.circle(260, 180, 40, { fill: 'none', stroke: s.color.accent, width: 4 });
-s.circle(400, 180, 40, { fill: 'none', stroke: s.color.good, width: 2, dash: '6 6' });
-s.circle(540, 180, 40, { fill: s.color.purple, opacity: 0.4 });` },
-    ],
-  },
-
-  {
-    id: 'astro', title: '🌌 ดาราศาสตร์สำเร็จรูป',
-    items: [
-      { fn: 's.stars(n)', desc: 'ดาวพื้นหลัง n ดวง (ค่าเริ่มต้น 70) — ใส่บรรทัดแรกของแทบทุกฉาก',
-        code: R`s.stars(150);` },
-      { fn: 's.star(x, y, r, { color })', desc: 'ดาวฤกษ์มีแสงเรือง',
-        code: R`s.stars();
-const sun = s.star(200, 180, 22);
-const red = s.star(440, 180, 12, { color: s.color.warn });
-await s.grow(sun, 0.9);
-await s.grow(red, 0.9);` },
-      { fn: 's.orbit({ cx, cy, a, e, label })', desc: 'วงโคจรวงรี + ดาวกลางที่โฟกัส + ดาวเคราะห์ (เคลื่อนที่ตามกฎข้อ 2 ของเคปเลอร์)',
-        params: [['a', 'กึ่งแกนเอก (พิกเซล)'], ['e', 'ความรี 0–0.95'], ['o.ast', 'ดาวเคราะห์'], ['o.place(o.ast, เฟส)', 'วางดาวเคราะห์ที่เฟส 0–1 (1 = ครบรอบ)'], ['o.arc(เฟส)', 'เส้นทางจากเฟส 0 ถึงเฟสนั้น'], ['o.path, o.sun, o.glow, o.label', 'ส่วนประกอบ']],
-        code: R`s.stars();
-const o = s.orbit({ a: 220, e: 0.5 });
-await s.all(s.draw(o.path, 1.4), s.grow(o.sun));
-s.loop(t => o.place(o.ast, t / 5));   // โคจรรอบละ 5 วินาที` },
-      { fn: 'รอยทางโคจร (o.arc)', desc: 'วาดรอยทางที่ดาวเคราะห์ผ่านไปแล้ว',
-        code: R`s.stars();
-const o = s.orbit({ e: 0.7 });
-const trail = s.path('', { stroke: s.color.good, width: 3 });
-await s.tween(5, p => { trail.setAttribute('d', o.arc(p)); o.place(o.ast, p); }, s.ease.linear);` },
-    ],
-  },
-
-  {
-    id: 'graph', title: '📈 กราฟ',
-    items: [
-      { fn: 's.axes({ box, xLabel, yLabel })', desc: 'แกน x-y · box = [x, y, กว้าง, สูง] ของพื้นที่กราฟ (ค่าเริ่มต้น [60, 40, 520, 280])',
-        code: R`const ax = s.axes({ xLabel: 'เวลา (วัน)', yLabel: 'ความสว่าง' });
-await s.draw(ax, 1.5);` },
-      { fn: 's.plot(x => สูตร, { x: [ต่ำ, สูง], y: [ต่ำ, สูง], box })', desc: 'กราฟฟังก์ชัน · ใช้ Math.sin, Math.exp, Math.sqrt, ** ยกกำลัง',
-        code: R`s.axes({ xLabel: 'x', yLabel: 'y' });
-const g1 = s.plot(x => x ** 2, { x: [0, 3], y: [0, 9] });
-const g2 = s.plot(x => 3 * Math.sin(2 * x) + 4.5, { x: [0, 3], y: [0, 9], stroke: s.color.sun });
-await s.draw(g1, 1.2);
-await s.draw(g2, 1.2);` },
-      { fn: 'ตัวอย่าง: เส้นโค้งวัตถุดำ + กฎของวีน', desc: 'พลอตสูตรพลังค์ (ปรับหน่วยให้อ่านง่าย) ที่ 2 อุณหภูมิ',
-        code: R`const B = T => x => (1 / x ** 5) / (Math.exp(14.39 / (x * T)) - 1);   // x = ความยาวคลื่น (ไมครอน), T หน่วยพันเคลวิน
-s.axes({ xLabel: 'λ (μm)', yLabel: 'ความเข้ม' });
-const hot = s.plot(B(6), { x: [0.1, 3], y: [0, 50], stroke: s.color.accent });
-const cool = s.plot(B(4.5), { x: [0.1, 3], y: [0, 50], stroke: s.color.warn });
-await s.all(s.draw(hot, 1.5), s.draw(cool, 1.5));
-await s.write(s.tex(430, 90, '\\lambda_{max} T = b', { size: 24 }));` },
-    ],
-  },
-
-  {
-    id: 'shapes', title: '📐 รูปทรงคณิตศาสตร์',
-    intro: '<p>รูปแบบเดียวกับ Manim · <b>มุมในหมวดนี้เป็นองศา ทวนเข็มนาฬิกา เริ่มจากทางขวา</b> (0° = ขวา, 90° = บน, 180° = ซ้าย) เหมือนในวิชาคณิตศาสตร์</p>',
-    items: [
-      { fn: 's.arc(x, y, r, มุมเริ่ม, มุมจบ) · s.sector(x, y, r, มุมเริ่ม, มุมจบ)', desc: 'ส่วนโค้งของวงกลม / เสี้ยววงกลม (รูปพาย) ศูนย์กลาง (x, y)',
-        code: R`const a = s.arc(180, 200, 90, 0, 135, { width: 3 });
-await s.draw(a, 1);
-const p = s.sector(460, 200, 100, 0, 60);
-await s.drawFill(p);
-s.text(460, 320, 'เสี้ยววงกลม 60°', { size: 15, color: s.color.muted });` },
-      { fn: 's.polygon([[x, y], ...]) · s.regular(x, y, r, จำนวนเหลี่ยม)', desc: 'รูปหลายเหลี่ยมจากจุด (ปิดรูปให้เอง) / รูป n เหลี่ยมด้านเท่า',
-        code: R`const tri = s.polygon([[80, 300], [260, 300], [170, 120]], { fill: 'rgba(123,224,168,0.25)', stroke: s.color.good });
-await s.drawFill(tri);
-const hex = s.regular(450, 200, 90, 6, { stroke: s.color.sun });
-await s.draw(hex, 1.2);` },
-      { fn: 's.angle(x, y, มุมเริ่ม, มุมจบ, { r, label })', desc: 'เครื่องหมายมุมที่จุดยอด (x, y) พร้อมป้าย LaTeX · ถ้ามุมเท่ากับ 90° จะวาดเป็นมุมฉาก (สี่เหลี่ยมเล็ก) ให้เอง',
-        code: R`const t = 35 * Math.PI / 180, L = 380;
-const top = [140 + L * Math.cos(t), 290 - L * Math.sin(t)];
-s.line(140, 290, top[0], 290);
-s.line(140, 290, ...top);
-s.line(top[0], 290, ...top, { stroke: s.color.muted, dash: '5 5' });
-await s.draw(s.angle(140, 290, 0, 35, { r: 60, label: '\\theta' }));
-await s.draw(s.angle(top[0], 290, 90, 180, { r: 30, color: s.color.accent }));` },
-      { fn: 's.brace(x1, y1, x2, y2, { label })', desc: 'วงเล็บปีกกาบอกระยะ · ปีกกาอยู่<b>ขวามือ</b>เมื่อเดินจากจุดแรกไปจุดที่สอง (ซ้าย→ขวา = ใต้เส้น, ขวา→ซ้าย = เหนือเส้น) · ป้ายอยู่ที่ <code>ปีกกา.label</code>',
-        code: R`s.stars();
-const sun = s.star(120, 190, 16), earth = s.circle(500, 190, 10, { fill: s.color.accent });
-await s.all(s.grow(sun), s.grow(earth));
-const b = s.brace(120, 215, 500, 215, { label: '1\\ \\text{AU}' });
-await s.all(s.draw(b), s.write(b.label));
-const b2 = s.brace(500, 160, 120, 160, { label: '1.5 \\times 10^{8}\\ \\text{km}', color: s.color.sun });
-await s.fadeIn(b2);` },
-      { fn: 's.box(รูป) · s.underline(รูป) · s.cross(รูป)', desc: 'กรอบล้อมรอบ / ขีดเส้นใต้ / กากบาททับ — ใช้เน้นคำตอบหรือขีดฆ่าสิ่งที่ผิด (ใช้กับสมการได้พอดีตัว)',
-        code: R`const eq = s.tex(320, 100, 'F = \\frac{GMm}{r^2}', { size: 34 });
-await s.write(eq);
-await s.draw(s.box(eq));
-const wrong = s.tex(320, 240, 'F = \\frac{GMm}{r}', { size: 30, color: s.color.muted });
-await s.write(wrong);
-await s.draw(s.cross(wrong));
-await s.draw(s.underline(eq, { stroke: s.color.good }));` },
-      { fn: 's.nextTo(รูป, รูปอ้างอิง, ทิศ) · s.center(รูป)', desc: 'วางรูปไว้ข้างรูปอื่น (ทิศ: right, left, up, down) · s.center = จุดกึ่งกลาง [x, y] ของรูป',
-        code: R`const planet = s.circle(320, 170, 40, { fill: s.color.accent });
-await s.grow(planet);
-const name = s.text(0, 0, 'ดาวเนปจูน', { size: 18 });
-s.nextTo(name, planet, 'down');
-await s.write(name);
-const [x, y] = s.center(planet);
-await s.draw(s.arrow(x + 160, y - 70, x + 50, y - 12, { stroke: s.color.sun }));` },
-      { fn: 's.parametric(t => [x, y], t เริ่ม, t จบ)', desc: 'เส้นโค้งพาราเมตริกบนจอ (ParametricFunction)',
-        code: R`const lis = s.parametric(t => [320 + 200 * Math.sin(3 * t), 180 + 120 * Math.sin(2 * t)], 0, 2 * Math.PI, { stroke: s.color.purple });
-await s.draw(lis, 3);` },
-      { fn: 's.numberLine({ from, to, step, y })', desc: 'เส้นจำนวนมีขีดและตัวเลข · ตำแหน่งบนจอของค่า v คือ <code>nl.x(v)</code>',
-        code: R`const nl = s.numberLine({ from: -2, to: 6, y: 220 });
-await s.fadeIn(nl);
-const d = s.dot(nl.x(-1), 220, { fill: s.color.sun, r: 7 });
-await s.grow(d);
-await s.moveTo(d, nl.x(4.5), 220, 2);` },
-      { fn: 's.grid({ gap, box })', desc: 'เส้นตารางพื้นหลังแบบกระดาษกราฟ',
-        code: R`s.grid({ gap: 40 });
-const c = s.circle(320, 180, 80, { fill: 'none', stroke: s.color.accent, width: 3 });
-await s.draw(c);` },
-    ],
-  },
-
-  {
-    id: 'coords', title: '📊 ระบบพิกัด (Axes)',
-    intro: '<p>เหมือน <code>Axes</code> ของ Manim: สร้างแกนครั้งเดียว แล้ววาดทุกอย่างด้วย<b>ค่าจริงของกราฟ</b> ไม่ต้องคำนวณพิกเซลเอง · <code>x: [ต่ำสุด, สูงสุด, ระยะขีด]</code> · ได้ตัวแปร <code>ax</code> ที่ใช้ fadeIn / draw ได้</p>',
-    items: [
-      { fn: 's.coords({ x, y, box, xLabel, yLabel, grid }) · ax.plot(x => สูตร)', desc: 'แกนพร้อมขีดและตัวเลข แล้ววาดกราฟ (ส่วนที่เกินแกนถูกตัดทิ้งให้) · <code>ax.plot(f, { from, to })</code> = วาดเฉพาะช่วง',
-        code: R`const ax = s.coords({ x: [-1, 5, 1], y: [-1, 25, 5], xLabel: 'x', yLabel: 'y' });
-await s.fadeIn(ax);
-const g = ax.plot(x => x * x, { from: 0 });
-await s.draw(g, 1.5);
-await s.write(ax.label(3.6, 21, 'y = x^2', { color: s.color.accent }));` },
-      { fn: 'ax.dot(x, y) · ax.label(x, y, latex) · ax.vline(x, y) · ax.hline(x, y)', desc: 'จุด / ป้าย / เส้นประลงแกน ที่ค่า (x, y) ของกราฟ',
-        code: R`const ax = s.coords({ x: [0, 5, 1], y: [0, 25, 5], grid: true });
-await s.fadeIn(ax);
-await s.draw(ax.plot(x => x * x));
-const P = ax.dot(3, 9);
-await s.grow(P);
-await s.all(s.draw(ax.vline(3, 9)), s.draw(ax.hline(3, 9)));
-await s.write(ax.label(3.7, 8, '(3,\\ 9)'));` },
-      { fn: 'ax.area(f, a, b)', desc: 'ระบายพื้นที่ใต้กราฟจาก x = a ถึง b · ระหว่าง 2 กราฟ: <code>ax.area(f, a, b, { fn2: g })</code>',
-        code: R`const ax = s.coords({ x: [0, 5, 1], y: [0, 14, 2] });
-const f = x => 0.5 * x * x + 1;
-await s.fadeIn(ax);
-await s.draw(ax.plot(f));
-const A = ax.area(f, 1, 4);
-await s.fadeIn(A, 1);
-await s.write(ax.label(2.5, 2.5, '\\int_1^4 f(x)\\,dx'));` },
-      { fn: 'ax.riemann(f, a, b, จำนวนแท่ง, { at })', desc: 'สี่เหลี่ยมผลรวมรีมันน์ (at: left, mid, right) · ใช้ s.stagger ให้ขึ้นทีละแท่ง',
-        code: R`const ax = s.coords({ x: [0, 5, 1], y: [0, 14, 2] });
-const f = x => 0.5 * x * x + 1;
-await s.fadeIn(ax);
-await s.draw(ax.plot(f));
-const R = ax.riemann(f, 0, 4, 8);
-await s.stagger(R, r => s.growFrom(r, s.center(r)[0], ax.Y(0)), 0.1);` },
-      { fn: 'ax.tangent(f, x0, ความยาว)', desc: 'เส้นสัมผัสกราฟที่ x0 · ความชันอยู่ที่ <code>เส้น.slope</code>',
-        code: R`const ax = s.coords({ x: [0, 5, 1], y: [0, 14, 2] });
-const f = x => 0.5 * x * x + 1;
-await s.fadeIn(ax);
-await s.draw(ax.plot(f));
-const T = ax.tangent(f, 2, 3);
-await s.draw(T);
-await s.write(ax.label(3.7, 4, 'm = ' + T.slope.toFixed(1), { color: s.color.sun }));` },
-      { fn: 'ax.param(t => [x, y], t เริ่ม, t จบ)', desc: 'เส้นโค้งพาราเมตริกในพิกัดของกราฟ เช่น วงรี',
-        code: R`const ax = s.coords({ box: [170, 30, 300, 300], x: [-2, 2, 1], y: [-2, 2, 1] });
-await s.fadeIn(ax);
-const ell = ax.param(t => [1.6 * Math.cos(t), Math.sin(t)], 0, 2 * Math.PI, { stroke: s.color.sun });
-await s.draw(ell, 2);` },
-    ],
-  },
-
-  {
-    id: 'anim', title: '🎬 เคลื่อนไหว',
-    intro: '<p>ใส่ <code>await</code> ข้างหน้าเพื่อรอให้จบก่อน · ตัวเลขท้ายสุดของแต่ละคำสั่ง = เวลา (วินาที)</p>',
-    items: [
-      { fn: 's.fadeIn(รูป, วินาที) · s.fadeOut(รูป, วินาที)', desc: 'ค่อยๆ ปรากฏ / ค่อยๆ จางหาย',
-        code: R`const c = s.circle(320, 180, 50, { fill: s.color.purple });
-await s.fadeIn(c, 1);
-await s.fadeOut(c, 1);` },
-      { fn: 's.write(รูป, วินาที)', desc: 'เขียนขึ้นมา (จางเข้า + ลอยขึ้น) — เหมาะกับข้อความและสมการ',
-        code: R`await s.write(s.tex(320, 120, 'T^2 = a^3', { size: 36 }));
-await s.write(s.text(320, 220, 'กฎข้อที่ 3 ของเคปเลอร์'));` },
-      { fn: 's.draw(รูป, วินาที)', desc: 'ลากเส้นให้ปรากฏทีละนิด — ใช้กับเส้น วงกลม วงรี กราฟ และวัตถุ 3 มิติ',
-        code: R`const c = s.circle(320, 180, 100, { fill: 'none', stroke: s.color.accent, width: 3 });
-await s.draw(c, 2);` },
-      { fn: 's.grow(รูป, วินาที)', desc: 'ขยายจากจุดกลาง (เด้งนิดๆ)',
-        code: R`await s.wait(0.3);
-await s.grow(s.star(320, 180, 30), 1.2);` },
-      { fn: 's.show(รูป) · s.hide(รูป)', desc: 'แสดง / ซ่อนทันที (ไม่ต้อง await) — ใช้ซ่อนไว้ก่อนแล้วค่อยให้ปรากฏ',
-        code: R`const a = s.circle(320, 180, 40, { fill: s.color.good });
-s.hide(a);
-await s.wait(1);
-s.show(a);` },
-      { fn: 's.moveTo(รูป, x, y, วินาที)', desc: 'เลื่อนจุดกึ่งกลางของรูปไปที่ (x, y) — ใช้ได้กับทุกรูป รวมถึงข้อความ สมการ กลุ่ม',
-        code: R`const p = s.circle(80, 300, 16, { fill: s.color.sun });
-await s.moveTo(p, 320, 80, 1);
-await s.moveTo(p, 560, 300, 1);` },
-      { fn: 's.place(รูป, x, y)', desc: 'ย้ายไปที่ (x, y) ทันที (ไม่ต้อง await) — ใช้คู่กับ s.loop ทำการเคลื่อนที่แบบกำหนดเอง',
-        code: R`const p = s.circle(0, 0, 10, { fill: s.color.accent });
-s.loop(t => s.place(p, 320 + 200 * Math.sin(t), 180 + 60 * Math.sin(2 * t)));   // รูปเลข 8` },
-      { fn: 's.revolve(รูป, x, y, r, รอบละกี่วินาที)', desc: 'โคจรเป็นวงกลมรอบ (x, y) ตลอด (ไม่ต้อง await)',
-        code: R`s.star(320, 180, 20);
-const moon = s.circle(0, 0, 8, { fill: s.color.text });
-s.revolve(moon, 320, 180, 110, 3);` },
-      { fn: 's.pulse(รูป, จังหวะ)', desc: 'กะพริบเป็นจังหวะตลอด (เช่น ดาวแปรแสง)',
-        code: R`const v = s.star(320, 180, 20, { color: s.color.warn });
-s.pulse(v, 1.5);
-s.text(320, 250, 'ดาวแปรแสง', { color: s.color.muted });` },
-      { fn: 's.recolor(รูป, สี, วินาที)', desc: 'เปลี่ยนสี (ทั้งสีพื้นและสีเส้น)',
-        code: R`const st = s.star(320, 180, 26, { color: s.color.accent });
-await s.wait(0.5);
-await s.recolor(st, s.color.sun, 1);
-await s.recolor(st, s.color.warn, 1);` },
-      { fn: 's.count(ข้อความ, จาก, ถึง, วินาที, รูปแบบ)', desc: 'ตัวเลขวิ่ง · รูปแบบเป็นฟังก์ชันรับค่า v คืนข้อความ',
-        code: R`const t = s.text(320, 180, '', { size: 36, color: s.color.good });
-await s.count(t, 0, 8, 2, v => 'T = ' + v.toFixed(1) + ' ปี');` },
-      { fn: 's.retex(สมการ, latex ใหม่, วินาที)', desc: 'เปลี่ยนสมการทีละขั้น — ใช้แสดงการแทนค่า/จัดรูป',
-        code: R`const eq = s.tex(320, 180, 'T^2 = a^3', { size: 40 });
-await s.write(eq);
-await s.wait(0.6);
-await s.retex(eq, 'T^2 = 4^3 = 64');
-await s.wait(0.6);
-await s.retex(eq, 'T = 8\\ \\text{ปี}');` },
-      { fn: 's.move(รูป, { attribute: ค่า }, วินาที)', desc: 'เปลี่ยนค่าตัวเลขของรูปโดยตรง (ขั้นสูง) เช่น ขยายรัศมี r',
-        code: R`const c = s.circle(320, 180, 10, { fill: 'none', stroke: s.color.sun, width: 3 });
-await s.move(c, { r: 140 }, 2);` },
-    ],
-  },
-
-  {
-    id: 'time', title: '⏱ จังหวะเวลา',
-    items: [
-      { fn: 'await s.wait(วินาที)', desc: 'หยุดรอ',
-        code: R`await s.write(s.text(320, 140, 'นับ 1'));
-await s.wait(1);
-await s.write(s.text(320, 220, 'นับ 2'));` },
-      { fn: 'await s.all(คำสั่ง1, คำสั่ง2, ...)', desc: 'เล่นหลายอย่างพร้อมกัน แล้วรอให้จบทั้งหมด (ไม่ต้องใส่ await ในวงเล็บ)',
-        code: R`const a = s.circle(160, 180, 30, { fill: s.color.accent });
-const b = s.circle(480, 180, 30, { fill: s.color.sun });
-await s.all(s.grow(a, 1), s.grow(b, 1), s.write(s.text(320, 260, 'พร้อมกัน'), 1.2));` },
-      { fn: 's.loop(t => { ... })', desc: 'ทำซ้ำทุกเฟรมตลอดจนเปลี่ยนสไลด์ · t = เวลาเป็นวินาที (ไม่ต้อง await) · <b>t นับต่อเนื่องข้ามสไลด์</b> — ของที่โคจร/หมุนด้วย loop จึงไม่กลับไปเริ่มใหม่เมื่อกดสไลด์ถัดไป',
-        code: R`const c = s.circle(320, 180, 20, { fill: s.color.good });
-s.loop(t => c.setAttribute('r', 20 + 15 * Math.sin(3 * t)));` },
-      { fn: 'await s.tween(วินาที, t => { ... }, ความเร็ว)', desc: 'ทำอะไรก็ได้ตาม t ที่วิ่งจาก 0 → 1 ในเวลาที่กำหนด (ใช้สร้างการเคลื่อนไหวแบบใหม่เอง)',
-        code: R`const bar = s.rect(120, 170, 0, 20, { fill: s.color.accent, stroke: 'none' });
-await s.tween(2, t => bar.setAttribute('width', 400 * t));` },
-      { fn: 's.ease.linear / out / in / inOut / back', desc: 'รูปแบบความเร็ว ใส่เป็นตัวสุดท้ายของ tween / moveTo / move',
-        code: R`const names = ['linear', 'out', 'in', 'inOut', 'back'];
-const balls = names.map((n, i) => { s.text(70, 60 + i * 60, n, { size: 14, anchor: 'start' }); return s.circle(150, 60 + i * 60, 10, { fill: s.color.accent }); });
-await s.all(...balls.map((b, i) => s.moveTo(b, 560, 60 + i * 60, 2, s.ease[names[i]])));` },
-      { fn: 'วนซ้ำทั้งฉาก (while)', desc: 'ให้ทั้งลำดับเล่นซ้ำไปเรื่อยๆ',
-        code: R`const c = s.circle(120, 180, 20, { fill: s.color.sun });
-while (true) {
-  await s.moveTo(c, 520, 180, 1.2);
-  await s.moveTo(c, 120, 180, 1.2);
-}` },
-    ],
-  },
-
-  {
-    id: 'manim', title: '✨ แอนิเมชันแบบ Manim',
-    intro: `<p>ตารางเทียบชื่อคำสั่งของ Manim กับคำสั่งในเว็บนี้ ใช้ค้นหาเมื่อเห็นตัวอย่าง Manim แล้วอยากทำแบบเดียวกัน</p>
-      <table class="guide-table small"><tr><th>Manim</th><th>เว็บนี้</th></tr>${[
-        ['Create / Uncreate', 's.draw / s.undraw'], ['Write · AddTextLetterByLetter', 's.write · s.typewriter'], ['DrawBorderThenFill', 's.drawFill'],
-        ['FadeIn / FadeOut', 's.fadeIn / s.fadeOut'], ['FadeIn(shift=…) / FadeOut(shift=…)', 's.slideIn / s.slideOut'],
-        ['GrowFromCenter', 's.grow'], ['GrowFromPoint · GrowArrow', 's.growFrom'], ['SpinInFromNothing · ShrinkToCenter', 's.spinIn · s.shrink'],
-        ['Indicate · Wiggle', 's.indicate · s.wiggle'], ['Flash · FocusOn', 's.flash · s.focus'], ['Circumscribe', 's.circumscribe'], ['ShowPassingFlash', 's.passFlash'],
-        ['.animate.move_to · MoveAlongPath', 's.moveTo · s.moveAlong'], ['Rotate · Rotating', 's.rotate · s.spin'], ['ScaleInPlace', 's.scaleTo'],
-        ['Transform · ReplacementTransform', 's.morph'], ['FadeTransform · TransformMatchingTex', 's.transform · s.retex'], ['Swap · CyclicReplace', 's.swap'],
-        ['FadeToColor', 's.recolor'], ['ChangingDecimal · DecimalNumber', 's.count'],
-        ['AnimationGroup · LaggedStart · Succession', 's.all · s.stagger · await ทีละบรรทัด'], ['Wait', 's.wait'],
-        ['ValueTracker · add_updater · always_redraw', 's.tracker · s.always'], ['TracedPath', 's.trace'], ['MovingCameraScene', 's.zoom'],
-        ['Axes · NumberPlane · NumberLine', 's.coords · s.coords({ grid: true }) · s.numberLine'], ['plot · get_area · get_riemann_rectangles', 'ax.plot · ax.area · ax.riemann'],
-        ['Brace · Angle · RightAngle', 's.brace · s.angle'], ['SurroundingRectangle · Underline · Cross', 's.box · s.underline · s.cross'],
-        ['Arc · Sector · Polygon · RegularPolygon', 's.arc · s.sector · s.polygon · s.regular'], ['ParametricFunction · next_to', 's.parametric · s.nextTo'],
-        ['MathTex · Text', 's.tex · s.text'], ['ThreeDScene', 's.view3d'],
-      ].map(([a, b]) => `<tr><td class="mono">${a}</td><td class="mono">${b}</td></tr>`).join('')}</table>`,
-    items: [
-      { fn: 's.typewriter(ข้อความ, วินาที)', desc: 'พิมพ์ข้อความทีละตัวอักษร (ใช้กับ s.text)',
-        code: R`const t = s.text(320, 160, 'ดาวฤกษ์เกิดจากเมฆฝุ่นและแก๊ส', { size: 26 });
-await s.typewriter(t, 2.5);` },
-      { fn: 's.drawFill(รูป, วินาที)', desc: 'วาดเส้นขอบก่อน แล้วค่อยเติมสีพื้น',
-        code: R`const c = s.circle(220, 180, 70, { fill: s.color.sun, stroke: s.color.warn, width: 3 });
-const h = s.regular(440, 180, 70, 6, { fill: s.color.purple });
-await s.drawFill(c);
-await s.drawFill(h);` },
-      { fn: 's.slideIn(รูป, ทิศ) · s.slideOut(รูป, ทิศ)', desc: 'จางเข้าพร้อมเลื่อนเข้ามา<b>จากทาง</b>ทิศที่ระบุ / จางออกพร้อมเลื่อน<b>ไปทาง</b>ทิศนั้น (left, right, up, down)',
-        code: R`const a = s.tex(320, 110, 'L = 4\\pi R^2 \\sigma T^4', { size: 30 });
-const b = s.text(320, 220, 'กฎสเตฟาน–โบลซ์มันน์', { size: 20, color: s.color.muted });
-await s.slideIn(a, 'up');
-await s.slideIn(b, 'left');
-await s.wait(0.8);
-await s.all(s.slideOut(a, 'up'), s.slideOut(b, 'down'));` },
-      { fn: 's.growFrom(รูป, x, y) · s.spinIn(รูป) · s.shrink(รูป)', desc: 'ขยายออกจากจุด (x, y) เช่น ลูกศรงอกจากโคน / หมุนพร้อมขยายออกมา / หดเข้ากลางจนหาย',
-        code: R`const ar = s.arrow(120, 300, 480, 120, { stroke: s.color.accent, width: 3 });
-await s.growFrom(ar, 120, 300);
-const st = s.regular(320, 180, 50, 5, { fill: s.color.sun });
-await s.spinIn(st);
-await s.wait(0.5);
-await s.shrink(st);` },
-      { fn: 's.undraw(รูป, วินาที)', desc: 'ลบเส้นย้อนกลับจนหาย (ตรงข้ามกับ s.draw)',
-        code: R`const c = s.circle(320, 180, 100, { fill: 'none', stroke: s.color.accent, width: 3 });
-await s.draw(c, 1);
-await s.undraw(c, 1);` },
-      { fn: 's.indicate(รูป) · s.wiggle(รูป)', desc: 'เน้นด้วยการขยายพร้อมเรืองแสง / ส่ายไปมา — ใช้ชี้ว่า "ตรงนี้สำคัญ"',
-        code: R`const eq = s.tex(320, 150, 'T^2 = \\frac{4\\pi^2}{GM} a^3', { size: 32 });
-await s.write(eq);
-await s.indicate(eq);
-await s.wiggle(eq);` },
-      { fn: 's.flash(รูป หรือ x, y) · s.focus(รูป หรือ x, y)', desc: 'แสงวาบเป็นรัศมี / วงแสงหดเข้าหาจุดที่ต้องการให้ดู',
-        code: R`const sn = s.star(320, 180, 14, { color: s.color.warn });
-await s.grow(sn);
-await s.focus(sn);
-await s.flash(sn, { r: 50 });
-await s.write(s.text(320, 260, 'ซูเปอร์โนวา!', { size: 22, color: s.color.warn }));` },
-      { fn: 's.circumscribe(รูป, { circle })', desc: 'วาดกรอบวิ่งล้อมรอบแล้วหายไป (circle: true = วงรี)',
-        code: R`const eq = s.tex(320, 180, 'm - M = 5\\log_{10} d - 5', { size: 30 });
-await s.write(eq);
-await s.circumscribe(eq);
-await s.circumscribe(eq, { circle: true, color: s.color.good });` },
-      { fn: 's.passFlash(เส้น, { color })', desc: 'แสงวิ่งไปตามเส้น เช่น แสงเดินทางตามลำแสง หรือดาวเคลื่อนตามวงโคจร',
-        code: R`const o = s.ellipse(320, 180, 220, 110, { stroke: s.color.line });
-await s.draw(o, 1);
-await s.passFlash(o, { dur: 1.5 });
-const ray = s.arrow(80, 320, 560, 60, { stroke: s.color.muted });
-await s.passFlash(ray, { color: s.color.sun });` },
-      { fn: 's.rotate(รูป, องศา, วินาที, { about }) · s.spin(รูป, องศาต่อวินาที)', desc: 'หมุนไปกี่องศา (บวก = ทวนเข็ม) รอบกลางรูปหรือรอบจุด about = [x, y] / หมุนตลอด (ไม่ต้อง await)',
-        code: R`const sq = s.rect(100, 130, 100, 100, { fill: 'rgba(124,196,255,0.2)', stroke: s.color.accent });
-await s.rotate(sq, 45, 1);
-await s.rotate(sq, -90, 1);
-const ar = s.arrow(450, 180, 570, 180, { stroke: s.color.sun, width: 3 });
-s.dot(450, 180);
-s.spin(ar, 60, { about: [450, 180] });` },
-      { fn: 's.scaleTo(รูป, เท่า, วินาที)', desc: 'ย่อ/ขยายเป็นกี่เท่าของขนาดเดิม (1 = ขนาดเดิม)',
-        code: R`const c = s.circle(320, 180, 30, { fill: s.color.sun });
-await s.scaleTo(c, 3, 1);
-await s.scaleTo(c, 0.5, 1);
-await s.scaleTo(c, 1, 0.6, s.ease.back);` },
-      { fn: 's.moveAlong(รูป, เส้นทาง, วินาที)', desc: 'เลื่อนไปตามเส้นใดก็ได้ (path, วงรี, กราฟ, เส้นโค้ง)',
-        code: R`const path = s.path('M 60 300 C 200 -40, 440 400, 580 60', { stroke: s.color.line, dash: '5 5' });
-await s.draw(path, 1);
-const p = s.circle(60, 300, 10, { fill: s.color.sun });
-await s.moveAlong(p, path, 3);` },
-      { fn: 's.morph(รูป a, รูป b, วินาที)', desc: 'แปลงร่างรูปทรง a ให้กลายเป็น b ทั้งรูปร่างและสี (Transform) · ซ่อน b ไว้ก่อนด้วย s.hide',
-        code: R`const c = s.circle(320, 180, 90, { fill: 'rgba(124,196,255,0.3)', stroke: s.color.accent, width: 3 });
-const sq = s.rect(230, 90, 180, 180, { rx: 0, fill: 'rgba(255,198,92,0.3)', stroke: s.color.sun, width: 3 });
-const tri = s.polygon([[320, 70], [430, 270], [210, 270]], { fill: 'rgba(196,155,255,0.3)', stroke: s.color.purple, width: 3 });
-s.hide(sq); s.hide(tri);
-await s.drawFill(c);
-await s.morph(c, sq);
-await s.morph(sq, tri);` },
-      { fn: 's.transform(a, b, วินาที)', desc: 'แปลงข้อความ/สมการ a ให้กลายเป็น b ในตำแหน่งใหม่ (a เลื่อน+ย่อขยายไปทับ b แล้วจางหาย) — ใช้แสดงการจัดรูปสมการ',
-        code: R`const a = s.tex(320, 110, 'T^2 = a^3', { size: 34 });
-await s.write(a);
-const b = s.tex(320, 200, 'T = a^{3/2}', { size: 34, color: s.color.good });
-await s.transform(a, b);
-const c = s.text(320, 290, 'a = 4 AU  →  T = 8 ปี', { size: 22, color: s.color.sun });
-await s.transform(b, c);` },
-      { fn: 's.swap(a, b, วินาที)', desc: 'สลับตำแหน่ง 2 รูป',
-        code: R`const a = s.circle(180, 180, 40, { fill: s.color.accent });
-const b = s.star(460, 180, 24);
-await s.wait(0.5);
-await s.swap(a, b, 1.2);` },
-      { fn: 's.stagger(รายการรูป, รูป => คำสั่ง, ห่างกันกี่วินาที)', desc: 'เล่นคำสั่งเดียวกันกับหลายรูปแบบเหลื่อมเวลา (LaggedStart) · ใช้กับกลุ่ม (เช่น ax.riemann) ได้',
-        code: R`const dots = [];
-for (let i = 0; i < 10; i++) dots.push(s.circle(80 + i * 53, 180, 14, { fill: s.color.sun }));
-await s.stagger(dots, d => s.grow(d), 0.1);
-await s.stagger(dots, d => s.moveTo(d, s.center(d)[0], 80, 0.5), 0.08);` },
-      { fn: 's.tracker(ค่าเริ่ม) · s.always(() => { ... })', desc: 'ตัวแปรที่ค่อยๆ เปลี่ยนค่าได้ (<code>await k.to(ค่าใหม่, วินาที)</code>, อ่านค่าที่ <code>k.value</code>) + คำสั่งที่ทำทุกเฟรมเพื่อให้รูปตามค่านั้น (ValueTracker + updater)',
-        code: R`const ax = s.coords({ x: [0, 6, 1], y: [-1.5, 1.5, 0.5] });
-await s.fadeIn(ax);
-await s.draw(ax.plot(Math.sin), 1.2);
-const k = s.tracker(0);
-const P = ax.dot(0, 0);
-const v = ax.vline(0, 0);
-const lb = s.text(470, 40, '', { size: 18, color: s.color.sun });
-s.always(() => {
-  const x = k.value, y = Math.sin(x), [px, py] = ax.toPx(x, y);
-  P.setAttribute('cx', px); P.setAttribute('cy', py);
-  v.setAttribute('x1', px); v.setAttribute('x2', px); v.setAttribute('y2', py);
-  lb.textContent = 'sin(' + x.toFixed(2) + ') = ' + y.toFixed(2);
-});
-await k.to(6, 4);
-await k.to(1.57, 2);` },
-      { fn: 's.trace(รูป, { color })', desc: 'ทิ้งรอยทางตามรูปที่เคลื่อนที่ (สร้างก่อนเริ่มขยับ) — เช่น วงโคจรแบบเอพิไซเคิล',
-        code: R`s.star(320, 180, 14);
-const pl = s.circle(510, 180, 6, { fill: s.color.text });
-s.trace(pl, { color: s.color.accent });
-s.loop(t => s.place(pl, 320 + 150 * Math.cos(t) + 40 * Math.cos(5 * t), 180 - 150 * Math.sin(t) - 40 * Math.sin(5 * t)));` },
-      { fn: 's.zoom(x, y, เท่า, วินาที)', desc: 'กล้องซูมไปที่จุด (x, y) · <code>s.zoom(320, 180, 1)</code> = กลับเป็นปกติ · มีผลเฉพาะสไลด์นั้น',
-        code: R`s.stars();
-const o = s.orbit({ e: 0.5 });
-s.loop(t => o.place(o.ast, t / 5));
-await s.wait(1);
-await s.zoom(o.sunX, o.cy, 2.5, 1.5);
-await s.wait(1.5);
-await s.zoom(320, 180, 1, 1.5);` },
-    ],
-  },
-
-  {
-    id: 'eqfx', title: '🧮 ลูกเล่นสมการ',
-    intro: `<p>เขียนสมการแบบ<b>แยกพจน์</b>ด้วย <code>s.eq</code> (พจน์ละช่องในวงเล็บ [ ]) แล้วเปลี่ยนเป็นแถวใหม่ด้วย <code>s.eqTo</code> — พจน์ชื่อเดียวกันจะเลื่อนไปที่ใหม่เอง (เหมือน TransformMatchingTex ของ Manim)</p>
-      <ul>
-        <li>พจน์ที่มี <code>+</code> <code>-</code> ติดอยู่ เขียนรวมเป็นช่องเดียว เช่น <code>'+3'</code> จะย้ายข้างได้สวยกว่า</li>
-        <li>ตั้งชื่อเรียกพจน์ยาวๆ: <code>['\\\\frac{8}{2}', 'f']</code> แล้วเรียกว่า <code>'f'</code></li>
-        <li><code>from: { พจน์ใหม่: 'พจน์เดิม' }</code> = พจน์เดิมกลายเป็นพจน์ใหม่ · <code>['ก', 'ข']</code> = หลายพจน์ยุบรวม · <code>รูปบนเวที</code> = ค่าบินออกมาจากรูปนั้น</li>
-        <li>ขีดฆ่าในเศษส่วนใช้ <code>\\\\cancel{2}</code> ของ LaTeX ได้ด้วย</li>
-      </ul>`,
-    items: [
-      { fn: 's.eq(x, y, [พจน์, ...]) · s.eqTo(สมการ, [พจน์ใหม่, ...])', desc: 'สร้างสมการแยกพจน์ แล้วจัดเรียงใหม่ (สลับที่ / ย้ายตำแหน่ง) — พจน์ชื่อเดียวกันเลื่อนไปเอง',
-        code: R`const eq = s.eq(320, 180, ['a', '+', 'b', '+', 'c'], { size: 44 });
-await s.write(eq);
-await s.wait(0.5);
-await s.eqTo(eq, ['c', '+', 'a', '+', 'b']);
-await s.wait(0.5);
-await s.eqTo(eq, ['b', '+', 'c', '+', 'a']);` },
-      { fn: 'ย้ายข้าง: from: { พจน์ใหม่: พจน์เดิม }', desc: 'แก้สมการ 2x + 3 = 11 ทีละขั้น — +3 ย้ายข้างกลายเป็น −3, 11 กับ −3 ยุบรวมเป็น 8',
-        code: R`const eq = s.eq(320, 180, ['2x', '+3', '=', '11'], { size: 44 });
-await s.write(eq);
-await s.wait(0.6);
-await s.eqTo(eq, ['2x', '=', '11', '-3'], { from: { '-3': '+3' }, colors: { '-3': s.color.warn } });
-await s.wait(0.6);
-await s.eqTo(eq, ['2x', '=', '8'], { from: { '8': ['11', '-3'] } });
-await s.wait(0.6);
-await s.eqTo(eq, ['x', '=', ['\\frac{8}{2}', 'f']], { from: { x: '2x', f: '8' } });
-await s.wait(0.6);
-await s.eqTo(eq, ['x', '=', '4'], { from: { '4': 'f' }, colors: { '4': s.color.good } });
-await s.circumscribe(eq);` },
-      { fn: 'บวก/ลบเท่ากันทั้งสองข้าง + s.cancel(สมการ, พจน์)', desc: 'เติมพจน์ใหม่ทั้งสองข้าง (สีเด่น) → ขีดฆ่าพจน์ที่หักล้างกัน → ยุบเหลือคำตอบ · ตั้งชื่อพจน์ซ้ำให้ต่างกันด้วย [\'+4\', \'ชื่อ\']',
-        code: R`const eq = s.eq(320, 180, ['x', '-4', '=', '6'], { size: 44 });
-await s.write(eq);
-await s.wait(0.5);
-await s.eqTo(eq, ['x', '-4', ['+4', 'L'], '=', '6', ['+4', 'R']], { colors: { L: s.color.sun, R: s.color.sun } });
-await s.wait(0.4);
-await s.cancel(eq, '-4');
-await s.cancel(eq, 'L');
-await s.wait(0.4);
-await s.eqTo(eq, ['x', '=', '10'], { from: { '10': ['6', 'R'] }, colors: { '10': s.color.good } });` },
-      { fn: 'คูณ/หารทั้งสองข้าง + \\cancel', desc: 'หารด้วย 2 ทั้งสองข้าง แล้วตัด 2 บน-ล่างด้วย <code>\\\\cancel{}</code>',
-        code: R`const eq = s.eq(320, 180, ['2x', '=', '8'], { size: 44 });
-await s.write(eq);
-await s.wait(0.5);
-await s.eqTo(eq, [['\\frac{2x}{2}', 'L'], '=', ['\\frac{8}{2}', 'R']], { from: { L: '2x', R: '8' }, colors: { L: s.color.accent, R: s.color.accent } });
-await s.wait(0.5);
-await s.eqTo(eq, [['\\frac{\\cancel{2}x}{\\cancel{2}}', 'L2'], '=', 'R'], { from: { L2: 'L' } });
-await s.wait(0.5);
-await s.eqTo(eq, ['x', '=', '4'], { from: { x: 'L2', '4': 'R' }, colors: { x: s.color.text, '4': s.color.good } });` },
-      { fn: 'ยุบพจน์ (รวมพจน์ที่เหมือนกัน) + s.mark(สมการ, พจน์, สี)', desc: 'ระบายสีพจน์ x กับ y ให้เห็นกลุ่ม → จัดเรียงให้อยู่ติดกัน → ยุบรวม',
-        code: R`const eq = s.eq(320, 180, ['3x', '+2y', '+5x', '-y'], { size: 42 });
-await s.write(eq);
-await s.wait(0.4);
-await s.all(s.mark(eq, '3x', s.color.accent), s.mark(eq, '+5x', s.color.accent), s.mark(eq, '+2y', s.color.sun), s.mark(eq, '-y', s.color.sun));
-await s.wait(0.4);
-await s.eqTo(eq, ['3x', '+5x', '+2y', '-y']);
-await s.wait(0.4);
-await s.eqTo(eq, ['8x', '+y'], { from: { '8x': ['3x', '+5x'], '+y': ['+2y', '-y'] }, colors: { '8x': s.color.accent, '+y': s.color.sun } });` },
-      { fn: 'ดึงตัวแปรจากวัตถุ: s.follow · s.live · from: { พจน์: รูป }', desc: 'รถวิ่งด้วยความเร็ว v ป้าย v ติดตามรถ (<code>s.follow</code>) นาฬิกานับเวลาตลอด (<code>s.live</code>) แล้ว<b>ดึงค่า v และ t ที่เห็นบนจอ</b>บินเข้าไปแทนในสมการ s = vt',
-        code: R`const v = 12;   // m/s
-s.line(30, 262, 610, 262, { stroke: s.color.muted });
-const car = s.rect(40, 232, 50, 26, { fill: s.color.accent, stroke: 'none' });
-const vLab = s.tex(0, 0, 'v = ' + v + '\\ \\text{m/s}', { size: 18, color: s.color.sun, w: 160, h: 30 });
-s.follow(vLab, car, 0, -36);
-const t = s.tracker(0);
-const tLab = s.text(90, 40, '', { size: 18, color: s.color.good });
-s.live(tLab, () => 't = ' + t.value.toFixed(1) + ' s');
-s.always(() => s.place(car, 65 + 12 * v * t.value, 245));
-await t.to(3, 3, s.ease.linear);
-const eq = s.eq(320, 120, ['s', '=', 'v', 't'], { size: 34 });
-await s.write(eq);
-await s.wait(0.4);
-await s.eqTo(eq, ['s', '=', String(v), '\\times', '3'], { from: { [v]: vLab, '3': tLab }, colors: { [v]: s.color.sun, '3': s.color.good } });
-await s.wait(0.5);
-await s.eqTo(eq, ['s', '=', ['36\\ \\text{m}', 'ans']], { from: { ans: [String(v), '\\times', '3'] }, colors: { ans: s.color.accent } });
-await s.flash(s.part(eq, 'ans')[0]);` },
-      { fn: 'ดึงค่า ณ ขณะนั้น (ค่าเปลี่ยนตลอด)', desc: 'ลูกบอลตกอิสระ ความเร็วเพิ่มขึ้นเรื่อยๆ — หยุดแล้วดึงค่า v ที่อ่านได้ตอนนั้นมาคำนวณพลังงานจลน์ (ค่าในสมการคำนวณจากตัวแปรจริง)',
-        code: R`const g = 9.8, m = 2;
-const ball = s.circle(200, 40, 14, { fill: s.color.sun });
-const t = s.tracker(0);
-const vLab = s.text(0, 0, '', { size: 16, color: s.color.accent, anchor: 'start' });
-s.live(vLab, () => 'v = ' + (g * t.value).toFixed(1) + ' m/s');
-s.follow(vLab, ball, 30, 0);
-s.always(() => s.place(ball, 200, 40 + 0.5 * g * t.value ** 2 * 25));
-await t.to(1.5, 1.5, s.ease.linear);
-const vNow = (g * t.value).toFixed(1);
-const eq = s.eq(460, 150, ['E_k', '=', '\\tfrac{1}{2}', 'm', 'v^2'], { size: 30, w: 340 });
-await s.write(eq);
-await s.wait(0.4);
-await s.eqTo(eq, ['E_k', '=', '\\tfrac{1}{2}', ['(' + m + ')', 'm'], ['(' + vNow + ')^2', 'v']], { from: { v: vLab }, colors: { v: s.color.accent } });
-await s.wait(0.5);
-const Ek = (0.5 * m * vNow ** 2).toFixed(0);
-await s.eqTo(eq, ['E_k', '=', [Ek + '\\ \\text{J}', 'ans']], { from: { ans: ['\\tfrac{1}{2}', 'm', 'v'] }, colors: { ans: s.color.good } });` },
-    ],
-  },
-
-  {
-    id: 'three', title: '🧊 3 มิติ',
-    intro: `<p>สร้างมุมมอง 3 มิติด้วย <code>const v = s.view3d({...})</code> แล้ววาดผ่าน <code>v.</code> · พิกัด [x, y, z] โดย <b>z ชี้ขึ้น</b> (จุดเหนือศีรษะ / ขั้วฟ้าเหนือ) · 1 หน่วย = scale พิกเซล</p>
-      <p>ส่วนที่อยู่ด้านหลังทรงกลมจะเป็น<b>เส้นประอัตโนมัติ</b> · คำสั่งเคลื่อนไหว 2 มิติ (fadeIn, draw, grow, write, recolor) ใช้กับวัตถุ 3 มิติได้เลย</p>`,
-    items: [
-      { fn: 's.view3d({ x, y, scale, yaw, pitch })', desc: 'สร้างมุมมอง 3 มิติ',
-        params: [['x, y', 'ตำแหน่งจุดกำเนิดบนจอ (320, 185)'], ['scale', '1 หน่วยกี่พิกเซล (120)'], ['yaw', 'หมุนซ้าย-ขวา (องศา)'], ['pitch', 'ก้มมองลงจากด้านบน (องศา)']],
-        code: R`const v = s.view3d({ scale: 120, yaw: -35, pitch: 20 });
-const ax = v.axes(1.3);
-await s.fadeIn(ax);
-await v.rotateTo({ yaw: 40, pitch: 35 }, 2);` },
-      { fn: 's.sph(r, lon, lat)', desc: 'แปลงมุม → จุด [x, y, z] บนทรงกลมรัศมี r · lon = มุมรอบแกนตั้ง (มุมทิศ / RA) · lat = มุมเงย / เดคลิเนชัน (องศา)',
-        code: R`const v = s.view3d({ pitch: 25 });
-v.sphere(1);
-for (let lon = 0; lon < 360; lon += 30) v.point(s.sph(1, lon, 30), { r: 4 });
-v.circle([0, 0, Math.sin(30 * Math.PI / 180)], [0, 0, 1], Math.cos(30 * Math.PI / 180), { stroke: s.color.sun });` },
-      { fn: 'v.sphere(r, opt)', desc: 'ทรงกลม (เช่น ทรงกลมท้องฟ้า โลก) — ใส่ { at: [x,y,z] } เพื่อย้ายตำแหน่ง',
-        code: R`const v = s.view3d();
-await s.grow(v.sphere(1), 1);
-await s.grow(v.sphere(0.25, { at: [1.4, 0, 0.3], fill: 'rgba(255,198,92,0.3)', stroke: s.color.sun }));` },
-      { fn: 'v.circle(ศูนย์กลาง, ทิศตั้งฉาก, รัศมี, opt)', desc: 'วงกลมในอวกาศ — เส้นขอบฟ้า/ศูนย์สูตร: ทิศตั้งฉาก [0,0,1] · เส้นเมริเดียน: [0,1,0] หรือ [1,0,0] · วงเอียง: เช่น [0, Math.sin(i), Math.cos(i)]',
-        code: R`const v = s.view3d({ pitch: 20 });
-v.sphere(1);
-const eq = v.circle([0, 0, 0], [0, 0, 1], 1, { stroke: s.color.good });
-const mer = v.circle([0, 0, 0], [0, 1, 0], 1, { stroke: s.color.accent });
-const tilt = 23.5 * Math.PI / 180;
-const ecl = v.circle([0, 0, 0], [0, Math.sin(tilt), Math.cos(tilt)], 1, { stroke: s.color.sun });
-await s.draw(eq, 1); await s.draw(mer, 1); await s.draw(ecl, 1);` },
-      { fn: 'v.point(p, { r, fill })', desc: 'จุด/ดาว ที่ตำแหน่ง p · ย้ายด้วย v.moveTo(จุด, ตำแหน่งใหม่, วินาที)',
-        code: R`const v = s.view3d();
-v.sphere(1);
-const star = v.point(s.sph(1, 0, 10), { r: 7 });
-await s.grow(star);
-await v.moveTo(star, s.sph(1, 0, 70), 2);` },
-      { fn: 'v.line(p1, p2, opt) · v.arrow(p1, p2, opt)', desc: 'เส้น / ลูกศร 3 มิติ',
-        code: R`const v = s.view3d({ pitch: 15 });
-v.sphere(1);
-const pole = v.arrow([0, 0, -1.3], [0, 0, 1.4], { stroke: s.color.warn, width: 2.5 });
-await s.draw(pole, 1.5);
-v.text([0, 0, 1.55], 'ขั้วฟ้าเหนือ', { size: 14 });` },
-      { fn: 'v.angle(จุดยอด, ทิศ A, ทิศ B, รัศมี, opt)', desc: 'ส่วนโค้งบอกมุมระหว่างสองทิศ — ใช้แสดงมุมเงย มุมทิศ ละติจูด',
-        code: R`const v = s.view3d({ yaw: -50, pitch: 15 });
-const O = [0, 0, 0], star = s.sph(1, 40, 35), foot = s.sph(1, 40, 0);
-v.circle(O, [0, 0, 1], 1, { stroke: s.color.good });
-await s.draw(v.line(O, star, { stroke: s.color.sun }));
-await s.draw(v.line(O, foot, { stroke: s.color.muted, dash: '4 4' }));
-await s.draw(v.angle(O, foot, star, 0.4));
-v.text(s.sph(0.55, 40, 18), 'h', { color: s.color.accent, size: 20 });` },
-      { fn: 'v.polyline([[x,y,z], ...], opt)', desc: 'เส้นต่อจุด 3 มิติ (เช่น เส้นทางดาวบนท้องฟ้า เกลียว)',
-        code: R`const v = s.view3d({ pitch: 15 });
-const pts = [];
-for (let i = 0; i <= 200; i++) { const a = i / 200 * 6 * Math.PI; pts.push([Math.cos(a), Math.sin(a), -1 + i / 100]); }
-await s.draw(v.polyline(pts, { stroke: s.color.purple }), 2.5);` },
-      { fn: 'v.text(p, ข้อความ, opt) · v.tex(p, latex, opt)', desc: 'ป้ายชื่อที่ตำแหน่ง 3 มิติ (ขยับตามเวลาหมุน)',
-        code: R`const v = s.view3d();
-v.axes();
-v.tex([0.8, 0.8, 0.8], '\\vec{r}', { size: 26, color: s.color.sun });
-await s.draw(v.arrow([0, 0, 0], [0.8, 0.8, 0.8], { stroke: s.color.sun }));
-v.spin(25);` },
-      { fn: 'v.axes(ความยาว, [ชื่อแกน])', desc: 'แกน x y z',
-        code: R`const v = s.view3d();
-await s.draw(v.axes(1.2, ['ตะวันออก', 'เหนือ', 'จุดเหนือศีรษะ']), 1.5);
-await v.rotateTo({ yaw: 20 }, 2);` },
-      { fn: 'await v.rotateTo({ yaw, pitch }, วินาที) · v.spin(องศาต่อวินาที)', desc: 'หมุนมุมมองไปที่มุมใหม่ / หมุนรอบตลอด',
-        code: R`const v = s.view3d({ pitch: 10 });
-v.sphere(1);
-v.circle([0, 0, 0], [0, 0, 1], 1, { stroke: s.color.good });
-v.point(s.sph(1, 30, 40));
-await v.rotateTo({ pitch: 60 }, 1.5);
-v.spin(30);` },
-      { fn: 'v.project(p) · v.render() · รูป.at', desc: 'ขั้นสูง: project แปลงจุด 3 มิติ → [x, y, ความลึก] บนจอ · เปลี่ยน รูป.at เองแล้วเรียก v.render() เพื่อวาดใหม่',
-        code: R`const v = s.view3d();
-v.sphere(1);
-const p = v.point([1, 0, 0]);
-s.loop(t => { p.at = s.sph(1, t * 60, 30 * Math.sin(t)); v.render(); });` },
-    ],
-  },
-
-  {
-    id: 'carry', title: '🔗 ต่อเนื่องข้ามสไลด์',
+    id: 'carry', group: 'start', title: 'ต่อเนื่องข้ามสไลด์',
     intro: `
       <p><b>ทำไมกดสไลด์ถัดไปแล้วภาพรีเซ็ต?</b> แต่ละสไลด์คือฉากแยกกัน — ทุกครั้งที่เปลี่ยนสไลด์ ฉากใหม่จะ<b>เริ่มรันโค้ดตั้งแต่บรรทัดแรก</b>
       ระบบช่วยให้ต่อเนื่องได้เอง <b>ถ้าโค้ดเขียนตามกติกา 4 ข้อนี้</b> (ไม่ใช่ข้อผิดพลาดของ VS Code — เป็นเรื่องวิธีเขียนฉาก)</p>
@@ -837,56 +210,613 @@ export default async function (s) {
   },
 
   {
-    id: 'recipes', title: '🧪 ตัวอย่างฉากเต็ม',
-    intro: '<p>คัดลอกไปวางในไฟล์ฉาก แล้วแก้ตัวเลข/ข้อความได้เลย</p>',
+    id: 'trouble', group: 'start', title: 'แก้ปัญหา',
+    html: `
+      <table class="guide-table">
+        <tr><th>อาการ</th><th>สาเหตุ / วิธีแก้</th></tr>
+        <tr><td>สไลด์ขึ้น ⚠ ฉากนี้มีข้อผิดพลาด</td><td>อ่านข้อความใต้ ⚠ · ดูรายละเอียด + เลขบรรทัดได้ที่ F12 → Console · มักเกิดจากวงเล็บ/เครื่องหมายคำพูดไม่ครบ</td></tr>
+        <tr><td>ทุกอย่างเกิดพร้อมกันหมด</td><td>ลืม <code>await</code> หน้าคำสั่งเคลื่อนไหว</td></tr>
+        <tr><td>สมการขึ้นตัวแดง / ไม่ตรง</td><td>ในไฟล์ .js ต้องใช้ <code>\\\\</code> สองตัว เช่น <code>'\\\\frac{1}{2}'</code></td></tr>
+        <tr><td>รูปอยู่กลับหัว / ผิดที่</td><td>ในจอ y เพิ่ม<b>ลงล่าง</b> · ยิ่ง y มากยิ่งอยู่ต่ำ</td></tr>
+        <tr><td>"... is not defined"</td><td>สะกดชื่อตัวแปร/คำสั่งผิด หรือใช้ตัวแปรก่อนประกาศ const · ระวังตัวพิมพ์เล็ก-ใหญ่</td></tr>
+        <tr><td>"Assignment to constant variable"</td><td>เปลี่ยนค่า const ไม่ได้ ถ้าต้องเปลี่ยนให้ใช้ <code>let</code></td></tr>
+        <tr><td>แก้ไฟล์แล้วหน้าเว็บไม่เปลี่ยน</td><td>ตรวจว่า server ยังรันอยู่ (Terminal ใน VS Code) · กด Ctrl+S แล้วหรือยัง · ลองรีเฟรชหน้า</td></tr>
+        <tr><td>ฉากใหม่ไม่ขึ้นในรายการ</td><td>ชื่อไฟล์ต้องไม่ขึ้นต้นด้วย _ และต้องมี <code>export default</code></td></tr>
+        <tr><td>เขียนเองไม่ออก</td><td>ใช้ 🎨 ตัวช่วยสร้างฉาก หรือถาม Claude พร้อมบอกว่าอยากให้ภาพทำอะไร</td></tr>
+      </table>`,
     items: [
-      { fn: 'พารัลแลกซ์ (2 มิติ)', desc: 'โลกโคจรรอบดวงอาทิตย์ มองดาวใกล้จาก 2 ตำแหน่ง',
-        code: R`s.stars();
-const sun = s.star(320, 260, 16);
-const orbitPath = s.ellipse(320, 260, 120, 40, { stroke: s.color.line, dash: '5 5' });
-await s.all(s.grow(sun), s.draw(orbitPath, 1));
-const near = s.star(320, 60, 7, { color: s.color.text });
-await s.grow(near);
-const e1 = s.circle(200, 260, 9, { fill: s.color.accent });
-const e2 = s.circle(440, 260, 9, { fill: s.color.accent });
-await s.all(s.grow(e1), s.grow(e2));
-await s.all(s.draw(s.line(200, 260, 320, 60, { stroke: s.color.sun })), s.draw(s.line(440, 260, 320, 60, { stroke: s.color.sun })));
-await s.draw(s.line(320, 260, 320, 60, { stroke: s.color.muted, dash: '4 4' }));
-await s.write(s.tex(360, 150, 'p', { size: 26, color: s.color.sun }));
-await s.write(s.tex(520, 60, 'd = \\frac{1}{p}', { size: 30 }));` },
-      { fn: 'ทรงกลมท้องฟ้า: มุมเงยและมุมทิศ (3 มิติ)', desc: 'ขอบฟ้า + ดาว + มุมเงย h + มุมทิศ A แล้วหมุนดู',
-        code: R`const v = s.view3d({ scale: 130, yaw: -55, pitch: 18 });
-const O = [0, 0, 0], A = 60, h = 35;
-await s.grow(v.sphere(1));
-const horizon = v.circle(O, [0, 0, 1], 1, { stroke: s.color.good });
-await s.draw(horizon, 1.2);
-v.text(s.sph(1.15, 0, 0), 'N', { color: s.color.good });
-v.text(s.sph(1.15, 90, 0), 'E', { color: s.color.good });
-v.text([0, 0, 1.15], 'จุดเหนือศีรษะ', { size: 13, color: s.color.muted });
-const star = v.point(s.sph(1, A, h), { r: 7 });
-await s.grow(star);
-await s.draw(v.line(O, s.sph(1, A, h), { stroke: s.color.sun }));
-await s.draw(v.circle(O, [-Math.sin(A * Math.PI / 180), Math.cos(A * Math.PI / 180), 0], 1, { stroke: s.color.muted, width: 1 }), 1);
-await s.draw(v.angle(O, s.sph(1, A, 0), s.sph(1, A, h), 0.45, { stroke: s.color.accent }));
-v.text(s.sph(0.6, A, h / 2), 'h', { color: s.color.accent, size: 20 });
-await s.draw(v.angle(O, s.sph(1, 0, 0), s.sph(1, A, 0), 0.35, { stroke: s.color.purple }));
-v.text(s.sph(0.48, A / 2, 0), 'A', { color: s.color.purple, size: 20 });
-await v.rotateTo({ yaw: 20, pitch: 30 }, 3);` },
-      { fn: 'วงโคจรเอียงในอวกาศ (3 มิติ)', desc: 'ดาวเคราะห์โคจรในระนาบที่เอียง i องศา เทียบกับระนาบอ้างอิง',
-        code: R`const v = s.view3d({ scale: 110, pitch: 22 });
-const i = 30 * Math.PI / 180, n = [0, -Math.sin(i), Math.cos(i)];
-v.circle([0, 0, 0], [0, 0, 1], 1.4, { stroke: s.color.line });
-await s.grow(v.sphere(0.12, { fill: s.color.sun, stroke: 'none' }));
-await s.draw(v.circle([0, 0, 0], n, 1.2, { stroke: s.color.accent }), 1.5);
-const pl = v.point([1.2, 0, 0], { fill: s.color.text, r: 6 });
-s.loop(t => { const a = t * 1.2; pl.at = [1.2 * Math.cos(a), 1.2 * Math.sin(a) * Math.cos(i), 1.2 * Math.sin(a) * Math.sin(i)]; pl.update3d(); });
-await v.rotateTo({ yaw: 60, pitch: 10 }, 4);` },
+      ...[],
+    ],
+  },
+
+  // ==================== วาดภาพ ====================
+  {
+    id: 'draw2d', group: 'draw', title: 'รูปพื้นฐานและข้อความ',
+    intro: '<p>คำสั่งวาดจะคืนค่า "รูป" ให้เก็บใส่ตัวแปร (const) ไว้สั่งให้เคลื่อนไหวทีหลัง · ทุกคำสั่งรับ <code>opt</code> ท้ายสุดสำหรับสีและสไตล์ (ดูหมวด 🎨)</p>',
+    items: [
+      { fn: 's.circle(x, y, r, opt)', desc: 'วงกลมศูนย์กลาง (x, y) รัศมี r', params: [['x, y', 'จุดศูนย์กลาง'], ['r', 'รัศมี (พิกเซล)']],
+        code: R`const a = s.circle(220, 180, 40, { fill: s.color.accent });
+const b = s.circle(420, 180, 40, { fill: 'none', stroke: s.color.sun, width: 3 });
+await s.all(s.grow(a, 0.9), s.draw(b, 1.4));` },
+      { fn: 's.dot(x, y, opt)', desc: 'จุดเล็ก (วงกลมรัศมี 4) ใช้มาร์กตำแหน่ง',
+        code: R`const dots = [];
+for (let i = 0; i < 8; i++) dots.push(s.dot(80 + i * 70, 180 - i * 15));
+await s.stagger(dots, d => s.grow(d), 0.15);` },
+      { fn: 's.ellipse(x, y, rx, ry, opt)', desc: 'วงรี รัศมีแนวนอน rx แนวตั้ง ry',
+        code: R`const e = s.ellipse(320, 180, 220, 110, { stroke: s.color.line, dash: '6 6' });
+await s.draw(e, 1.5);` },
+      { fn: 's.rect(x, y, w, h, opt)', desc: 'สี่เหลี่ยม มุมซ้ายบน (x, y) กว้าง w สูง h (มุมมนอัตโนมัติ)',
+        code: R`const box = s.rect(200, 120, 240, 120, { stroke: s.color.good, fill: 'rgba(123,224,168,0.1)' });
+await s.draw(box);
+await s.write(s.text(320, 180, 'กล้องโทรทรรศน์'));` },
+      { fn: 's.line(x1, y1, x2, y2, opt)', desc: 'เส้นตรงจาก (x1, y1) ไป (x2, y2)',
+        code: R`const l = s.line(100, 300, 540, 60, { stroke: s.color.warn, width: 3 });
+await s.draw(l, 1.5);` },
+      { fn: 's.arrow(x1, y1, x2, y2, opt)', desc: 'ลูกศรชี้ไป (x2, y2) — ใช้แทนแรง ความเร็ว ทิศแสง',
+        code: R`const earth = s.circle(160, 180, 16, { fill: s.color.accent });
+const light = s.arrow(480, 180, 190, 180, { stroke: s.color.sun, width: 3 });
+await s.draw(light, 1.2);
+await s.write(s.text(335, 155, 'แสงจากดาว', { color: s.color.sun }));` },
+      { fn: 's.polyline([[x, y], ...], opt)', desc: 'เส้นต่อจุดหลายจุด',
+        code: R`const zig = s.polyline([[80, 260], [200, 100], [320, 260], [440, 100], [560, 260]], { stroke: s.color.purple, width: 3 });
+await s.draw(zig, 1.5);` },
+      { fn: 's.path(d, opt)', desc: 'เส้นอิสระแบบ SVG path (ขั้นสูง) — M = ย้ายไป, L = ลากเส้น, Q = โค้ง, Z = ปิดรูป',
+        code: R`const curve = s.path('M 80 280 Q 320 -40 560 280', { stroke: s.color.accent, width: 3 });
+await s.draw(curve, 1.5);` },
+      { fn: 's.text(x, y, ข้อความ, { size, color, anchor, weight })', desc: 'ข้อความ (ไทยได้) · anchor: "start" ชิดซ้าย / "middle" กึ่งกลาง (ค่าเริ่มต้น) / "end" ชิดขวา',
+        params: [['size', 'ขนาดตัวอักษร (18)'], ['weight', 'ความหนา 400 ปกติ / 700 หนา']],
+        code: R`await s.write(s.text(320, 120, 'หัวข้อใหญ่', { size: 34, weight: 700 }));
+await s.write(s.text(40, 200, 'ชิดซ้าย', { anchor: 'start', color: s.color.good }));
+await s.write(s.text(600, 260, 'ชิดขวา', { anchor: 'end', color: s.color.sun }));` },
+      { fn: 's.tex(x, y, latex, { size, color })', desc: 'สมการ LaTeX กึ่งกลางที่ (x, y) (อย่าลืม \\\\ สองตัว)',
+        code: R`const eq = s.tex(320, 140, 'F = \\frac{G M m}{r^2}', { size: 40 });
+await s.write(eq);
+await s.write(s.tex(320, 240, 'L = 4\\pi R^2 \\sigma T^4', { size: 30, color: s.color.sun }));` },
+      { fn: 's.group()', desc: 'กลุ่ม — ใส่หลายรูปไว้ด้วยกัน แล้วสั่งเคลื่อนไหวทั้งกลุ่มทีเดียว (ใช้ g.appendChild(รูป))',
+        code: R`const g = s.group();
+g.appendChild(s.circle(150, 180, 22, { fill: s.color.accent }));
+g.appendChild(s.text(150, 220, 'โลก', { size: 14 }));
+await s.fadeIn(g);
+await s.moveTo(g, 480, 180, 1.5);` },
     ],
   },
 
   {
-    id: 'mathapps', title: '🎓 ประยุกต์ Math animation',
-    intro: '<p>ตัวอย่างฉากเต็มที่รวมคำสั่งแบบ Manim หลายตัวเข้าด้วยกัน — กด ▶ ดู แล้วคัดลอกไปแก้ต่อได้เลย</p>',
+    id: 'style', group: 'draw', title: 'สีและสไตล์',
+    intro: '<p>สีสำเร็จรูปเรียกด้วย <code>s.color.ชื่อ</code> หรือใช้รหัสสี เช่น <code>\'#ff9900\'</code></p>',
+    colors: true,
+    items: [
+      { fn: 'opt (ตัวเลือกท้ายคำสั่งวาด)', desc: 'ใส่ใน { } ท้ายคำสั่งวาดทุกคำสั่ง',
+        params: [['fill', 'สีพื้น (\'none\' = โปร่ง)'], ['stroke', 'สีเส้น'], ['width', 'ความหนาเส้น'], ['dash', 'เส้นประ เช่น \'6 6\''], ['opacity', 'ความทึบ 0–1']],
+        code: R`s.circle(120, 180, 40, { fill: s.color.sun });
+s.circle(260, 180, 40, { fill: 'none', stroke: s.color.accent, width: 4 });
+s.circle(400, 180, 40, { fill: 'none', stroke: s.color.good, width: 2, dash: '6 6' });
+s.circle(540, 180, 40, { fill: s.color.purple, opacity: 0.4 });` },
+    ],
+  },
+
+  {
+    id: 'shapes', group: 'draw', title: 'รูปทรงคณิตศาสตร์ (มุม ปีกกา ส่วนโค้ง)',
+    intro: '<p>รูปแบบเดียวกับ Manim · <b>มุมในหมวดนี้เป็นองศา ทวนเข็มนาฬิกา เริ่มจากทางขวา</b> (0° = ขวา, 90° = บน, 180° = ซ้าย) เหมือนในวิชาคณิตศาสตร์</p>',
+    items: [
+      { fn: 's.arc(x, y, r, มุมเริ่ม, มุมจบ) · s.sector(x, y, r, มุมเริ่ม, มุมจบ)', desc: 'ส่วนโค้งของวงกลม / เสี้ยววงกลม (รูปพาย) ศูนย์กลาง (x, y)',
+        code: R`const a = s.arc(180, 200, 90, 0, 135, { width: 3 });
+await s.draw(a, 1);
+const p = s.sector(460, 200, 100, 0, 60);
+await s.drawFill(p);
+s.text(460, 320, 'เสี้ยววงกลม 60°', { size: 15, color: s.color.muted });` },
+      { fn: 's.polygon([[x, y], ...]) · s.regular(x, y, r, จำนวนเหลี่ยม)', desc: 'รูปหลายเหลี่ยมจากจุด (ปิดรูปให้เอง) / รูป n เหลี่ยมด้านเท่า',
+        code: R`const tri = s.polygon([[80, 300], [260, 300], [170, 120]], { fill: 'rgba(123,224,168,0.25)', stroke: s.color.good });
+await s.drawFill(tri);
+const hex = s.regular(450, 200, 90, 6, { stroke: s.color.sun });
+await s.draw(hex, 1.2);` },
+      { fn: 's.angle(x, y, มุมเริ่ม, มุมจบ, { r, label })', desc: 'เครื่องหมายมุมที่จุดยอด (x, y) พร้อมป้าย LaTeX · ถ้ามุมเท่ากับ 90° จะวาดเป็นมุมฉาก (สี่เหลี่ยมเล็ก) ให้เอง',
+        code: R`const t = 35 * Math.PI / 180, L = 380;
+const top = [140 + L * Math.cos(t), 290 - L * Math.sin(t)];
+s.line(140, 290, top[0], 290);
+s.line(140, 290, ...top);
+s.line(top[0], 290, ...top, { stroke: s.color.muted, dash: '5 5' });
+await s.draw(s.angle(140, 290, 0, 35, { r: 60, label: '\\theta' }));
+await s.draw(s.angle(top[0], 290, 90, 180, { r: 30, color: s.color.accent }));` },
+      { fn: 's.brace(x1, y1, x2, y2, { label })', desc: 'วงเล็บปีกกาบอกระยะ · ปีกกาอยู่<b>ขวามือ</b>เมื่อเดินจากจุดแรกไปจุดที่สอง (ซ้าย→ขวา = ใต้เส้น, ขวา→ซ้าย = เหนือเส้น) · ป้ายอยู่ที่ <code>ปีกกา.label</code>',
+        code: R`s.stars();
+const sun = s.star(120, 190, 16), earth = s.circle(500, 190, 10, { fill: s.color.accent });
+await s.all(s.grow(sun), s.grow(earth));
+const b = s.brace(120, 215, 500, 215, { label: '1\\ \\text{AU}' });
+await s.all(s.draw(b), s.write(b.label));
+const b2 = s.brace(500, 160, 120, 160, { label: '1.5 \\times 10^{8}\\ \\text{km}', color: s.color.sun });
+await s.fadeIn(b2);` },
+      { fn: 's.box(รูป) · s.underline(รูป) · s.cross(รูป)', desc: 'กรอบล้อมรอบ / ขีดเส้นใต้ / กากบาททับ — ใช้เน้นคำตอบหรือขีดฆ่าสิ่งที่ผิด (ใช้กับสมการได้พอดีตัว)',
+        code: R`const eq = s.tex(320, 100, 'F = \\frac{GMm}{r^2}', { size: 34 });
+await s.write(eq);
+await s.draw(s.box(eq));
+const wrong = s.tex(320, 240, 'F = \\frac{GMm}{r}', { size: 30, color: s.color.muted });
+await s.write(wrong);
+await s.draw(s.cross(wrong));
+await s.draw(s.underline(eq, { stroke: s.color.good }));` },
+      { fn: 's.nextTo(รูป, รูปอ้างอิง, ทิศ) · s.center(รูป)', desc: 'วางรูปไว้ข้างรูปอื่น (ทิศ: right, left, up, down) · s.center = จุดกึ่งกลาง [x, y] ของรูป',
+        code: R`const planet = s.circle(320, 170, 40, { fill: s.color.accent });
+await s.grow(planet);
+const name = s.text(0, 0, 'ดาวเนปจูน', { size: 18 });
+s.nextTo(name, planet, 'down');
+await s.write(name);
+const [x, y] = s.center(planet);
+await s.draw(s.arrow(x + 160, y - 70, x + 50, y - 12, { stroke: s.color.sun }));` },
+      { fn: 's.parametric(t => [x, y], t เริ่ม, t จบ)', desc: 'เส้นโค้งพาราเมตริกบนจอ (ParametricFunction)',
+        code: R`const lis = s.parametric(t => [320 + 200 * Math.sin(3 * t), 180 + 120 * Math.sin(2 * t)], 0, 2 * Math.PI, { stroke: s.color.purple });
+await s.draw(lis, 3);` },
+      { fn: 's.numberLine({ from, to, step, y })', desc: 'เส้นจำนวนมีขีดและตัวเลข · ตำแหน่งบนจอของค่า v คือ <code>nl.x(v)</code>',
+        code: R`const nl = s.numberLine({ from: -2, to: 6, y: 220 });
+await s.fadeIn(nl);
+const d = s.dot(nl.x(-1), 220, { fill: s.color.sun, r: 7 });
+await s.grow(d);
+await s.moveTo(d, nl.x(4.5), 220, 2);` },
+      { fn: 's.grid({ gap, box })', desc: 'เส้นตารางพื้นหลังแบบกระดาษกราฟ',
+        code: R`s.grid({ gap: 40 });
+const c = s.circle(320, 180, 80, { fill: 'none', stroke: s.color.accent, width: 3 });
+await s.draw(c);` },
+    ],
+  },
+
+  {
+    id: 'astro', group: 'draw', title: 'ดาวและวงโคจรสำเร็จรูป',
+    items: [
+      { fn: 's.stars(n)', desc: 'ดาวพื้นหลัง n ดวง (ค่าเริ่มต้น 70) — ใส่บรรทัดแรกของแทบทุกฉาก',
+        code: R`s.stars(150);` },
+      { fn: 's.star(x, y, r, { color })', desc: 'ดาวฤกษ์มีแสงเรือง',
+        code: R`s.stars();
+const sun = s.star(200, 180, 22);
+const red = s.star(440, 180, 12, { color: s.color.warn });
+await s.grow(sun, 0.9);
+await s.grow(red, 0.9);` },
+      { fn: 's.orbit({ cx, cy, a, e, label })', desc: 'วงโคจรวงรี + ดาวกลางที่โฟกัส + ดาวเคราะห์ (เคลื่อนที่ตามกฎข้อ 2 ของเคปเลอร์)',
+        params: [['a', 'กึ่งแกนเอก (พิกเซล)'], ['e', 'ความรี 0–0.95'], ['o.ast', 'ดาวเคราะห์'], ['o.place(o.ast, เฟส)', 'วางดาวเคราะห์ที่เฟส 0–1 (1 = ครบรอบ)'], ['o.arc(เฟส)', 'เส้นทางจากเฟส 0 ถึงเฟสนั้น'], ['o.path, o.sun, o.glow, o.label', 'ส่วนประกอบ']],
+        code: R`s.stars();
+const o = s.orbit({ a: 220, e: 0.5 });
+await s.all(s.draw(o.path, 1.4), s.grow(o.sun));
+s.loop(t => o.place(o.ast, t / 5));   // โคจรรอบละ 5 วินาที` },
+      { fn: 'รอยทางโคจร (o.arc)', desc: 'วาดรอยทางที่ดาวเคราะห์ผ่านไปแล้ว',
+        code: R`s.stars();
+const o = s.orbit({ e: 0.7 });
+const trail = s.path('', { stroke: s.color.good, width: 3 });
+await s.tween(5, p => { trail.setAttribute('d', o.arc(p)); o.place(o.ast, p); }, s.ease.linear);` },
+    ],
+  },
+
+  // ==================== แอนิเมชัน ====================
+  {
+    id: 'appear', group: 'anim', title: 'ปรากฏ / หายไป (FadeIn, FadeOut)',
+    intro: '<p>ใส่ <code>await</code> ข้างหน้าเพื่อรอให้จบก่อน · ตัวเลขท้ายสุดของแต่ละคำสั่ง = เวลา (วินาที)</p>',
+    items: [
+      { fn: 's.fadeIn(รูป, วินาที) · s.fadeOut(รูป, วินาที)', desc: 'ค่อยๆ ปรากฏ / ค่อยๆ จางหาย',
+        code: R`const c = s.circle(320, 180, 50, { fill: s.color.purple });
+await s.fadeIn(c, 1);
+await s.fadeOut(c, 1);` },
+      { fn: 's.write(รูป, วินาที)', desc: 'เขียนขึ้นมา (จางเข้า + ลอยขึ้น) — เหมาะกับข้อความและสมการ',
+        code: R`await s.write(s.tex(320, 120, 'T^2 = a^3', { size: 36 }));
+await s.write(s.text(320, 220, 'กฎข้อที่ 3 ของเคปเลอร์'));` },
+      { fn: 's.draw(รูป, วินาที)', desc: 'ลากเส้นให้ปรากฏทีละนิด — ใช้กับเส้น วงกลม วงรี กราฟ และวัตถุ 3 มิติ',
+        code: R`const c = s.circle(320, 180, 100, { fill: 'none', stroke: s.color.accent, width: 3 });
+await s.draw(c, 2);` },
+      { fn: 's.grow(รูป, วินาที)', desc: 'ขยายจากจุดกลาง (เด้งนิดๆ)',
+        code: R`await s.wait(0.3);
+await s.grow(s.star(320, 180, 30), 1.2);` },
+      { fn: 's.show(รูป) · s.hide(รูป)', desc: 'แสดง / ซ่อนทันที (ไม่ต้อง await) — ใช้ซ่อนไว้ก่อนแล้วค่อยให้ปรากฏ',
+        code: R`const a = s.circle(320, 180, 40, { fill: s.color.good });
+s.hide(a);
+await s.wait(1);
+s.show(a);` },
+      { fn: 's.slideIn(รูป, ทิศ) · s.slideOut(รูป, ทิศ)', desc: 'จางเข้าพร้อมเลื่อนเข้ามา<b>จากทาง</b>ทิศที่ระบุ / จางออกพร้อมเลื่อน<b>ไปทาง</b>ทิศนั้น (left, right, up, down)',
+        code: R`const a = s.tex(320, 110, 'L = 4\\pi R^2 \\sigma T^4', { size: 30 });
+const b = s.text(320, 220, 'กฎสเตฟาน–โบลซ์มันน์', { size: 20, color: s.color.muted });
+await s.slideIn(a, 'up');
+await s.slideIn(b, 'left');
+await s.wait(0.8);
+await s.all(s.slideOut(a, 'up'), s.slideOut(b, 'down'));` },
+      { fn: 's.typewriter(ข้อความ, วินาที)', desc: 'พิมพ์ข้อความทีละตัวอักษร (ใช้กับ s.text)',
+        code: R`const t = s.text(320, 160, 'ดาวฤกษ์เกิดจากเมฆฝุ่นและแก๊ส', { size: 26 });
+await s.typewriter(t, 2.5);` },
+      { fn: 's.drawFill(รูป, วินาที)', desc: 'วาดเส้นขอบก่อน แล้วค่อยเติมสีพื้น',
+        code: R`const c = s.circle(220, 180, 70, { fill: s.color.sun, stroke: s.color.warn, width: 3 });
+const h = s.regular(440, 180, 70, 6, { fill: s.color.purple });
+await s.drawFill(c);
+await s.drawFill(h);` },
+      { fn: 's.growFrom(รูป, x, y) · s.spinIn(รูป) · s.shrink(รูป)', desc: 'ขยายออกจากจุด (x, y) เช่น ลูกศรงอกจากโคน / หมุนพร้อมขยายออกมา / หดเข้ากลางจนหาย',
+        code: R`const ar = s.arrow(120, 300, 480, 120, { stroke: s.color.accent, width: 3 });
+await s.growFrom(ar, 120, 300);
+const st = s.regular(320, 180, 50, 5, { fill: s.color.sun });
+await s.spinIn(st);
+await s.wait(0.5);
+await s.shrink(st);` },
+      { fn: 's.undraw(รูป, วินาที)', desc: 'ลบเส้นย้อนกลับจนหาย (ตรงข้ามกับ s.draw)',
+        code: R`const c = s.circle(320, 180, 100, { fill: 'none', stroke: s.color.accent, width: 3 });
+await s.draw(c, 1);
+await s.undraw(c, 1);` },
+    ],
+  },
+
+  {
+    id: 'motion', group: 'anim', title: 'เคลื่อนที่ / หมุน / ย่อขยาย',
+    items: [
+      { fn: 's.moveTo(รูป, x, y, วินาที)', desc: 'เลื่อนจุดกึ่งกลางของรูปไปที่ (x, y) — ใช้ได้กับทุกรูป รวมถึงข้อความ สมการ กลุ่ม',
+        code: R`const p = s.circle(80, 300, 16, { fill: s.color.sun });
+await s.moveTo(p, 320, 80, 1);
+await s.moveTo(p, 560, 300, 1);` },
+      { fn: 's.moveAlong(รูป, เส้นทาง, วินาที)', desc: 'เลื่อนไปตามเส้นใดก็ได้ (path, วงรี, กราฟ, เส้นโค้ง)',
+        code: R`const path = s.path('M 60 300 C 200 -40, 440 400, 580 60', { stroke: s.color.line, dash: '5 5' });
+await s.draw(path, 1);
+const p = s.circle(60, 300, 10, { fill: s.color.sun });
+await s.moveAlong(p, path, 3);` },
+      { fn: 's.rotate(รูป, องศา, วินาที, { about }) · s.spin(รูป, องศาต่อวินาที)', desc: 'หมุนไปกี่องศา (บวก = ทวนเข็ม) รอบกลางรูปหรือรอบจุด about = [x, y] / หมุนตลอด (ไม่ต้อง await)',
+        code: R`const sq = s.rect(100, 130, 100, 100, { fill: 'rgba(124,196,255,0.2)', stroke: s.color.accent });
+await s.rotate(sq, 45, 1);
+await s.rotate(sq, -90, 1);
+const ar = s.arrow(450, 180, 570, 180, { stroke: s.color.sun, width: 3 });
+s.dot(450, 180);
+s.spin(ar, 60, { about: [450, 180] });` },
+      { fn: 's.scaleTo(รูป, เท่า, วินาที)', desc: 'ย่อ/ขยายเป็นกี่เท่าของขนาดเดิม (1 = ขนาดเดิม)',
+        code: R`const c = s.circle(320, 180, 30, { fill: s.color.sun });
+await s.scaleTo(c, 3, 1);
+await s.scaleTo(c, 0.5, 1);
+await s.scaleTo(c, 1, 0.6, s.ease.back);` },
+      { fn: 's.swap(a, b, วินาที)', desc: 'สลับตำแหน่ง 2 รูป',
+        code: R`const a = s.circle(180, 180, 40, { fill: s.color.accent });
+const b = s.star(460, 180, 24);
+await s.wait(0.5);
+await s.swap(a, b, 1.2);` },
+      { fn: 's.place(รูป, x, y)', desc: 'ย้ายไปที่ (x, y) ทันที (ไม่ต้อง await) — ใช้คู่กับ s.loop ทำการเคลื่อนที่แบบกำหนดเอง',
+        code: R`const p = s.circle(0, 0, 10, { fill: s.color.accent });
+s.loop(t => s.place(p, 320 + 200 * Math.sin(t), 180 + 60 * Math.sin(2 * t)));   // รูปเลข 8` },
+      { fn: 's.revolve(รูป, x, y, r, รอบละกี่วินาที)', desc: 'โคจรเป็นวงกลมรอบ (x, y) ตลอด (ไม่ต้อง await)',
+        code: R`s.star(320, 180, 20);
+const moon = s.circle(0, 0, 8, { fill: s.color.text });
+s.revolve(moon, 320, 180, 110, 3);` },
+      { fn: 's.trace(รูป, { color })', desc: 'ทิ้งรอยทางตามรูปที่เคลื่อนที่ (สร้างก่อนเริ่มขยับ) — เช่น วงโคจรแบบเอพิไซเคิล',
+        code: R`s.star(320, 180, 14);
+const pl = s.circle(510, 180, 6, { fill: s.color.text });
+s.trace(pl, { color: s.color.accent });
+s.loop(t => s.place(pl, 320 + 150 * Math.cos(t) + 40 * Math.cos(5 * t), 180 - 150 * Math.sin(t) - 40 * Math.sin(5 * t)));` },
+    ],
+  },
+
+  {
+    id: 'change', group: 'anim', title: 'แปลงร่าง / เปลี่ยนค่า',
+    items: [
+      { fn: 's.morph(รูป a, รูป b, วินาที)', desc: 'แปลงร่างรูปทรง a ให้กลายเป็น b ทั้งรูปร่างและสี (Transform) · ซ่อน b ไว้ก่อนด้วย s.hide',
+        code: R`const c = s.circle(320, 180, 90, { fill: 'rgba(124,196,255,0.3)', stroke: s.color.accent, width: 3 });
+const sq = s.rect(230, 90, 180, 180, { rx: 0, fill: 'rgba(255,198,92,0.3)', stroke: s.color.sun, width: 3 });
+const tri = s.polygon([[320, 70], [430, 270], [210, 270]], { fill: 'rgba(196,155,255,0.3)', stroke: s.color.purple, width: 3 });
+s.hide(sq); s.hide(tri);
+await s.drawFill(c);
+await s.morph(c, sq);
+await s.morph(sq, tri);` },
+      { fn: 's.transform(a, b, วินาที)', desc: 'แปลงข้อความ/สมการ a ให้กลายเป็น b ในตำแหน่งใหม่ (a เลื่อน+ย่อขยายไปทับ b แล้วจางหาย) — ใช้แสดงการจัดรูปสมการ',
+        code: R`const a = s.tex(320, 110, 'T^2 = a^3', { size: 34 });
+await s.write(a);
+const b = s.tex(320, 200, 'T = a^{3/2}', { size: 34, color: s.color.good });
+await s.transform(a, b);
+const c = s.text(320, 290, 'a = 4 AU  →  T = 8 ปี', { size: 22, color: s.color.sun });
+await s.transform(b, c);` },
+      { fn: 's.retex(สมการ, latex ใหม่, วินาที)', desc: 'เปลี่ยนสมการทีละขั้น — ใช้แสดงการแทนค่า/จัดรูป',
+        code: R`const eq = s.tex(320, 180, 'T^2 = a^3', { size: 40 });
+await s.write(eq);
+await s.wait(0.6);
+await s.retex(eq, 'T^2 = 4^3 = 64');
+await s.wait(0.6);
+await s.retex(eq, 'T = 8\\ \\text{ปี}');` },
+      { fn: 's.recolor(รูป, สี, วินาที)', desc: 'เปลี่ยนสี (ทั้งสีพื้นและสีเส้น)',
+        code: R`const st = s.star(320, 180, 26, { color: s.color.accent });
+await s.wait(0.5);
+await s.recolor(st, s.color.sun, 1);
+await s.recolor(st, s.color.warn, 1);` },
+      { fn: 's.count(ข้อความ, จาก, ถึง, วินาที, รูปแบบ)', desc: 'ตัวเลขวิ่ง · รูปแบบเป็นฟังก์ชันรับค่า v คืนข้อความ',
+        code: R`const t = s.text(320, 180, '', { size: 36, color: s.color.good });
+await s.count(t, 0, 8, 2, v => 'T = ' + v.toFixed(1) + ' ปี');` },
+      { fn: 's.move(รูป, { attribute: ค่า }, วินาที)', desc: 'เปลี่ยนค่าตัวเลขของรูปโดยตรง (ขั้นสูง) เช่น ขยายรัศมี r',
+        code: R`const c = s.circle(320, 180, 10, { fill: 'none', stroke: s.color.sun, width: 3 });
+await s.move(c, { r: 140 }, 2);` },
+      { fn: 's.tracker(ค่าเริ่ม) · s.always(() => { ... })', desc: 'ตัวแปรที่ค่อยๆ เปลี่ยนค่าได้ (<code>await k.to(ค่าใหม่, วินาที)</code>, อ่านค่าที่ <code>k.value</code>) + คำสั่งที่ทำทุกเฟรมเพื่อให้รูปตามค่านั้น (ValueTracker + updater)',
+        code: R`const ax = s.coords({ x: [0, 6, 1], y: [-1.5, 1.5, 0.5] });
+await s.fadeIn(ax);
+await s.draw(ax.plot(Math.sin), 1.2);
+const k = s.tracker(0);
+const P = ax.dot(0, 0);
+const v = ax.vline(0, 0);
+const lb = s.text(470, 40, '', { size: 18, color: s.color.sun });
+s.always(() => {
+  const x = k.value, y = Math.sin(x), [px, py] = ax.toPx(x, y);
+  P.setAttribute('cx', px); P.setAttribute('cy', py);
+  v.setAttribute('x1', px); v.setAttribute('x2', px); v.setAttribute('y2', py);
+  lb.textContent = 'sin(' + x.toFixed(2) + ') = ' + y.toFixed(2);
+});
+await k.to(6, 4);
+await k.to(1.57, 2);` },
+    ],
+  },
+
+  {
+    id: 'emph', group: 'anim', title: 'เน้นให้สนใจ',
+    items: [
+      { fn: 's.indicate(รูป) · s.wiggle(รูป)', desc: 'เน้นด้วยการขยายพร้อมเรืองแสง / ส่ายไปมา — ใช้ชี้ว่า "ตรงนี้สำคัญ"',
+        code: R`const eq = s.tex(320, 150, 'T^2 = \\frac{4\\pi^2}{GM} a^3', { size: 32 });
+await s.write(eq);
+await s.indicate(eq);
+await s.wiggle(eq);` },
+      { fn: 's.flash(รูป หรือ x, y) · s.focus(รูป หรือ x, y)', desc: 'แสงวาบเป็นรัศมี / วงแสงหดเข้าหาจุดที่ต้องการให้ดู',
+        code: R`const sn = s.star(320, 180, 14, { color: s.color.warn });
+await s.grow(sn);
+await s.focus(sn);
+await s.flash(sn, { r: 50 });
+await s.write(s.text(320, 260, 'ซูเปอร์โนวา!', { size: 22, color: s.color.warn }));` },
+      { fn: 's.circumscribe(รูป, { circle })', desc: 'วาดกรอบวิ่งล้อมรอบแล้วหายไป (circle: true = วงรี)',
+        code: R`const eq = s.tex(320, 180, 'm - M = 5\\log_{10} d - 5', { size: 30 });
+await s.write(eq);
+await s.circumscribe(eq);
+await s.circumscribe(eq, { circle: true, color: s.color.good });` },
+      { fn: 's.passFlash(เส้น, { color })', desc: 'แสงวิ่งไปตามเส้น เช่น แสงเดินทางตามลำแสง หรือดาวเคลื่อนตามวงโคจร',
+        code: R`const o = s.ellipse(320, 180, 220, 110, { stroke: s.color.line });
+await s.draw(o, 1);
+await s.passFlash(o, { dur: 1.5 });
+const ray = s.arrow(80, 320, 560, 60, { stroke: s.color.muted });
+await s.passFlash(ray, { color: s.color.sun });` },
+      { fn: 's.pulse(รูป, จังหวะ)', desc: 'กะพริบเป็นจังหวะตลอด (เช่น ดาวแปรแสง)',
+        code: R`const v = s.star(320, 180, 20, { color: s.color.warn });
+s.pulse(v, 1.5);
+s.text(320, 250, 'ดาวแปรแสง', { color: s.color.muted });` },
+    ],
+  },
+
+  {
+    id: 'camera', group: 'anim', title: 'กล้อง: แพลน ซูม ตามวัตถุ',
+    intro: '<p>กล้องเคลื่อนแบบนุ่มเหมือน Manim ทุกคำสั่ง · มีผลเฉพาะสไลด์นั้น · กล้อง 3 มิติอยู่ในหมวด 🧊 3 มิติ (<code>v.camera</code>)</p>',
+    items: [
+      { fn: 's.zoom(x, y, เท่า, วินาที)', desc: 'กล้องซูมไปที่จุด (x, y) · <code>s.zoom(320, 180, 1)</code> = กลับเป็นปกติ · มีผลเฉพาะสไลด์นั้น',
+        code: R`s.stars();
+const o = s.orbit({ e: 0.5 });
+s.loop(t => o.place(o.ast, t / 5));
+await s.wait(1);
+await s.zoom(o.sunX, o.cy, 2.5, 1.5);
+await s.wait(1.5);
+await s.zoom(320, 180, 1, 1.5);` },
+      ...CAMERA,
+    ],
+  },
+
+  {
+    id: 'time', group: 'anim', title: 'จังหวะเวลา (รอ พร้อมกัน วนซ้ำ)',
+    items: [
+      { fn: 'await s.wait(วินาที)', desc: 'หยุดรอ',
+        code: R`await s.write(s.text(320, 140, 'นับ 1'));
+await s.wait(1);
+await s.write(s.text(320, 220, 'นับ 2'));` },
+      { fn: 'await s.all(คำสั่ง1, คำสั่ง2, ...)', desc: 'เล่นหลายอย่างพร้อมกัน แล้วรอให้จบทั้งหมด (ไม่ต้องใส่ await ในวงเล็บ)',
+        code: R`const a = s.circle(160, 180, 30, { fill: s.color.accent });
+const b = s.circle(480, 180, 30, { fill: s.color.sun });
+await s.all(s.grow(a, 1), s.grow(b, 1), s.write(s.text(320, 260, 'พร้อมกัน'), 1.2));` },
+      { fn: 's.loop(t => { ... })', desc: 'ทำซ้ำทุกเฟรมตลอดจนเปลี่ยนสไลด์ · t = เวลาเป็นวินาที (ไม่ต้อง await) · <b>t นับต่อเนื่องข้ามสไลด์</b> — ของที่โคจร/หมุนด้วย loop จึงไม่กลับไปเริ่มใหม่เมื่อกดสไลด์ถัดไป',
+        code: R`const c = s.circle(320, 180, 20, { fill: s.color.good });
+s.loop(t => c.setAttribute('r', 20 + 15 * Math.sin(3 * t)));` },
+      { fn: 'await s.tween(วินาที, t => { ... }, ความเร็ว)', desc: 'ทำอะไรก็ได้ตาม t ที่วิ่งจาก 0 → 1 ในเวลาที่กำหนด (ใช้สร้างการเคลื่อนไหวแบบใหม่เอง)',
+        code: R`const bar = s.rect(120, 170, 0, 20, { fill: s.color.accent, stroke: 'none' });
+await s.tween(2, t => bar.setAttribute('width', 400 * t));` },
+      { fn: 's.ease.linear / out / in / inOut / back', desc: 'รูปแบบความเร็ว ใส่เป็นตัวสุดท้ายของ tween / moveTo / move',
+        code: R`const names = ['linear', 'out', 'in', 'inOut', 'back'];
+const balls = names.map((n, i) => { s.text(70, 60 + i * 60, n, { size: 14, anchor: 'start' }); return s.circle(150, 60 + i * 60, 10, { fill: s.color.accent }); });
+await s.all(...balls.map((b, i) => s.moveTo(b, 560, 60 + i * 60, 2, s.ease[names[i]])));` },
+      { fn: 'วนซ้ำทั้งฉาก (while)', desc: 'ให้ทั้งลำดับเล่นซ้ำไปเรื่อยๆ',
+        code: R`const c = s.circle(120, 180, 20, { fill: s.color.sun });
+while (true) {
+  await s.moveTo(c, 520, 180, 1.2);
+  await s.moveTo(c, 120, 180, 1.2);
+}` },
+      { fn: 's.stagger(รายการรูป, รูป => คำสั่ง, ห่างกันกี่วินาที)', desc: 'เล่นคำสั่งเดียวกันกับหลายรูปแบบเหลื่อมเวลา (LaggedStart) · ใช้กับกลุ่ม (เช่น ax.riemann) ได้',
+        code: R`const dots = [];
+for (let i = 0; i < 10; i++) dots.push(s.circle(80 + i * 53, 180, 14, { fill: s.color.sun }));
+await s.stagger(dots, d => s.grow(d), 0.1);
+await s.stagger(dots, d => s.moveTo(d, s.center(d)[0], 80, 0.5), 0.08);` },
+    ],
+  },
+
+  {
+    id: 'manim', group: 'anim', title: 'ตารางเทียบคำสั่ง Manim',
+    intro: `<p>ตารางเทียบชื่อคำสั่งของ Manim กับคำสั่งในเว็บนี้ ใช้ค้นหาเมื่อเห็นตัวอย่าง Manim แล้วอยากทำแบบเดียวกัน</p>
+      <table class="guide-table small"><tr><th>Manim</th><th>เว็บนี้</th></tr>${[
+        ['Create / Uncreate', 's.draw / s.undraw'], ['Write · AddTextLetterByLetter', 's.write · s.typewriter'], ['DrawBorderThenFill', 's.drawFill'],
+        ['FadeIn / FadeOut', 's.fadeIn / s.fadeOut'], ['FadeIn(shift=…) / FadeOut(shift=…)', 's.slideIn / s.slideOut'],
+        ['GrowFromCenter', 's.grow'], ['GrowFromPoint · GrowArrow', 's.growFrom'], ['SpinInFromNothing · ShrinkToCenter', 's.spinIn · s.shrink'],
+        ['Indicate · Wiggle', 's.indicate · s.wiggle'], ['Flash · FocusOn', 's.flash · s.focus'], ['Circumscribe', 's.circumscribe'], ['ShowPassingFlash', 's.passFlash'],
+        ['.animate.move_to · MoveAlongPath', 's.moveTo · s.moveAlong'], ['Rotate · Rotating', 's.rotate · s.spin'], ['ScaleInPlace', 's.scaleTo'],
+        ['Transform · ReplacementTransform', 's.morph'], ['FadeTransform · TransformMatchingTex', 's.transform · s.retex'], ['Swap · CyclicReplace', 's.swap'],
+        ['FadeToColor', 's.recolor'], ['ChangingDecimal · DecimalNumber', 's.count'],
+        ['AnimationGroup · LaggedStart · Succession', 's.all · s.stagger · await ทีละบรรทัด'], ['Wait', 's.wait'],
+        ['ValueTracker · add_updater · always_redraw', 's.tracker · s.always'], ['TracedPath', 's.trace'], ['MovingCameraScene · camera.frame.animate', 's.zoom · s.pan · s.fit · s.camFollow'],
+        ['Axes · NumberPlane · NumberLine', 's.coords · s.coords({ grid: true }) · s.numberLine'], ['plot · get_area · get_riemann_rectangles', 'ax.plot · ax.area · ax.riemann'],
+        ['Brace · Angle · RightAngle', 's.brace · s.angle'], ['SurroundingRectangle · Underline · Cross', 's.box · s.underline · s.cross'],
+        ['Arc · Sector · Polygon · RegularPolygon', 's.arc · s.sector · s.polygon · s.regular'], ['ParametricFunction · next_to', 's.parametric · s.nextTo'],
+        ['MathTex · Text', 's.tex · s.text'], ['ThreeDScene · move_camera', 's.view3d · v.camera'], ['Surface · ArrowVectorField · StreamLines', 'v.surface · v.field, ax.field · v.flow'],
+      ].map(([a, b]) => `<tr><td class="mono">${a}</td><td class="mono">${b}</td></tr>`).join('')}</table>`,
+    items: [],
+  },
+
+  // ==================== คณิตศาสตร์ ====================
+  {
+    id: 'latex', group: 'math', title: 'เขียนสมการ LaTeX',
+    intro: `<p>ใช้ได้ทั้งในช่อง "สมการ" ของสไลด์ และใน <code>s.tex(...)</code></p>
+      <p class="callout">⚠ ในไฟล์ .js ต้องเขียน <b>\\ สองตัว</b> แทน \\ ตัวเดียว เช่น <code>'\\\\frac{a}{b}'</code> · แต่ในช่องกรอกบนหน้าเว็บพิมพ์ตัวเดียวตามปกติ</p>`,
+    cheat: [
+      ['a^2', 'ยกกำลัง'], ['a_{1}', 'ตัวห้อย'], [R`\frac{a}{b}`, 'เศษส่วน'], [R`\sqrt{x}`, 'ราก'], [R`\sqrt[3]{x}`, 'รากที่ 3'],
+      [R`\log_{10} x`, 'ล็อก'], [R`\sin\theta`, 'ตรีโกณ'], [R`\times`, 'คูณ'], [R`\approx`, 'ประมาณ'], [R`\propto`, 'แปรผันตาม'],
+      [R`\pi`, 'พาย'], [R`\alpha\ \beta\ \delta\ \lambda`, 'อักษรกรีก'], [R`\Delta`, 'เดลตา'], [R`\odot`, 'ดวงอาทิตย์ (M_\odot)'], [R`^\circ`, 'องศา'],
+      [R`\text{AU}`, 'ตัวหนังสือปกติ'], [R`a\ b`, 'เว้นวรรค'], [R`\vec{F}`, 'เวกเตอร์'], [R`\left( \frac{a}{b} \right)`, 'วงเล็บพอดี'],
+      [R`\sum_{i=1}^{n}`, 'ผลรวม'], [R`\int_0^1`, 'อินทิกรัล'], [R`\le\ \ge\ \ne`, 'มากน้อย'], [R`\cdot`, 'จุดคูณ'], [R`10^{-3}`, 'ยกกำลังลบ'],
+    ],
+    items: [],
+  },
+
+  {
+    id: 'eqfx', group: 'math', title: 'ลูกเล่นสมการ: ย้ายข้าง บวก ลบ คูณ หาร ยุบพจน์',
+    intro: `<p>เขียนสมการแบบ<b>แยกพจน์</b>ด้วย <code>s.eq</code> (พจน์ละช่องในวงเล็บ [ ]) แล้วเปลี่ยนเป็นแถวใหม่ด้วย <code>s.eqTo</code> — พจน์ชื่อเดียวกันจะเลื่อนไปที่ใหม่เอง (เหมือน TransformMatchingTex ของ Manim)</p>
+      <ul>
+        <li>พจน์ที่มี <code>+</code> <code>-</code> ติดอยู่ เขียนรวมเป็นช่องเดียว เช่น <code>'+3'</code> จะย้ายข้างได้สวยกว่า</li>
+        <li>ตั้งชื่อเรียกพจน์ยาวๆ: <code>['\\\\frac{8}{2}', 'f']</code> แล้วเรียกว่า <code>'f'</code></li>
+        <li><code>from: { พจน์ใหม่: 'พจน์เดิม' }</code> = พจน์เดิมกลายเป็นพจน์ใหม่ · <code>['ก', 'ข']</code> = หลายพจน์ยุบรวม · <code>รูปบนเวที</code> = ค่าบินออกมาจากรูปนั้น</li>
+        <li>ย้ายตัวคูณ/ตัวหารข้ามเครื่องหมาย = เขียนเศษส่วนเป็น <code>{ num: [ตัวบน], den: [ตัวล่าง] }</code> · พจน์ที่ข้ามฝั่งจะกระโดดโค้งไปเอง</li>
+        <li>ขีดฆ่าในเศษส่วนใช้ <code>\\\\cancel{2}</code> ของ LaTeX ได้ด้วย</li>
+      </ul>`,
+    items: [
+      { fn: 's.eq(x, y, [พจน์, ...]) · s.eqTo(สมการ, [พจน์ใหม่, ...])', desc: 'สร้างสมการแยกพจน์ แล้วจัดเรียงใหม่ (สลับที่ / ย้ายตำแหน่ง) — พจน์ชื่อเดียวกันเลื่อนไปเอง',
+        code: R`const eq = s.eq(320, 180, ['a', '+', 'b', '+', 'c'], { size: 44 });
+await s.write(eq);
+await s.wait(0.5);
+await s.eqTo(eq, ['c', '+', 'a', '+', 'b']);
+await s.wait(0.5);
+await s.eqTo(eq, ['b', '+', 'c', '+', 'a']);` },
+      { fn: 'ย้ายข้าง: from: { พจน์ใหม่: พจน์เดิม }', desc: 'แก้สมการ 2x + 3 = 11 ทีละขั้น — +3 ย้ายข้างกลายเป็น −3, 11 กับ −3 ยุบรวมเป็น 8',
+        code: R`const eq = s.eq(320, 180, ['2x', '+3', '=', '11'], { size: 44 });
+await s.write(eq);
+await s.wait(0.6);
+await s.eqTo(eq, ['2x', '=', '11', '-3'], { from: { '-3': '+3' }, colors: { '-3': s.color.warn } });
+await s.wait(0.6);
+await s.eqTo(eq, ['2x', '=', '8'], { from: { '8': ['11', '-3'] } });
+await s.wait(0.6);
+await s.eqTo(eq, ['x', '=', ['\\frac{8}{2}', 'f']], { from: { x: '2x', f: '8' } });
+await s.wait(0.6);
+await s.eqTo(eq, ['x', '=', '4'], { from: { '4': 'f' }, colors: { '4': s.color.good } });
+await s.circumscribe(eq);` },
+      { fn: 'บวก/ลบเท่ากันทั้งสองข้าง + s.cancel(สมการ, พจน์)', desc: 'เติมพจน์ใหม่ทั้งสองข้าง (สีเด่น) → ขีดฆ่าพจน์ที่หักล้างกัน → ยุบเหลือคำตอบ · ตั้งชื่อพจน์ซ้ำให้ต่างกันด้วย [\'+4\', \'ชื่อ\']',
+        code: R`const eq = s.eq(320, 180, ['x', '-4', '=', '6'], { size: 44 });
+await s.write(eq);
+await s.wait(0.5);
+await s.eqTo(eq, ['x', '-4', ['+4', 'L'], '=', '6', ['+4', 'R']], { colors: { L: s.color.sun, R: s.color.sun } });
+await s.wait(0.4);
+await s.cancel(eq, '-4');
+await s.cancel(eq, 'L');
+await s.wait(0.4);
+await s.eqTo(eq, ['x', '=', '10'], { from: { '10': ['6', 'R'] }, colors: { '10': s.color.good } });` },
+      { fn: 'คูณ/หารทั้งสองข้าง + \\cancel', desc: 'หารด้วย 2 ทั้งสองข้าง แล้วตัด 2 บน-ล่างด้วย <code>\\\\cancel{}</code>',
+        code: R`const eq = s.eq(320, 180, ['2x', '=', '8'], { size: 44 });
+await s.write(eq);
+await s.wait(0.5);
+await s.eqTo(eq, [['\\frac{2x}{2}', 'L'], '=', ['\\frac{8}{2}', 'R']], { from: { L: '2x', R: '8' }, colors: { L: s.color.accent, R: s.color.accent } });
+await s.wait(0.5);
+await s.eqTo(eq, [['\\frac{\\cancel{2}x}{\\cancel{2}}', 'L2'], '=', 'R'], { from: { L2: 'L' } });
+await s.wait(0.5);
+await s.eqTo(eq, ['x', '=', '4'], { from: { x: 'L2', '4': 'R' }, colors: { x: s.color.text, '4': s.color.good } });` },
+      { fn: 'ยุบพจน์ (รวมพจน์ที่เหมือนกัน) + s.mark(สมการ, พจน์, สี)', desc: 'ระบายสีพจน์ x กับ y ให้เห็นกลุ่ม → จัดเรียงให้อยู่ติดกัน → ยุบรวม',
+        code: R`const eq = s.eq(320, 180, ['3x', '+2y', '+5x', '-y'], { size: 42 });
+await s.write(eq);
+await s.wait(0.4);
+await s.all(s.mark(eq, '3x', s.color.accent), s.mark(eq, '+5x', s.color.accent), s.mark(eq, '+2y', s.color.sun), s.mark(eq, '-y', s.color.sun));
+await s.wait(0.4);
+await s.eqTo(eq, ['3x', '+5x', '+2y', '-y']);
+await s.wait(0.4);
+await s.eqTo(eq, ['8x', '+y'], { from: { '8x': ['3x', '+5x'], '+y': ['+2y', '-y'] }, colors: { '8x': s.color.accent, '+y': s.color.sun } });` },
+      { fn: 'ดึงตัวแปรจากวัตถุ: s.follow · s.live · from: { พจน์: รูป }', desc: 'รถวิ่งด้วยความเร็ว v ป้าย v ติดตามรถ (<code>s.follow</code>) นาฬิกานับเวลาตลอด (<code>s.live</code>) แล้ว<b>ดึงค่า v และ t ที่เห็นบนจอ</b>บินเข้าไปแทนในสมการ s = vt',
+        code: R`const v = 12;   // m/s
+s.line(30, 262, 610, 262, { stroke: s.color.muted });
+const car = s.rect(40, 232, 50, 26, { fill: s.color.accent, stroke: 'none' });
+const vLab = s.tex(0, 0, 'v = ' + v + '\\ \\text{m/s}', { size: 18, color: s.color.sun, w: 160, h: 30 });
+s.follow(vLab, car, 0, -36);
+const t = s.tracker(0);
+const tLab = s.text(90, 40, '', { size: 18, color: s.color.good });
+s.live(tLab, () => 't = ' + t.value.toFixed(1) + ' s');
+s.always(() => s.place(car, 65 + 12 * v * t.value, 245));
+await t.to(3, 3, s.ease.linear);
+const eq = s.eq(320, 120, ['s', '=', 'v', 't'], { size: 34 });
+await s.write(eq);
+await s.wait(0.4);
+await s.eqTo(eq, ['s', '=', String(v), '\\times', '3'], { from: { [v]: vLab, '3': tLab }, colors: { [v]: s.color.sun, '3': s.color.good } });
+await s.wait(0.5);
+await s.eqTo(eq, ['s', '=', ['36\\ \\text{m}', 'ans']], { from: { ans: [String(v), '\\times', '3'] }, colors: { ans: s.color.accent } });
+await s.flash(s.part(eq, 'ans')[0]);` },
+      { fn: 'ดึงค่า ณ ขณะนั้น (ค่าเปลี่ยนตลอด)', desc: 'ลูกบอลตกอิสระ ความเร็วเพิ่มขึ้นเรื่อยๆ — หยุดแล้วดึงค่า v ที่อ่านได้ตอนนั้นมาคำนวณพลังงานจลน์ (ค่าในสมการคำนวณจากตัวแปรจริง)',
+        code: R`const g = 9.8, m = 2;
+const ball = s.circle(200, 40, 14, { fill: s.color.sun });
+const t = s.tracker(0);
+const vLab = s.text(0, 0, '', { size: 16, color: s.color.accent, anchor: 'start' });
+s.live(vLab, () => 'v = ' + (g * t.value).toFixed(1) + ' m/s');
+s.follow(vLab, ball, 30, 0);
+s.always(() => s.place(ball, 200, 40 + 0.5 * g * t.value ** 2 * 25));
+await t.to(1.5, 1.5, s.ease.linear);
+const vNow = (g * t.value).toFixed(1);
+const eq = s.eq(460, 150, ['E_k', '=', '\\tfrac{1}{2}', 'm', 'v^2'], { size: 30, w: 340 });
+await s.write(eq);
+await s.wait(0.4);
+await s.eqTo(eq, ['E_k', '=', '\\tfrac{1}{2}', ['(' + m + ')', 'm'], ['(' + vNow + ')^2', 'v']], { from: { v: vLab }, colors: { v: s.color.accent } });
+await s.wait(0.5);
+const Ek = (0.5 * m * vNow ** 2).toFixed(0);
+await s.eqTo(eq, ['E_k', '=', [Ek + '\\ \\text{J}', 'ans']], { from: { ans: ['\\tfrac{1}{2}', 'm', 'v'] }, colors: { ans: s.color.good } });` },
+      ...EQ_MOVE,
+    ],
+  },
+
+  {
+    id: 'graph', group: 'math', title: 'กราฟและระบบพิกัด',
+    intro: '<p>กราฟเร็วๆ ใช้ <code>s.axes</code> + <code>s.plot</code> · อยากได้ขีดตัวเลข พื้นที่ใต้กราฟ เส้นสัมผัส ใช้ <code>s.coords</code> (ได้ตัวแปร <code>ax</code> มาวาดต่อ)</p>',
+    items: [
+      { fn: 's.coords({ x, y, box, xLabel, yLabel, grid }) · ax.plot(x => สูตร)', desc: 'แกนพร้อมขีดและตัวเลข แล้ววาดกราฟ (ส่วนที่เกินแกนถูกตัดทิ้งให้) · <code>ax.plot(f, { from, to })</code> = วาดเฉพาะช่วง',
+        code: R`const ax = s.coords({ x: [-1, 5, 1], y: [-1, 25, 5], xLabel: 'x', yLabel: 'y' });
+await s.fadeIn(ax);
+const g = ax.plot(x => x * x, { from: 0 });
+await s.draw(g, 1.5);
+await s.write(ax.label(3.6, 21, 'y = x^2', { color: s.color.accent }));` },
+      { fn: 'ax.dot(x, y) · ax.label(x, y, latex) · ax.vline(x, y) · ax.hline(x, y)', desc: 'จุด / ป้าย / เส้นประลงแกน ที่ค่า (x, y) ของกราฟ',
+        code: R`const ax = s.coords({ x: [0, 5, 1], y: [0, 25, 5], grid: true });
+await s.fadeIn(ax);
+await s.draw(ax.plot(x => x * x));
+const P = ax.dot(3, 9);
+await s.grow(P);
+await s.all(s.draw(ax.vline(3, 9)), s.draw(ax.hline(3, 9)));
+await s.write(ax.label(3.7, 8, '(3,\\ 9)'));` },
+      { fn: 'ax.area(f, a, b)', desc: 'ระบายพื้นที่ใต้กราฟจาก x = a ถึง b · ระหว่าง 2 กราฟ: <code>ax.area(f, a, b, { fn2: g })</code>',
+        code: R`const ax = s.coords({ x: [0, 5, 1], y: [0, 14, 2] });
+const f = x => 0.5 * x * x + 1;
+await s.fadeIn(ax);
+await s.draw(ax.plot(f));
+const A = ax.area(f, 1, 4);
+await s.fadeIn(A, 1);
+await s.write(ax.label(2.5, 2.5, '\\int_1^4 f(x)\\,dx'));` },
+      { fn: 'ax.riemann(f, a, b, จำนวนแท่ง, { at })', desc: 'สี่เหลี่ยมผลรวมรีมันน์ (at: left, mid, right) · ใช้ s.stagger ให้ขึ้นทีละแท่ง',
+        code: R`const ax = s.coords({ x: [0, 5, 1], y: [0, 14, 2] });
+const f = x => 0.5 * x * x + 1;
+await s.fadeIn(ax);
+await s.draw(ax.plot(f));
+const R = ax.riemann(f, 0, 4, 8);
+await s.stagger(R, r => s.growFrom(r, s.center(r)[0], ax.Y(0)), 0.1);` },
+      { fn: 'ax.tangent(f, x0, ความยาว)', desc: 'เส้นสัมผัสกราฟที่ x0 · ความชันอยู่ที่ <code>เส้น.slope</code>',
+        code: R`const ax = s.coords({ x: [0, 5, 1], y: [0, 14, 2] });
+const f = x => 0.5 * x * x + 1;
+await s.fadeIn(ax);
+await s.draw(ax.plot(f));
+const T = ax.tangent(f, 2, 3);
+await s.draw(T);
+await s.write(ax.label(3.7, 4, 'm = ' + T.slope.toFixed(1), { color: s.color.sun }));` },
+      { fn: 'ax.param(t => [x, y], t เริ่ม, t จบ)', desc: 'เส้นโค้งพาราเมตริกในพิกัดของกราฟ เช่น วงรี',
+        code: R`const ax = s.coords({ box: [170, 30, 300, 300], x: [-2, 2, 1], y: [-2, 2, 1] });
+await s.fadeIn(ax);
+const ell = ax.param(t => [1.6 * Math.cos(t), Math.sin(t)], 0, 2 * Math.PI, { stroke: s.color.sun });
+await s.draw(ell, 2);` },
+      { fn: 's.axes({ box, xLabel, yLabel })', desc: 'แกน x-y · box = [x, y, กว้าง, สูง] ของพื้นที่กราฟ (ค่าเริ่มต้น [60, 40, 520, 280])',
+        code: R`const ax = s.axes({ xLabel: 'เวลา (วัน)', yLabel: 'ความสว่าง' });
+await s.draw(ax, 1.5);` },
+      { fn: 's.plot(x => สูตร, { x: [ต่ำ, สูง], y: [ต่ำ, สูง], box })', desc: 'กราฟฟังก์ชัน · ใช้ Math.sin, Math.exp, Math.sqrt, ** ยกกำลัง',
+        code: R`s.axes({ xLabel: 'x', yLabel: 'y' });
+const g1 = s.plot(x => x ** 2, { x: [0, 3], y: [0, 9] });
+const g2 = s.plot(x => 3 * Math.sin(2 * x) + 4.5, { x: [0, 3], y: [0, 9], stroke: s.color.sun });
+await s.draw(g1, 1.2);
+await s.draw(g2, 1.2);` },
+      { fn: 'ตัวอย่าง: เส้นโค้งวัตถุดำ + กฎของวีน', desc: 'พลอตสูตรพลังค์ (ปรับหน่วยให้อ่านง่าย) ที่ 2 อุณหภูมิ',
+        code: R`const B = T => x => (1 / x ** 5) / (Math.exp(14.39 / (x * T)) - 1);   // x = ความยาวคลื่น (ไมครอน), T หน่วยพันเคลวิน
+s.axes({ xLabel: 'λ (μm)', yLabel: 'ความเข้ม' });
+const hot = s.plot(B(6), { x: [0.1, 3], y: [0, 50], stroke: s.color.accent });
+const cool = s.plot(B(4.5), { x: [0.1, 3], y: [0, 50], stroke: s.color.warn });
+await s.all(s.draw(hot, 1.5), s.draw(cool, 1.5));
+await s.write(s.tex(430, 90, '\\lambda_{max} T = b', { size: 24 }));` },
+    ],
+  },
+
+  {
+    id: 'mathapps', group: 'math', title: 'ตัวอย่างเต็ม: แคลคูลัส ตรีโกณ',
     items: [
       { fn: 'วงกลมหนึ่งหน่วย → กราฟไซน์', desc: 'จุดหมุนบนวงกลม แล้วความสูงของจุดถูกลากไปเป็นกราฟ sin θ (ใช้ tracker + always + coords)',
         code: R`const R = 70, cx = 120, cy = 180;
@@ -949,6 +879,41 @@ s.always(() => {
 });
 await k.to(5.2, 4);
 await k.to(3, 2);` },
+    ],
+  },
+
+  // ==================== ฟิสิกส์และดาราศาสตร์ ====================
+  {
+    id: 'phmotion', group: 'phys', title: 'การเคลื่อนที่และแรง',
+    items: [
+      ...PHYS_MOTION,
+    ],
+  },
+
+  {
+    id: 'phwave', group: 'phys', title: 'คลื่น แสง และสนาม',
+    items: [
+      ...PHYS_WAVE,
+    ],
+  },
+
+  {
+    id: 'phastro', group: 'phys', title: 'ดาราศาสตร์: พารัลแลกซ์ เคปเลอร์',
+    items: [
+      { fn: 'พารัลแลกซ์ (2 มิติ)', desc: 'โลกโคจรรอบดวงอาทิตย์ มองดาวใกล้จาก 2 ตำแหน่ง',
+        code: R`s.stars();
+const sun = s.star(320, 260, 16);
+const orbitPath = s.ellipse(320, 260, 120, 40, { stroke: s.color.line, dash: '5 5' });
+await s.all(s.grow(sun), s.draw(orbitPath, 1));
+const near = s.star(320, 60, 7, { color: s.color.text });
+await s.grow(near);
+const e1 = s.circle(200, 260, 9, { fill: s.color.accent });
+const e2 = s.circle(440, 260, 9, { fill: s.color.accent });
+await s.all(s.grow(e1), s.grow(e2));
+await s.all(s.draw(s.line(200, 260, 320, 60, { stroke: s.color.sun })), s.draw(s.line(440, 260, 320, 60, { stroke: s.color.sun })));
+await s.draw(s.line(320, 260, 320, 60, { stroke: s.color.muted, dash: '4 4' }));
+await s.write(s.tex(360, 150, 'p', { size: 26, color: s.color.sun }));
+await s.write(s.tex(520, 60, 'd = \\frac{1}{p}', { size: 30 }));` },
       { fn: 'พารัลแลกซ์ด้วยมุมและปีกกา', desc: 'บอกระยะ 1 AU ด้วยปีกกา และมุมพารัลแลกซ์ p ที่ดาว (brace + angle + indicate)',
         code: R`s.stars();
 const sun = s.star(320, 290, 14);
@@ -991,22 +956,131 @@ for (let i = 1; i < es.length; i++) {
     ],
   },
 
+  // ==================== 3 มิติ ====================
   {
-    id: 'trouble', title: '🛠 แก้ปัญหา',
-    html: `
-      <table class="guide-table">
-        <tr><th>อาการ</th><th>สาเหตุ / วิธีแก้</th></tr>
-        <tr><td>สไลด์ขึ้น ⚠ ฉากนี้มีข้อผิดพลาด</td><td>อ่านข้อความใต้ ⚠ · ดูรายละเอียด + เลขบรรทัดได้ที่ F12 → Console · มักเกิดจากวงเล็บ/เครื่องหมายคำพูดไม่ครบ</td></tr>
-        <tr><td>ทุกอย่างเกิดพร้อมกันหมด</td><td>ลืม <code>await</code> หน้าคำสั่งเคลื่อนไหว</td></tr>
-        <tr><td>สมการขึ้นตัวแดง / ไม่ตรง</td><td>ในไฟล์ .js ต้องใช้ <code>\\\\</code> สองตัว เช่น <code>'\\\\frac{1}{2}'</code></td></tr>
-        <tr><td>รูปอยู่กลับหัว / ผิดที่</td><td>ในจอ y เพิ่ม<b>ลงล่าง</b> · ยิ่ง y มากยิ่งอยู่ต่ำ</td></tr>
-        <tr><td>"... is not defined"</td><td>สะกดชื่อตัวแปร/คำสั่งผิด หรือใช้ตัวแปรก่อนประกาศ const · ระวังตัวพิมพ์เล็ก-ใหญ่</td></tr>
-        <tr><td>"Assignment to constant variable"</td><td>เปลี่ยนค่า const ไม่ได้ ถ้าต้องเปลี่ยนให้ใช้ <code>let</code></td></tr>
-        <tr><td>แก้ไฟล์แล้วหน้าเว็บไม่เปลี่ยน</td><td>ตรวจว่า server ยังรันอยู่ (Terminal ใน VS Code) · กด Ctrl+S แล้วหรือยัง · ลองรีเฟรชหน้า</td></tr>
-        <tr><td>ฉากใหม่ไม่ขึ้นในรายการ</td><td>ชื่อไฟล์ต้องไม่ขึ้นต้นด้วย _ และต้องมี <code>export default</code></td></tr>
-        <tr><td>เขียนเองไม่ออก</td><td>ใช้ 🎨 ตัวช่วยสร้างฉาก หรือถาม Claude พร้อมบอกว่าอยากให้ภาพทำอะไร</td></tr>
-      </table>`,
-    items: [],
+    id: 'three', group: 'three', title: 'พื้นฐาน 3 มิติ',
+    intro: `<p>สร้างมุมมอง 3 มิติด้วย <code>const v = s.view3d({...})</code> แล้ววาดผ่าน <code>v.</code> · พิกัด [x, y, z] โดย <b>z ชี้ขึ้น</b> (จุดเหนือศีรษะ / ขั้วฟ้าเหนือ) · 1 หน่วย = scale พิกเซล</p>
+      <p>ส่วนที่อยู่ด้านหลังทรงกลมจะเป็น<b>เส้นประอัตโนมัติ</b> · คำสั่งเคลื่อนไหว 2 มิติ (fadeIn, draw, grow, write, recolor) ใช้กับวัตถุ 3 มิติได้เลย</p>`,
+    items: [
+      { fn: 's.view3d({ x, y, scale, yaw, pitch })', desc: 'สร้างมุมมอง 3 มิติ',
+        params: [['x, y', 'ตำแหน่งจุดกำเนิดบนจอ (320, 185)'], ['scale', '1 หน่วยกี่พิกเซล (120)'], ['yaw', 'หมุนซ้าย-ขวา (องศา)'], ['pitch', 'ก้มมองลงจากด้านบน (องศา)']],
+        code: R`const v = s.view3d({ scale: 120, yaw: -35, pitch: 20 });
+const ax = v.axes(1.3);
+await s.fadeIn(ax);
+await v.rotateTo({ yaw: 40, pitch: 35 }, 2);` },
+      { fn: 's.sph(r, lon, lat)', desc: 'แปลงมุม → จุด [x, y, z] บนทรงกลมรัศมี r · lon = มุมรอบแกนตั้ง (มุมทิศ / RA) · lat = มุมเงย / เดคลิเนชัน (องศา)',
+        code: R`const v = s.view3d({ pitch: 25 });
+v.sphere(1);
+for (let lon = 0; lon < 360; lon += 30) v.point(s.sph(1, lon, 30), { r: 4 });
+v.circle([0, 0, Math.sin(30 * Math.PI / 180)], [0, 0, 1], Math.cos(30 * Math.PI / 180), { stroke: s.color.sun });` },
+      { fn: 'v.sphere(r, opt)', desc: 'ทรงกลม (เช่น ทรงกลมท้องฟ้า โลก) — ใส่ { at: [x,y,z] } เพื่อย้ายตำแหน่ง',
+        code: R`const v = s.view3d();
+await s.grow(v.sphere(1), 1);
+await s.grow(v.sphere(0.25, { at: [1.4, 0, 0.3], fill: 'rgba(255,198,92,0.3)', stroke: s.color.sun }));` },
+      { fn: 'v.circle(ศูนย์กลาง, ทิศตั้งฉาก, รัศมี, opt)', desc: 'วงกลมในอวกาศ — เส้นขอบฟ้า/ศูนย์สูตร: ทิศตั้งฉาก [0,0,1] · เส้นเมริเดียน: [0,1,0] หรือ [1,0,0] · วงเอียง: เช่น [0, Math.sin(i), Math.cos(i)]',
+        code: R`const v = s.view3d({ pitch: 20 });
+v.sphere(1);
+const eq = v.circle([0, 0, 0], [0, 0, 1], 1, { stroke: s.color.good });
+const mer = v.circle([0, 0, 0], [0, 1, 0], 1, { stroke: s.color.accent });
+const tilt = 23.5 * Math.PI / 180;
+const ecl = v.circle([0, 0, 0], [0, Math.sin(tilt), Math.cos(tilt)], 1, { stroke: s.color.sun });
+await s.draw(eq, 1); await s.draw(mer, 1); await s.draw(ecl, 1);` },
+      { fn: 'v.point(p, { r, fill })', desc: 'จุด/ดาว ที่ตำแหน่ง p · ย้ายด้วย v.moveTo(จุด, ตำแหน่งใหม่, วินาที)',
+        code: R`const v = s.view3d();
+v.sphere(1);
+const star = v.point(s.sph(1, 0, 10), { r: 7 });
+await s.grow(star);
+await v.moveTo(star, s.sph(1, 0, 70), 2);` },
+      { fn: 'v.line(p1, p2, opt) · v.arrow(p1, p2, opt)', desc: 'เส้น / ลูกศร 3 มิติ',
+        code: R`const v = s.view3d({ pitch: 15 });
+v.sphere(1);
+const pole = v.arrow([0, 0, -1.3], [0, 0, 1.4], { stroke: s.color.warn, width: 2.5 });
+await s.draw(pole, 1.5);
+v.text([0, 0, 1.55], 'ขั้วฟ้าเหนือ', { size: 14 });` },
+      { fn: 'v.angle(จุดยอด, ทิศ A, ทิศ B, รัศมี, opt)', desc: 'ส่วนโค้งบอกมุมระหว่างสองทิศ — ใช้แสดงมุมเงย มุมทิศ ละติจูด',
+        code: R`const v = s.view3d({ yaw: -50, pitch: 15 });
+const O = [0, 0, 0], star = s.sph(1, 40, 35), foot = s.sph(1, 40, 0);
+v.circle(O, [0, 0, 1], 1, { stroke: s.color.good });
+await s.draw(v.line(O, star, { stroke: s.color.sun }));
+await s.draw(v.line(O, foot, { stroke: s.color.muted, dash: '4 4' }));
+await s.draw(v.angle(O, foot, star, 0.4));
+v.text(s.sph(0.55, 40, 18), 'h', { color: s.color.accent, size: 20 });` },
+      { fn: 'v.polyline([[x,y,z], ...], opt)', desc: 'เส้นต่อจุด 3 มิติ (เช่น เส้นทางดาวบนท้องฟ้า เกลียว)',
+        code: R`const v = s.view3d({ pitch: 15 });
+const pts = [];
+for (let i = 0; i <= 200; i++) { const a = i / 200 * 6 * Math.PI; pts.push([Math.cos(a), Math.sin(a), -1 + i / 100]); }
+await s.draw(v.polyline(pts, { stroke: s.color.purple }), 2.5);` },
+      { fn: 'v.text(p, ข้อความ, opt) · v.tex(p, latex, opt)', desc: 'ป้ายชื่อที่ตำแหน่ง 3 มิติ (ขยับตามเวลาหมุน)',
+        code: R`const v = s.view3d();
+v.axes();
+v.tex([0.8, 0.8, 0.8], '\\vec{r}', { size: 26, color: s.color.sun });
+await s.draw(v.arrow([0, 0, 0], [0.8, 0.8, 0.8], { stroke: s.color.sun }));
+v.spin(25);` },
+      { fn: 'v.axes(ความยาว, [ชื่อแกน])', desc: 'แกน x y z',
+        code: R`const v = s.view3d();
+await s.draw(v.axes(1.2, ['ตะวันออก', 'เหนือ', 'จุดเหนือศีรษะ']), 1.5);
+await v.rotateTo({ yaw: 20 }, 2);` },
+      { fn: 'await v.rotateTo({ yaw, pitch }, วินาที) · v.spin(องศาต่อวินาที)', desc: 'หมุนมุมมองไปที่มุมใหม่ / หมุนรอบตลอด',
+        code: R`const v = s.view3d({ pitch: 10 });
+v.sphere(1);
+v.circle([0, 0, 0], [0, 0, 1], 1, { stroke: s.color.good });
+v.point(s.sph(1, 30, 40));
+await v.rotateTo({ pitch: 60 }, 1.5);
+v.spin(30);` },
+      { fn: 'v.project(p) · v.render() · รูป.at', desc: 'ขั้นสูง: project แปลงจุด 3 มิติ → [x, y, ความลึก] บนจอ · เปลี่ยน รูป.at เองแล้วเรียก v.render() เพื่อวาดใหม่',
+        code: R`const v = s.view3d();
+v.sphere(1);
+const p = v.point([1, 0, 0]);
+s.loop(t => { p.at = s.sph(1, t * 60, 30 * Math.sin(t)); v.render(); });` },
+    ],
+  },
+
+  {
+    id: 'threeobj', group: 'three', title: 'วัตถุทึบ ลูกโลก พื้นผิว',
+    items: [
+      ...THREE_OBJ,
+    ],
+  },
+
+  {
+    id: 'threecam', group: 'three', title: 'กล้อง 3 มิติ',
+    items: [
+      ...THREE_CAM,
+    ],
+  },
+
+  {
+    id: 'threefx', group: 'three', title: 'ลูกเล่นเต็มฉาก',
+    items: [
+      { fn: 'ทรงกลมท้องฟ้า: มุมเงยและมุมทิศ (3 มิติ)', desc: 'ขอบฟ้า + ดาว + มุมเงย h + มุมทิศ A แล้วหมุนดู',
+        code: R`const v = s.view3d({ scale: 130, yaw: -55, pitch: 18 });
+const O = [0, 0, 0], A = 60, h = 35;
+await s.grow(v.sphere(1));
+const horizon = v.circle(O, [0, 0, 1], 1, { stroke: s.color.good });
+await s.draw(horizon, 1.2);
+v.text(s.sph(1.15, 0, 0), 'N', { color: s.color.good });
+v.text(s.sph(1.15, 90, 0), 'E', { color: s.color.good });
+v.text([0, 0, 1.15], 'จุดเหนือศีรษะ', { size: 13, color: s.color.muted });
+const star = v.point(s.sph(1, A, h), { r: 7 });
+await s.grow(star);
+await s.draw(v.line(O, s.sph(1, A, h), { stroke: s.color.sun }));
+await s.draw(v.circle(O, [-Math.sin(A * Math.PI / 180), Math.cos(A * Math.PI / 180), 0], 1, { stroke: s.color.muted, width: 1 }), 1);
+await s.draw(v.angle(O, s.sph(1, A, 0), s.sph(1, A, h), 0.45, { stroke: s.color.accent }));
+v.text(s.sph(0.6, A, h / 2), 'h', { color: s.color.accent, size: 20 });
+await s.draw(v.angle(O, s.sph(1, 0, 0), s.sph(1, A, 0), 0.35, { stroke: s.color.purple }));
+v.text(s.sph(0.48, A / 2, 0), 'A', { color: s.color.purple, size: 20 });
+await v.rotateTo({ yaw: 20, pitch: 30 }, 3);` },
+      { fn: 'วงโคจรเอียงในอวกาศ (3 มิติ)', desc: 'ดาวเคราะห์โคจรในระนาบที่เอียง i องศา เทียบกับระนาบอ้างอิง',
+        code: R`const v = s.view3d({ scale: 110, pitch: 22 });
+const i = 30 * Math.PI / 180, n = [0, -Math.sin(i), Math.cos(i)];
+v.circle([0, 0, 0], [0, 0, 1], 1.4, { stroke: s.color.line });
+await s.grow(v.sphere(0.12, { fill: s.color.sun, stroke: 'none' }));
+await s.draw(v.circle([0, 0, 0], n, 1.2, { stroke: s.color.accent }), 1.5);
+const pl = v.point([1.2, 0, 0], { fill: s.color.text, r: 6 });
+s.loop(t => { const a = t * 1.2; pl.at = [1.2 * Math.cos(a), 1.2 * Math.sin(a) * Math.cos(i), 1.2 * Math.sin(a) * Math.sin(i)]; pl.update3d(); });
+await v.rotateTo({ yaw: 60, pitch: 10 }, 4);` },
+      ...THREE_FX,
+    ],
   },
 ];
 
@@ -1021,7 +1095,7 @@ function itemHTML(sec, it, k) {
   // it.slides = [โค้ดสไลด์ 1, โค้ดสไลด์ 2, ...] → ตัวอย่างหลายสไลด์ กดสลับดูความต่อเนื่องได้
   const codes = it.slides || [it.code];
   return `
-    <div class="g-item card" data-search="${esc((it.fn + ' ' + it.desc).toLowerCase())}">
+    <div class="g-item card" id="it-${id}">
       <div class="g-fn mono">${esc(it.fn)}</div>
       <p class="g-desc">${it.desc}</p>
       ${it.params ? `<table class="guide-table small">${it.params.map(([a, b]) => `<tr><td class="mono">${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table>` : ''}
@@ -1045,6 +1119,8 @@ function itemHTML(sec, it, k) {
     </div>`;
 }
 
+const groupHead = id => { const g = GROUPS.find(x => x.id === id); return `<div class="g-group" id="gg-${id}">${g.icon} ${g.title}</div>`; };
+
 export function guidePage(app) {
   document.body.classList.add('wide');
   const all = {};
@@ -1055,12 +1131,13 @@ export function guidePage(app) {
       <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
         <label class="muted" title="ปรับความเร็วการเล่นตัวอย่างทั้งหมด (ไม่มีผลกับโค้ด)">ความเร็ว
           <select id="g-speed"><option value="0.5">🐢 0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.5">1.5×</option></select></label>
-        <input id="g-search" placeholder="🔍 ค้นหาคำสั่ง เช่น วงกลม, เลื่อน, 3 มิติ" style="max-width:320px">
+        <button id="g-search" class="g-find" title="ค้นหาในคู่มือ (Ctrl+K)">🔍 ค้นหาในคู่มือ <small class="muted">เช่น หลุมดำ, ย้ายข้าง, fade</small> <kbd>Ctrl K</kbd></button>
       </div></div>
     <p class="muted">ทุกตัวอย่างกด <b>▶ ลองเล่น</b> ดูผลได้ทันที · <b>แตะที่โค้ดเพื่อแก้</b> (เปลี่ยนสี ตัวเลข ข้อความ) แล้วกด ▶ อีกครั้ง (คอม: Ctrl+Enter) · ใช้บนมือถือได้ ไม่บันทึกลงไฟล์ — กด ↺ คืนค่าเดิมได้เสมอ · กด <b>📋 คัดลอก</b> แล้ววางในไฟล์ฉากใน VS Code (วางภายใน <code>export default async function (s) { ... }</code>)</p>
     <div class="guide">
-      <nav class="g-toc">${SECTIONS.map(sec => `<a href="javascript:void 0" data-go="${sec.id}">${sec.title}</a>`).join('')}</nav>
-      <div class="g-body">${SECTIONS.map(sec => `
+      <nav class="g-toc">${GROUPS.map(g => `<details data-g="${g.id}"><summary>${g.icon} ${g.title}</summary>${
+        SECTIONS.filter(x => x.group === g.id).map(sec => `<a href="javascript:void 0" data-go="${sec.id}">${sec.title}</a>`).join('')}</details>`).join('')}</nav>
+      <div class="g-body">${SECTIONS.map((sec, i) => `${sec.group !== SECTIONS[i - 1]?.group ? groupHead(sec.group) : ''}
         <section class="g-sec" id="g-${sec.id}">
           <h2>${sec.title}</h2>
           ${sec.intro || ''}
@@ -1144,15 +1221,35 @@ export function guidePage(app) {
   app.querySelectorAll('[data-go]').forEach(a => a.onclick = () =>
     app.querySelector('#g-' + a.dataset.go).scrollIntoView({ behavior: 'smooth', block: 'start' }));
 
-  // ค้นหา
-  app.querySelector('#g-search').oninput = e => {
-    const q = e.target.value.trim().toLowerCase();
-    app.querySelectorAll('.g-item').forEach(it => it.hidden = q && !it.dataset.search.includes(q));
-    app.querySelectorAll('.g-sec').forEach(sec => {
-      const any = [...sec.querySelectorAll('.g-item')].some(it => !it.hidden);
-      sec.hidden = q && !any && !sec.textContent.toLowerCase().includes(q);
-    });
+  // ---------- สารบัญ: กางหมวดที่กำลังอ่านให้เอง ----------
+  const det = [...app.querySelectorAll('.g-toc details')], heads = [...app.querySelectorAll('.g-sec')];
+  const spy = () => {
+    let k = 0;
+    heads.forEach((h, i) => { if (h.getBoundingClientRect().top < 140) k = i; });
+    const sec = SECTIONS[k];
+    if (spy.last === sec.id) return;
+    spy.last = sec.id;
+    if (innerWidth > 860) det.forEach(d => { d.open = d.dataset.g === sec.group; });
+    app.querySelectorAll('[data-go]').forEach(x => x.classList.toggle('on', x.dataset.go === sec.id));
   };
+  addEventListener('scroll', spy, { passive: true });
+  spy();
+
+  // ---------- 🔍 ค้นหา (แบบเดียวกับช่องค้นหาคำสั่ง) ----------
+  const find = () => openPalette((it, mode) => {
+    if (!it) return;
+    const el = app.querySelector('#it-' + it.id) || app.querySelector('#g-' + it.id);
+    el.scrollIntoView({ block: 'start' });
+    el.classList.add('g-hit'); setTimeout(() => el.classList.remove('g-hit'), 2200);
+    if (mode === 'cmd') el.querySelector('[data-run]')?.click(); // Enter / ▶ = ไปที่ตัวอย่างแล้วเล่นเลย
+  }, {
+    rank: guideRank, count: guideIndex().length, groups: GROUPS,
+    placeholder: '🔍 ค้นหาในคู่มือ เช่น หลุมดำ, ย้ายข้าง, fade, กล้อง, คลื่น',
+    foot: 'Enter / ▶ ไปที่ตัวอย่างแล้วเล่น', use: '▶', useTitle: 'ไปที่ตัวอย่างแล้วเล่น', example: 'ไปที่หัวข้อนี้ (ยังไม่เล่น)', unit: 'หัวข้อ',
+  });
+  app.querySelector('#g-search').onclick = find;
+  const onKey = e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!document.querySelector('.palette-wrap')) find(); } };
+  addEventListener('keydown', onKey);
 
   // ความเร็วการเล่น (จำไว้ในเครื่อง) — ใช้เฉพาะหน้าคู่มือ
   const sp = app.querySelector('#g-speed');
@@ -1160,7 +1257,33 @@ export function guidePage(app) {
   animOpts.speed = +sp.value;
   sp.onchange = () => { animOpts.speed = +sp.value; localStorage.setItem('guide-speed', sp.value); };
 
-  return () => { stopScene(); animOpts.speed = 1; document.body.classList.remove('wide'); };
+  return () => { removeEventListener('scroll', spy); removeEventListener('keydown', onKey); document.querySelector('.palette-wrap')?.remove(); stopScene(); animOpts.speed = 1; document.body.classList.remove('wide'); };
+}
+
+// ---------- ดัชนีค้นหาของคู่มือ ----------
+let index = null;
+const guideIndex = () => (index ??= SECTIONS.flatMap(sec => {
+  const g = GROUPS.find(x => x.id === sec.group);
+  const base = { group: g.id, icon: g.icon, th: sec.title, insert: '', example: '' };
+  // หัวข้อที่เป็นตาราง/คำอธิบายล้วน ค้นเจอได้ด้วย
+  const self = sec.items.length ? [] : [{ ...base, id: sec.id, label: sec.title, sig: sec.title, desc: '', body: plain(sec.intro || sec.html) }];
+  return [...self, ...sec.items.map((it, k) => ({ ...base, id: `${sec.id}-${k}`, label: it.fn, sig: it.fn, desc: plain(it.desc), kw: it.kw || '', example: (it.slides || [it.code])[0] || '', body: '' }))];
+}).map(x => ({ ...x, low: x.label.toLowerCase(), kws: `${x.kw || ''} ${x.th}`.toLowerCase(), hay: `${x.label} ${x.kw || ''} ${x.th} ${x.desc} ${x.body}`.toLowerCase(), codeLow: x.example.toLowerCase() })));
+/** จัดอันดับ: ชื่อหัวข้อ > คำค้น/ชื่อหมวด > คำอธิบาย > พบในโค้ดตัวอย่าง */
+function guideRank(query, { group = '' } = {}) {
+  const q = query.toLowerCase().trim(), words = q.split(/\s+/).filter(Boolean), out = [];
+  for (const x of guideIndex()) {
+    if (group && x.group !== group) continue;
+    let score = 0;
+    for (const w of words) {
+      const p = new RegExp('(^|[\\s.·(/])' + w.replace(/[.*+?^$()|[\]{}\\]/g, '\\$&')).test(x.low);
+      const n = p ? 100 : x.low.includes(w) ? 70 : x.kws.split(' ').includes(w) ? 60 : x.kws.includes(w) ? 50 : x.hay.includes(w) ? 30 : w.length > 2 && x.codeLow.includes(w) ? 10 : 0;
+      if (!n) { score = 0; break; }
+      score += n;
+    }
+    if (score || !q) out.push([score, x]);
+  }
+  return out.sort((a, b) => b[0] - a[0]).map(x => x[1]);
 }
 
 // ใช้ตอนทดสอบ: รายการโค้ดตัวอย่างทั้งหมด
@@ -1170,7 +1293,7 @@ const plain = h => (h || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').repla
 export const guideSnippets = () => SECTIONS.flatMap(sec => sec.items.filter(it => it.code || it.slides).map(it => {
   const code = it.slides ? it.slides[0] : it.code;
   return {
-    sec: sec.title, fn: it.fn, desc: plain(it.desc), code,
+    sec: sec.title, fn: it.fn, desc: plain(it.desc), code, kw: it.kw || '',
     params: (it.params || []).map(([k, v]) => `${k} ${plain(v)}`).join(' '),
     whole: /^\s*(import|export)\s/m.test(code),
   };

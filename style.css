@@ -114,6 +114,8 @@ textarea:focus { outline: 2px solid #3a75c8; }
 .slides { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
 .stage { background: radial-gradient(circle at 60% 50%, #1b2250, #0a0d1d 75%); }
 .stage svg { display: block; width: 100%; height: auto; }
+/* เครื่องหมายราก/เส้นขีดของ KaTeX เป็น svg ข้างใน — ไม่ให้กฎข้างบนไปย่อจนหาย */
+.stage .katex svg { width: 100% !important; height: inherit !important; max-width: none !important; }
 .slide-body { padding: 18px 22px 6px; min-height: 150px; }
 .slide-body.in { animation: fadeUp .5s ease both; }
 @keyframes fadeUp { from { opacity: 0; transform: translateY(8px); } }
@@ -230,6 +232,8 @@ button.btn.edit { font-size: 1rem; }
 
 /* ---------- ตัวช่วยสร้างฉาก ---------- */
 body.wide main { max-width: 1400px; }
+/* หน้ากว้าง: เว้นที่ให้เมนูข้างเสมอ (ไม่งั้นจอ 1300-1860px เมนูจะทับเนื้อหา) */
+@media (min-width: 1300px) { body.wide main { padding-left: calc(var(--side) + 24px); } body.wide.collapsed main { padding-left: calc(var(--side-mini) + 24px); } }
 .builder { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 20px; align-items: start; margin-top: 16px; }
 .b-stage { position: sticky; top: 12px; }
 .b-wrap { cursor: crosshair; }
@@ -453,3 +457,31 @@ pre.hl .hl-line:hover { background: #2a2d2e; }
 .pal-sub { margin-top: 8px; font-size: .8rem; color: var(--muted); }
 .pal-detail pre.hl { margin: 4px 0; max-height: 34vh; overflow: auto; }
 .sug[hidden] { display: none !important; }
+
+/* คู่มือ: หมวดใหญ่ + สารบัญพับได้ + ค้นหา */
+.guide { grid-template-columns: 250px 1fr; }
+.g-toc { max-height: calc(100vh - 32px); overflow-y: auto; scrollbar-width: thin; }
+.g-toc summary { cursor: pointer; padding: 8px 10px; border-radius: 8px; font-weight: 700; list-style: none; }
+.g-toc summary::-webkit-details-marker { display: none; }
+.g-toc summary::after { content: '▸'; float: right; color: var(--muted); }
+.g-toc details[open] summary::after { content: '▾'; }
+.g-toc summary:hover { background: var(--panel); }
+.g-toc details a { display: block; margin-left: 12px; padding: 5px 10px; font-size: .9rem; border-left: 2px solid var(--line); border-radius: 0 8px 8px 0; color: var(--muted); }
+.g-toc a.on { color: var(--accent); border-left-color: var(--accent); background: var(--panel); }
+.g-group { font-size: 1.5rem; font-weight: 700; margin: 44px 0 4px; padding: 10px 16px; border-radius: 12px; background: linear-gradient(90deg, rgba(124,196,255,.2), transparent); border-left: 4px solid var(--accent); }
+.g-group:first-child { margin-top: 0; }
+.g-item { scroll-margin-top: 14px; }
+.g-hit { outline: 2px solid var(--sun); outline-offset: 2px; }
+.g-find { text-align: left; white-space: nowrap; }
+.g-find kbd { font-size: .75rem; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--muted); }
+.palette .pal-q { width: calc(100% - 20px); box-sizing: border-box; }
+.pal-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 10px 10px; }
+.pal-chips button { padding: 3px 12px; font-size: .85rem; border-radius: 99px; }
+.pal-chips button.on { background: var(--accent); color: #0b1020; }
+@media (max-width: 860px) {
+  .guide { grid-template-columns: minmax(0, 1fr); }
+  .g-toc { max-height: none; flex-flow: column; }
+  .g-find kbd { display: none; }
+  .page-head:has(.g-find) { flex-direction: column; align-items: stretch; }
+  .g-find { white-space: normal; width: 100%; }
+}
