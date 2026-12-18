@@ -11,6 +11,7 @@ import { goalPage, notesPage, noteEditPage, progressPage, onePage } from './goal
 import { me, startCloud, viewRole, setView, isStaff, unread, ROLES } from './cloud.js';
 import { gatePage, accountPage, classroomPage, joinPage, roomPage, adminPage } from './classroom.js';
 import { testPage } from './test.js';
+import { bugsPage } from './bugs.js';
 import { questionsHub, bankPage, foldersPage, folderEditPage } from './bank.js';
 import { guidePage } from './guide.js';
 import { codePage } from './code.js';
@@ -70,6 +71,7 @@ const ROUTES = [
   [/^#\/account$/,    () => accountPage(app),               'account'],
   [/^#\/admin$/,      () => adminPage(app),                 'account'],
   [/^#\/admin\/(.+)$/, uid => adminPage(app, uid),          'account'],
+  [/^#\/bugs$/,       () => bugsPage(app),                  'bugs'],
   [/^#\/eval$/,       () => evalPage(app),                  'eval'],
   [/^#\/drafts$/,     () => draftsPage(app),                'drafts'],
   [/^#\/guide$/,      () => guidePage(app),                 'guide'],
@@ -129,13 +131,14 @@ function label() {
   const t = document.querySelector('[data-nav=account]'), name = me.user ? me.name || 'บัญชีของฉัน' : 'เข้าสู่ระบบ';
   t.querySelector('.tx').textContent = name; t.title = name;
   document.querySelector('[data-nav=classroom]').classList.toggle('dot', me.rooms.some(unread));
+  document.querySelector('[data-nav=bugs]').classList.toggle('dot', me.role === 'admin' && me.bugs > 0);
 }
 const redraw = re => () => {
   label();
   if (state() !== shown) route();
   else if (re.test(location.hash) && !document.body.classList.contains('gated')) route({ keepScroll: true });
 };
-window.addEventListener('cloud-user', redraw(/^#\/(account|admin|classroom|join|eval)\b/));
+window.addEventListener('cloud-user', redraw(/^#\/(account|admin|classroom|join|eval|bugs)\b/));
 window.addEventListener('cloud-data', redraw(/^(#\/?)?$|^#\/(goal|goal\/progress|eval|folders|folders\/mine)$/));
 window.addEventListener('cloud-rooms', redraw(/^(#\/?)?$|^#\/classroom$/));
 label();

@@ -20,7 +20,7 @@ export const ROLES = { student: '🎒 นักเรียน', teacher: '🧑�
 /** สถานะปัจจุบัน · user = null คือยังไม่ได้ login · role = null คือยังโหลดข้อมูลไม่เสร็จหรือผิดพลาด (ดู error) */
 // online = คุยกับฐานข้อมูลได้แล้ว (ก่อนหน้านั้นใช้ประเภทผู้ใช้ที่จำไว้ในเครื่อง เปิดเว็บได้ทันทีแม้เน็ตหลุด)
 // local = เจ้าของคอมใช้แบบไม่ login (มีเฉพาะตอนรัน server ในเครื่อง) · guest = ข้อมูลที่ทำไว้ก่อน login ที่รอให้เลือก
-export const me = { user: null, role: null, name: '', classes: [], rooms: [], busy: false, online: false, local: false, guest: null, error: '', synced: 0, syncError: '', folderError: '', tests: [] };
+export const me = { user: null, role: null, name: '', classes: [], rooms: [], busy: false, online: false, local: false, guest: null, error: '', synced: 0, syncError: '', folderError: '', tests: [], bugs: 0 };
 /** ประเภทที่ใช้แสดงหน้าเว็บ: แอดมินสลับไปดูแบบครู/นักเรียนได้ */
 export const viewRole = () => (me.local ? 'teacher' : me.role === 'admin' ? (sessionStorage.getItem('view-as') || 'admin') : me.role);
 export function setView(role) { if (role === 'admin') sessionStorage.removeItem('view-as'); else sessionStorage.setItem('view-as', role); tell('cloud-user'); }
@@ -193,7 +193,7 @@ async function onUser(u) {
   if (closing) return;
   const before = me.user?.uid;
   if (!u) {
-    Object.assign(me, { user: null, role: null, name: '', classes: [], rooms: [], online: false, guest: null, error: '', synced: 0, syncError: '' });
+    Object.assign(me, { user: null, role: null, name: '', classes: [], rooms: [], online: false, guest: null, error: '', synced: 0, syncError: '', bugs: 0 });
     sessionStorage.removeItem('view-as');
     await locked(() => switchOwner('guest'));
     tell('cloud-user'); if (before) tell('cloud-data'); return;
@@ -220,6 +220,7 @@ export async function loadProfile() {
     Object.assign(me, { role: d.role in ROLES ? d.role : 'student', name: str(d.name, 80), classes: arr(d.classes), tests: arr(d.tests).filter(x => typeof x === 'string') });
     await checkRooms(); remember();
     me.online = true; tell('cloud-user'); sync(); refreshStd(0);
+    if (me.role === 'admin') listBugs().catch(console.error); // จุดแดงถ้ามีรายงานค้าง + ลบอันที่ครบกำหนด
   } catch (e) { console.error(e); me.error = explain(e); tell('cloud-user'); }
 }
 
@@ -418,6 +419,38 @@ export async function listUsers(email) {
 }
 export const setRole = (uid, role) => F.updateDoc(ref('users', uid), { role });
 
+// ---------- 🐞 รายงาน Debug ----------
+// bugs/<id> = { text, owner, photos: จำนวนรูป, created, fixed, fixedAt, note } ทุกคนที่ login อ่านได้ · files/p0–p4 (รูป) และ files/info (ข้อมูลเครื่อง) เห็นเฉพาะคนแจ้งกับแอดมิน
+export const BUG_DAYS = 7; // ตรงกับ firestore.rules
+const stamp = v => (typeof v?.toMillis === 'function' ? v.toMillis() : num(v));
+/** รายงานทั้งหมด ใหม่สุดก่อน · ไม่มี server คอยลบให้ → ใครเปิดก่อนก็ลบอันที่ครบกำหนดให้ */
+export async function listBugs() {
+  const s = await F.getDocs(F.query(F.collection(db, 'bugs'), F.orderBy('created', 'desc'), F.limit(100)));
+  const all = s.docs.map(d => { const x = d.data(); return { id: d.id, text: str(x.text, 3000), owner: str(x.owner, 128), photos: num(x.photos, 5), created: stamp(x.created), fixed: x.fixed === true, fixedAt: stamp(x.fixedAt), note: str(x.note, 1000) }; });
+  const old = b => b.fixed && Date.now() > b.fixedAt + BUG_DAYS * 864e5;
+  for (const b of all.filter(old)) removeBug(b).catch(console.error);
+  const list = all.filter(b => !old(b)), n = list.filter(b => !b.fixed).length;
+  if (me.role === 'admin' && n !== me.bugs) { me.bugs = n; tell('cloud-rooms'); }
+  return list;
+}
+export async function addBug(text, pics, info) {
+  const id = newId();
+  await F.setDoc(ref('bugs', id), { text, owner: me.user.uid, photos: pics.length, created: F.serverTimestamp(), fixed: false });
+  try { await Promise.all([F.setDoc(ref('bugs', id, 'files', 'info'), { data: info.slice(0, 8000) }), ...pics.map((data, i) => F.setDoc(ref('bugs', id, 'files', 'p' + i), { data }))]); }
+  catch (e) { await removeBug({ id, photos: pics.length }).catch(() => {}); throw e; } // ส่งไม่ครบ → ไม่ทิ้งของครึ่งๆ ไว้
+}
+export async function bugFiles(b) {
+  const get = async n => { const s = await F.getDoc(ref('bugs', b.id, 'files', n)); return s.exists() ? s.data().data : ''; };
+  const [info, ...pics] = await Promise.all(['info', ...Array.from({ length: b.photos }, (_, i) => 'p' + i)].map(get));
+  return { info: str(info, 8000), pics: pics.filter(p => /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(p)) };
+}
+export const fixBug = (id, fixed, note) => F.updateDoc(ref('bugs', id), { fixed, note, fixedAt: fixed ? F.serverTimestamp() : null });
+/** ลบรูปก่อน แล้วค่อยลบรายงาน (กฎใช้รายงานเช็กสิทธิ์ของรูป) */
+export async function removeBug(b) {
+  await Promise.all(['info', ...Array.from({ length: b.photos }, (_, i) => 'p' + i)].map(n => F.deleteDoc(ref('bugs', b.id, 'files', n))));
+  await F.deleteDoc(ref('bugs', b.id));
+}
+
 // ---------- ลบบัญชี ----------
 /** ลบบัญชีแล้วจะเกิดอะไรกับของที่สร้างไว้: { rooms: [ห้อง], folders: จำนวน } */
 export async function leaving() {
@@ -453,6 +486,7 @@ export async function deleteMe() {
     for (const id of me.classes) await stopTeach(id);
     for (const id of me.classes) await F.deleteDoc(ref('classes', id, 'members', u.uid));
     await wipeMine(me.tests);
+    for (const d of (await F.getDocs(F.query(F.collection(db, 'bugs'), F.where('owner', '==', u.uid)))).docs) await removeBug({ id: d.id, photos: num(d.data().photos, 5) });
     await F.deleteDoc(ref('personal', u.uid)); await F.deleteDoc(ref('progress', u.uid)); await F.deleteDoc(ref('users', u.uid));
     await locked(() => { myKeys().forEach(k => localStorage.removeItem(k)); switchOwner('guest'); localStorage.removeItem('stash:' + u.uid); localStorage.removeItem('guest-no:' + u.uid); localStorage.removeItem(CACHE(u.uid)); });
     await notesOf(u.uid).clear().catch(() => {});

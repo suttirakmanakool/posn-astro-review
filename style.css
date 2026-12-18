@@ -692,3 +692,8 @@ body.collapsed #view-bar { padding-left: calc(var(--side-mini) + 24px); } #view-
 .hist li > div { min-width: 0; flex: 1; overflow-wrap: anywhere; } .hist small { display: block; margin-top: 2px; }
 .hist details { margin-top: 6px; font-size: .92rem; } .hist summary { cursor: pointer; color: var(--accent); } .hist .note-text { padding: 8px 0; }
 .hist button { flex: none; padding: 6px 10px; }
+
+/* รายงาน Debug */
+.bug-ok { border-color: #3c9a68; } .bug-note { width: 100%; margin: 10px 0 0; } .post .row-btns { margin-top: 10px; }
+.bug-info { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .82rem; color: var(--muted); }
+#b-file { display: none !important; } #b-tools { margin-top: 14px; justify-content: flex-start; } #b-tools[hidden] { display: none; }

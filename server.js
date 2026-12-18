@@ -203,6 +203,14 @@ async function api(req, res, url) {
     return json(res, { ok: true, file: rel });
   }
 
+  // รายงาน Debug จากแถบ 🐞 (รวมเป็นไฟล์เดียว · อยู่ใน .gitignore ไม่ขึ้น GitHub)
+  if (m === 'POST' && p === '/api/debug-report') {
+    const body = await readBody(req, 1e8);
+    await fsp.mkdir(abs('debug'), { recursive: true });
+    await fsp.writeFile(abs('debug/report.html'), body);
+    return json(res, { ok: true, file: 'debug/report.html' });
+  }
+
   if (m === 'POST' && p === '/api/open') {
     const rel = q.get('path') || '';
     if (!/^(questions|lessons|scenes)\/[\w.-]+\.js$/.test(rel) || !(await exists(abs(rel)))) throw new HttpError(404, 'ไม่พบไฟล์');

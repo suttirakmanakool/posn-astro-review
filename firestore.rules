@@ -79,6 +79,36 @@ service cloud.firestore {
       allow delete: if isStaff() && (resource.data.owner == request.auth.uid || isAdmin());
     }
 
+    // 🐞 รายงาน Debug: ทุกคนที่ login แจ้งและอ่านข้อความได้ · แอดมินติ๊กว่าแก้แล้ว · แก้แล้วครบ 7 วัน ใครเปิดหน้าก็ช่วยลบให้ได้
+    match /bugs/{bid} {
+      function expired(b) { return b.fixed && request.time > b.fixedAt + duration.value(7, 'd'); }
+      allow read: if signed();
+      allow create: if signed()
+        && request.resource.data.keys().hasOnly(['text', 'owner', 'photos', 'created', 'fixed'])
+        && text(request.resource.data.text, 3000)
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.photos is int && request.resource.data.photos >= 0 && request.resource.data.photos <= 5
+        && request.resource.data.created == request.time
+        && request.resource.data.fixed == false;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['fixed', 'fixedAt', 'note'])
+        && text(request.resource.data.note, 1000)
+        && ((request.resource.data.fixed == true && request.resource.data.fixedAt == request.time)
+          || (request.resource.data.fixed == false && request.resource.data.fixedAt == null));
+      allow delete: if signed() && (resource.data.owner == request.auth.uid || expired(resource.data) || isAdmin());
+
+      // รูป (p0–p4) และข้อมูลเครื่อง (info): เห็นเฉพาะคนแจ้งกับแอดมิน
+      match /files/{f} {
+        function bug() { return get(/databases/$(database)/documents/bugs/$(bid)).data; }
+        allow get: if signed() && (bug().owner == request.auth.uid || isAdmin());
+        allow create: if signed() && bug().owner == request.auth.uid
+          && f.matches('^(p[0-4]|info)$')
+          && request.resource.data.keys().hasOnly(['data'])
+          && text(request.resource.data.data, 700000);
+        allow delete: if signed() && (bug().owner == request.auth.uid || expired(bug()) || isAdmin());
+      }
+    }
+
     // ห้องเรียน: ชื่อเอกสาร = รหัสเข้าห้อง · ต้องรู้รหัสจึงเปิดได้ ไล่ดูรายชื่อห้องทั้งหมดไม่ได้
     match /classes/{cid} {
       function room() { return get(/databases/$(database)/documents/classes/$(cid)).data; }
