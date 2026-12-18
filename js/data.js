@@ -124,7 +124,21 @@ export async function api(path, opts = {}) {
 // ประวัติการทำ (เก็บในเบราว์เซอร์ · ถ้า login จะซิงก์ขึ้นคลาวด์ด้วย ดู cloud.js)
 export const resultsChanged = () => window.dispatchEvent(new Event('results-changed'));
 const read = (k, d) => JSON.parse(localStorage.getItem(k) || JSON.stringify(d));
+/** ชื่อของรายการประวัติแต่ละอัน ใช้จำว่าลบอะไรไปแล้ว (t| = ซ่อน Test ของห้องเรียน) */
+export const goneKey = { attempt: (id, date) => `a|${id}|${date}`, act: a => `c|${a.t}|${a.id}`, exam: r => 'e|' + r.start, test: key => 't|' + key };
+const iso = d => { const t = new Date(d); return Number.isNaN(+t) ? String(d) : t.toISOString(); };
 export const store = {
+  gone: () => new Set(read('gone', [])),
+  exams: () => read('exams', []),
+  /** ทุกข้อที่เคยบันทึกผล (รวมข้อที่ไฟล์โจทย์ถูกลบไปแล้ว): [[id, [ครั้งที่ทำ]]] */
+  allAttempts: () => Object.keys(localStorage).filter(k => k.startsWith('attempts:')).map(k => [k.slice(9), read(k, []).map(a => ({ ...a, date: iso(a.date) }))]),
+  /** ลบรายการตาม goneKey ออกจากเครื่องนี้ แล้วจำไว้ให้เครื่องอื่นลบตามตอนซิงก์ */
+  forget(keys) {
+    const dead = new Set(keys), keep = (k, f) => { const all = read(k, []), left = all.filter(x => !dead.has(f(x))); if (left.length < all.length) { if (left.length) localStorage.setItem(k, JSON.stringify(left)); else localStorage.removeItem(k); } };
+    for (const k of Object.keys(localStorage)) if (k.startsWith('attempts:')) keep(k, a => goneKey.attempt(k.slice(9), iso(a.date)));
+    keep('acts', goneKey.act); keep('exams', goneKey.exam);
+    localStorage.setItem('gone', JSON.stringify([...new Set([...store.gone(), ...dead])])); resultsChanged();
+  },
   attempts: id => read('attempts:' + id, []),
   addAttempt(id, a) { localStorage.setItem('attempts:' + id, JSON.stringify([...store.attempts(id), a])); resultsChanged(); },
   // ทุกครั้งที่ส่งคำตอบ (แม้ไม่ได้ให้คะแนนตัวเอง): { t: เวลา, id, hints: จำนวนคำใบ้ที่ขอ }

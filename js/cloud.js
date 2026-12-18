@@ -3,7 +3,7 @@
 // · ค่าใน CONFIG เปิดเผยได้ (ไม่ใช่รหัสลับ) ตัวที่ป้องกันข้อมูลคือไฟล์ firestore.rules
 import { AXES } from './radar.js';
 import { notesOf } from './notes.js';
-import { setCloudFolders } from './data.js';
+import { setCloudFolders, goneKey } from './data.js';
 import { removeAllTests, wipeMine } from './testdata.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/12.8.0/';
@@ -41,7 +41,7 @@ export function explain(e) {
 
 // ---------- ผลในเครื่อง แยกตามเจ้าของ ----------
 // เครื่องเดียวใช้หลายคนได้: ผลของคนที่ไม่ได้ login อยู่ถูกเก็บพักไว้ใน 'stash:<uid>' ไม่ปนกัน
-const MINE = /^(attempts:|draft:|lesson-seen:|post-seen:|test:)|^(acts|exams|exam|drafts|stars|myfolders|test-on)$/;
+const MINE = /^(attempts:|draft:|lesson-seen:|post-seen:|test:)|^(acts|exams|exam|drafts|stars|myfolders|test-on|gone)$/;
 export const owner = () => localStorage.getItem('cloud-owner') || 'guest';
 export const examOn = () => !!localStorage.getItem('exam');
 const parse = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
@@ -99,28 +99,29 @@ const cleanExam = r => {
   return { ...(r.key ? { key: str(r.key, 200) } : {}), folder: str(r.folder, 200), ids, titles: pick(r.titles, ids, v => str(v, 300)), start: num(r.start, 8e15), limit: num(r.limit, 600), answers: pick(r.answers, ids, v => str(v, 20000)),
     spent: pick(r.spent, ids, v => num(v, 1e7)), used: num(r.used, 1e7), reason: r.reason === 'time' ? 'time' : 'sent', evaluated: arr(r.evaluated).filter(i => ids.includes(i)) };
 };
-/** ผลหนึ่งชุด = { attempts: Map(id → [ครั้งที่ทำ]), acts: [], exams: [] } */
-function tidy(at, acts, exams) {
-  const m = new Map();
+/** ผลหนึ่งชุด = { attempts: Map(id → [ครั้งที่ทำ]), acts: [], exams: [], gone: [] }
+ *  gone = รายการที่ลบแล้ว (goneKey ใน data.js) จำไว้เพื่อไม่ให้เครื่องอื่นที่ยังมีของเดิมเอากลับมา */
+function tidy(at, acts, exams, gone) {
+  const m = new Map(), dead = new Set(arr(gone).filter(k => typeof k === 'string' && /^[acet]\|/.test(k) && k.length < 300));
   for (const [id, list] of at) {
     const by = new Map();
-    for (const a of arr(list).map(cleanAttempt)) if (a && !(by.get(a.date)?.answer && !a.answer)) by.set(a.date, a);
+    for (const a of arr(list).map(cleanAttempt)) if (a && !dead.has(goneKey.attempt(id, a.date)) && !(by.get(a.date)?.answer && !a.answer)) by.set(a.date, a);
     if (by.size) m.set(str(id, 200), [...by.values()].sort((a, b) => a.date.localeCompare(b.date)));
   }
-  const ac = new Map(arr(acts).map(cleanAct).filter(a => a.t && a.id).map(a => [a.t + ' ' + a.id, a]));
+  const ac = new Map(arr(acts).map(cleanAct).filter(a => a.t && a.id && !dead.has(goneKey.act(a))).map(a => [a.t + ' ' + a.id, a]));
   const ex = new Map();
-  for (const r of arr(exams).map(cleanExam).filter(r => r.start && r.ids.length)) {
+  for (const r of arr(exams).map(cleanExam).filter(r => r.start && r.ids.length && !dead.has(goneKey.exam(r)))) {
     const o = ex.get(r.start), best = o && Object.keys(o.answers).length >= Object.keys(r.answers).length ? o : r;
     ex.set(r.start, o ? { ...best, evaluated: r.ids.filter(i => o.evaluated.includes(i) || r.evaluated.includes(i)) } : r);
   }
-  return { attempts: new Map([...m].sort(([a], [b]) => (a < b ? -1 : 1))), acts: [...ac.values()].sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1)), exams: [...ex.values()].sort((a, b) => b.start - a.start).slice(0, 50) };
+  return { attempts: new Map([...m].sort(([a], [b]) => (a < b ? -1 : 1))), acts: [...ac.values()].sort((a, b) => a.t - b.t || (a.id < b.id ? -1 : 1)), exams: [...ex.values()].sort((a, b) => b.start - a.start).slice(0, 50), gone: [...dead].sort() };
 }
 const collect = (get = k => localStorage.getItem(k), keys = myKeys()) =>
-  tidy(keys.filter(k => k.startsWith('attempts:')).map(k => [k.slice(9), parse(get(k), [])]), parse(get('acts'), []), parse(get('exams'), []));
-const unpack = json => { const j = obj(parse(json, {})); return tidy(Object.entries(obj(j.attempts)), j.acts, j.exams); };
+  tidy(keys.filter(k => k.startsWith('attempts:')).map(k => [k.slice(9), parse(get(k), [])]), parse(get('acts'), []), parse(get('exams'), []), parse(get('gone'), []));
+const unpack = json => { const j = obj(parse(json, {})); return tidy(Object.entries(obj(j.attempts)), j.acts, j.exams, j.gone); };
 const merge = (a, b) => {
   const at = new Map(a.attempts); for (const [id, l] of b.attempts) at.set(id, [...(at.get(id) || []), ...l]);
-  return tidy(at, [...a.acts, ...b.acts], [...a.exams, ...b.exams]);
+  return tidy(at, [...a.acts, ...b.acts], [...a.exams, ...b.exams], [...a.gone, ...b.gone]);
 };
 /** แฟ้มของฉัน: แฟ้มเดียวกันจากหลายเครื่อง → ใช้อันที่แก้ล่าสุด */
 function tidyFolders(list) {
@@ -134,9 +135,9 @@ function tidyFolders(list) {
 const localFolders = () => parse(localStorage.getItem('myfolders'), []);
 /** เอกสารหนึ่งใบเก็บได้ 1 MB → ถ้าเกิน ตัดข้อความคำตอบเก่าสุดออกก่อน (คะแนนและวันที่ยังอยู่ครบ) */
 function pack(d) {
-  const size = s => new Blob([s]).size, make = () => JSON.stringify({ attempts: Object.fromEntries(d.attempts), acts: d.acts, exams: d.exams });
+  const size = s => new Blob([s]).size, make = () => JSON.stringify({ attempts: Object.fromEntries(d.attempts), acts: d.acts, exams: d.exams, ...(d.gone.length ? { gone: d.gone } : {}) });
   let json = make(); if (size(json) < 9e5) return json;
-  d = { attempts: new Map([...d.attempts].map(([id, l]) => [id, l.map(a => ({ ...a }))])), acts: d.acts.slice(-8000), exams: d.exams.map(r => ({ ...r })) };
+  d = { attempts: new Map([...d.attempts].map(([id, l]) => [id, l.map(a => ({ ...a }))])), acts: d.acts.slice(-8000), exams: d.exams.map(r => ({ ...r })), gone: d.gone };
   const old = [...[...d.attempts.values()].flat().map(a => [Date.parse(a.date), () => { a.answer = ''; }]), ...d.exams.map(r => [r.start, () => { r.answers = {}; }])].sort((a, b) => a[0] - b[0]);
   while (size(json) >= 9e5 && old.length) { old.splice(0, Math.ceil(old.length / 10)).forEach(([, cut]) => cut()); json = make(); }
   return json;
@@ -144,9 +145,10 @@ function pack(d) {
 /** เขียนผลที่รวมแล้วลงเครื่อง · คืน true ถ้ามีอะไรเปลี่ยน */
 function apply(d) {
   let hit = false;
-  const put = (k, v) => { const s = JSON.stringify(v); if (v.length && localStorage.getItem(k) !== s) { localStorage.setItem(k, s); hit = true; } };
+  const put = (k, v) => { const s = JSON.stringify(v); if ((v.length || localStorage.getItem(k)) && localStorage.getItem(k) !== s) { localStorage.setItem(k, s); hit = true; } };
   for (const [id, l] of d.attempts) put('attempts:' + id, l);
-  put('acts', d.acts); put('exams', d.exams);
+  put('acts', d.acts); put('exams', d.exams); put('gone', d.gone);
+  if (d.gone.length) for (const k of myKeys()) if (k.startsWith('attempts:') && !d.attempts.has(k.slice(9))) { localStorage.removeItem(k); hit = true; } // ลบจากเครื่องอื่นจนหมดข้อ
   return hit;
 }
 

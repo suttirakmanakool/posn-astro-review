@@ -135,7 +135,7 @@ const redraw = re => () => {
   if (state() !== shown) route();
   else if (re.test(location.hash) && !document.body.classList.contains('gated')) route({ keepScroll: true });
 };
-window.addEventListener('cloud-user', redraw(/^#\/(account|admin|classroom|join)\b/));
+window.addEventListener('cloud-user', redraw(/^#\/(account|admin|classroom|join|eval)\b/));
 window.addEventListener('cloud-data', redraw(/^(#\/?)?$|^#\/(goal|goal\/progress|eval|folders|folders\/mine)$/));
 window.addEventListener('cloud-rooms', redraw(/^(#\/?)?$|^#\/classroom$/));
 label();

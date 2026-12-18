@@ -62,6 +62,18 @@ export async function removeAllTests(cid) { for (const d of await list(cid)) awa
 /** ลบบัญชี: ลบงานและคะแนนของฉันทุก Test (เรียกหลังออกจากห้องแล้ว — กฎไม่ให้คนที่ยังอยู่ในห้องลบงานเพื่อเริ่มใหม่) */
 export async function wipeMine(tests) { for (const x of tests) { const [c, t] = x.split('/'); if (c && t) await wipe(c, t, me.user.uid); } }
 
+/** Test ทั้งหมดที่ฉันทำหรือได้คะแนนแล้ว (รวมที่ส่งกระดาษ และห้องที่ออกมาแล้ว ซึ่ง test = null) */
+export async function myTests() {
+  const found = new Map(), keys = new Set(me.tests);
+  await Promise.all(me.classes.map(async c => { try { for (const t of await listTests(c)) { keys.add(`${c}/${t.id}`); found.set(`${c}/${t.id}`, t); } } catch (e) { if (!denied(e)) throw e; } }));
+  const all = await Promise.all([...keys].map(async key => {
+    const [c, t] = key.split('/'); if (!c || !t) return null;
+    const [work, g] = await Promise.all([getWork(c, t), getGrade(c, t)]), grade = g?.released ? g : null;
+    return work || grade ? { key, test: found.get(key) || null, work, grade, t: work?.start || grade.updated } : null;
+  }));
+  return all.filter(Boolean);
+}
+
 // ---------- งานของนักเรียน ----------
 export const getWork = (cid, tid, uid = me.user.uid) => read(ref(cid, tid, 'answers', uid), toWork);
 export const listWork = async (cid, tid) => (await list(cid, tid, 'answers')).map(toWork);

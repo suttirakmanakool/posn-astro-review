@@ -684,3 +684,11 @@ body.collapsed #view-bar { padding-left: calc(var(--side-mini) + 24px); } #view-
 .t-q input[type=file] { display: none; } .pic-add { margin-top: 10px; } .pics .note-img img { max-height: 70vh; }
 .score { margin-top: 14px; } .sc-row { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; padding: 4px 0; } .sc-row .seg button { padding: 6px 13px; font-variant-numeric: tabular-nums; } .sc-all { color: var(--muted); border-bottom: 1px dashed var(--line); padding-bottom: 8px; margin-bottom: 4px; }
 .seg button:disabled { opacity: .7; } .big-score { font-size: 1.8rem; color: var(--good); } .work h3, .card h3 { margin: 18px 0 8px; font-size: 1.05rem; } .eval .radar svg { overflow: visible; }
+
+/* ประวัติการทำโจทย์ (หน้าประเมิน) */
+.hist-chips { padding: 0 0 12px; }
+.hist { list-style: none; padding: 0; margin: 0 0 14px; }
+.hist li { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 10px 2px; border-bottom: 1px solid var(--line); }
+.hist li > div { min-width: 0; flex: 1; overflow-wrap: anywhere; } .hist small { display: block; margin-top: 2px; }
+.hist details { margin-top: 6px; font-size: .92rem; } .hist summary { cursor: pointer; color: var(--accent); } .hist .note-text { padding: 8px 0; }
+.hist button { flex: none; padding: 6px 10px; }
