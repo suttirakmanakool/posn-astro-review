@@ -222,6 +222,12 @@ export function createStage(svg, { from = null } = {}) {
       r.setAttribute('width', w); // ("width" ใน o = ความหนาเส้น)
       return r;
     },
+    /** รูปภาพ กึ่งกลางที่ (x, y) กว้าง w สูง h · ตัวอย่าง: s.image('questions/images/q1.jpg', 320, 180, 300, 200) */
+    image(src, x, y, w = 320, h = 200, o = {}) {
+      const e = s.add('image', { href: src, x: x - w / 2, y: y - h / 2, height: h, ...o });
+      e.setAttribute('width', w); // ("width" ใน o = ความหนาเส้น)
+      return e;
+    },
     /** เส้นตรงจาก (x1, y1) ไป (x2, y2) */
     line: (x1, y1, x2, y2, o = {}) => s.add('line', { x1, y1, x2, y2, stroke: color.text, width: 2, cap: 'round', ...o }),
     /** ลูกศรจาก (x1, y1) ชี้ไป (x2, y2) */
@@ -347,11 +353,12 @@ export function createStage(svg, { from = null } = {}) {
 
     // ======================= เคลื่อนไหว =======================
     /** แสดงทันที */
-    show(el) { el.style.opacity = 1; return el; },
+    show(el) { el.__out = false; el.style.opacity = 1; return el; },
     /** ซ่อนทันที */
     hide(el) { if (!isIntro(el)) el.style.opacity = 0; return el; },
     /** ค่อยๆ ปรากฏ */
     fadeIn(el, dur = 0.6) {
+      el.__out = false;
       if (isIntro(el)) {
         const o0 = parseFloat(el.style.opacity);
         if (!(o0 < 0.99)) return skip(el);
@@ -363,6 +370,7 @@ export function createStage(svg, { from = null } = {}) {
     /** ค่อยๆ จางหาย */
     fadeOut(el, dur = 0.5) {
       const o0 = +(el.style.opacity || 1);
+      el.__out = true; // หยุดกะพริบ (s.pulse) ด้วย
       return s.tween(dur, t => el.style.opacity = o0 * (1 - t));
     },
     /** เขียนขึ้นมา: จางเข้า + ลอยขึ้นเล็กน้อย (เหมาะกับข้อความ/สมการ) */
@@ -415,7 +423,7 @@ export function createStage(svg, { from = null } = {}) {
     },
     /** กะพริบ/เต้นเป็นจังหวะ (วนตลอด ไม่ต้อง await) */
     pulse(el, period = 1.2) {
-      s.loop(t => el.style.opacity = 0.55 + 0.45 * Math.cos(2 * Math.PI * t / period));
+      s.loop(t => { if (!el.__out) el.style.opacity = 0.55 + 0.45 * Math.cos(2 * Math.PI * t / period); });
     },
     /** เปลี่ยนสี (ใช้ได้กับทุกรูป เปลี่ยนทั้งสีพื้นและสีเส้น) · ตัวอย่าง: await s.recolor(c, s.color.warn) */
     recolor(el, c, dur = 0.5) {

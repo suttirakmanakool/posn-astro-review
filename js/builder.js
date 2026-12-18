@@ -1,240 +1,14 @@
 // 🎨 ตัวช่วยสร้างฉากภาพเคลื่อนไหวแบบไม่ต้องเขียนโค้ด
-// เลือกคำสั่งทีละบรรทัด → ตัวช่วยเขียนโค้ดเป็นไฟล์ scenes/<ชื่อ>.js ให้
-// ข้อมูลของตัวช่วยเก็บเป็นคอมเมนต์ "// @builder {...}" ในไฟล์ เพื่อเปิดกลับมาแก้ได้
+// เลือกบล็อกทีละอัน → ได้โค้ดเป็นไฟล์ scenes/<ชื่อ>.js · สลับไปแก้เป็นโค้ดแล้วสลับกลับมาได้
+// รายการบล็อกและการแปลงโค้ด↔บล็อกอยู่ใน blocks.js · ไฟล์นี้คือหน้าตาและการใช้งาน
 import { api, isDev } from './data.js';
 import { draftBar, draftKey, takeOpenDraft } from './drafts.js';
 import { esc, tex, toast } from './util.js';
-import { playScene, stopScene, sceneList } from './scenes.js';
-import { highlight } from './highlight.js';
-
-// ---------------------------------------------------------------- ตัวเลือก
-const COLORS = {
-  text: '⚪ ขาว', accent: '🔵 ฟ้า', sun: '🟡 เหลือง', good: '🟢 เขียว',
-  warn: '🔴 แดง', purple: '🟣 ม่วง', muted: '⚫ เทา', line: '🔷 น้ำเงิน',
-};
-const APPEAR = { none: 'ขึ้นทันที', fadeIn: 'ค่อยๆ ปรากฏ', grow: 'ขยายขึ้นมา', draw: 'ลากเส้น', write: 'เขียนขึ้นมา' };
-const GROUPS = { draw: '✏️ วาด', astro: '🌌 ดาราศาสตร์', graph: '📈 กราฟ', anim: '🎬 เคลื่อนไหว', time: '⏱ เวลา' };
-
-// ---------------------------------------------------------------- ตัวช่วยเขียนโค้ด
-const N = v => (Number.isFinite(+v) ? +v : 0);
-const S = v => JSON.stringify(String(v ?? ''));
-const col = k => `s.color.${k in COLORS ? k : 'text'}`;
-const appearCode = (a, o, sec) => ({ fadeIn: `s.fadeIn(${o}, ${sec})`, grow: `s.grow(${o}, ${sec})`, draw: `s.draw(${o}, ${sec})`, write: `s.write(${o}, ${sec})` })[a] || null;
-
-// ฟิลด์ที่ใช้บ่อย
-const f = {
-  name: d => ({ k: 'name', label: 'ตั้งชื่อ (ไว้เลือกตอนสั่งให้เคลื่อนไหว)', t: 'text', d, wide: true }),
-  x: (d = 320, k = 'x', label = 'x (ซ้าย→ขวา)') => ({ k, label, t: 'num', d }),
-  y: (d = 180, k = 'y', label = 'y (บน→ล่าง)') => ({ k, label, t: 'num', d }),
-  color: (d = 'text') => ({ k: 'color', label: 'สี', t: 'color', d }),
-  appear: (d = 'grow', only) => ({ k: 'appear', label: 'วิธีปรากฏ', t: 'sel', d, opts: only ? Object.fromEntries(only.map(o => [o, APPEAR[o]])) : APPEAR }),
-  sec: (d = 0.8, label = 'ใช้เวลา (วินาที)') => ({ k: 'sec', label, t: 'num', d, step: 0.1 }),
-  obj: (kinds, label = 'วัตถุ') => ({ k: 'obj', label, t: 'obj', kinds }),
-};
-
-// ---------------------------------------------------------------- รายการคำสั่ง
-// kind = ชนิดของวัตถุที่สร้าง (ใช้เลือกในคำสั่งเคลื่อนไหว) · pt = ช่องตำแหน่งที่คลิกบนภาพแล้วใส่ให้
-const CMDS = {
-  stars: {
-    group: 'astro', icon: '✨', label: 'ดาวพื้นหลัง',
-    fields: [{ k: 'n', label: 'จำนวนดาว', t: 'num', d: 70 }],
-    code: v => ({ setup: [`s.stars(${N(v.n)});`] }),
-  },
-  star: {
-    group: 'astro', icon: '🌟', label: 'ดาวฤกษ์ (มีแสงเรือง)', kind: 'shape', pt: [['x', 'y']],
-    fields: [f.name('ดาว'), f.x(), f.y(), { k: 'r', label: 'รัศมี', t: 'num', d: 14 }, f.color('sun'), f.appear('grow'), f.sec(0.6)],
-    code: (v, o) => ({ setup: [`const ${o} = s.star(${N(v.x)}, ${N(v.y)}, ${N(v.r)}, { color: ${col(v.color)} });`], anim: appearCode(v.appear, o, N(v.sec)) }),
-  },
-  orbit: {
-    group: 'astro', icon: '🪐', label: 'วงโคจรวงรี + ดาวเคราะห์', pt: [['x', 'y']],
-    fields: [
-      f.x(300, 'x', 'ศูนย์กลาง x'), f.y(180, 'y', 'ศูนย์กลาง y'),
-      { k: 'a', label: 'กึ่งแกนเอก (พิกเซล)', t: 'num', d: 210 },
-      { k: 'e', label: 'ความรี 0–0.9', t: 'num', d: 0.6, step: 0.05 },
-      { k: 'label', label: 'ชื่อดาวกลาง', t: 'text', d: 'ดวงอาทิตย์' },
-      { k: 'moving', label: 'ดาวเคราะห์โคจร', t: 'bool', d: true },
-      { k: 'period', label: 'โคจรรอบละ (วินาที)', t: 'num', d: 6 },
-      f.appear('draw', ['none', 'draw']), f.sec(1.4),
-    ],
-    code: (v, o) => {
-      const e = Math.min(Math.max(N(v.e), 0), 0.95);
-      const setup = [`const ${o} = s.orbit({ cx: ${N(v.x)}, cy: ${N(v.y)}, a: ${N(v.a)}, e: ${e}, label: ${S(v.label)} });`];
-      const show = v.appear === 'draw';
-      if (v.moving) {
-        if (show) setup.push(`s.hide(${o}.ast);`);
-        setup.push(`s.loop(t => ${o}.place(${o}.ast, t / ${N(v.period) || 6})); // โคจรตลอด`);
-      } else setup.push(`${o}.ast.remove();`);
-      const sec = N(v.sec);
-      return { setup, anim: show ? `s.all(s.draw(${o}.path, ${sec}), s.grow(${o}.sun), s.fadeIn(${o}.glow, ${sec})${v.moving ? `, s.fadeIn(${o}.ast, ${sec})` : ''})` : null };
-    },
-  },
-  circle: {
-    group: 'draw', icon: '⚪', label: 'วงกลม', kind: 'shape', pt: [['x', 'y']],
-    fields: [f.name('วงกลม'), f.x(), f.y(), { k: 'r', label: 'รัศมี', t: 'num', d: 20 }, f.color('accent'),
-      { k: 'style', label: 'แบบ', t: 'sel', d: 'fill', opts: { fill: 'ทึบ', outline: 'เส้นขอบ' } }, f.appear('grow'), f.sec(0.6)],
-    code: (v, o) => ({
-      setup: [`const ${o} = s.circle(${N(v.x)}, ${N(v.y)}, ${N(v.r)}, ${v.style === 'outline' ? `{ fill: 'none', stroke: ${col(v.color)}, width: 2 }` : `{ fill: ${col(v.color)} }`});`],
-      anim: appearCode(v.appear, o, N(v.sec)),
-    }),
-  },
-  ellipse: {
-    group: 'draw', icon: '⬭', label: 'วงรี', kind: 'shape', pt: [['x', 'y']],
-    fields: [f.name('วงรี'), f.x(), f.y(), { k: 'rx', label: 'รัศมีแนวนอน', t: 'num', d: 150 }, { k: 'ry', label: 'รัศมีแนวตั้ง', t: 'num', d: 90 },
-      f.color('line'), { k: 'dashed', label: 'เส้นประ', t: 'bool', d: false }, f.appear('draw'), f.sec(1.2)],
-    code: (v, o) => ({
-      setup: [`const ${o} = s.ellipse(${N(v.x)}, ${N(v.y)}, ${N(v.rx)}, ${N(v.ry)}, { stroke: ${col(v.color)}${v.dashed ? ", dash: '6 6'" : ''} });`],
-      anim: appearCode(v.appear, o, N(v.sec)),
-    }),
-  },
-  line: {
-    group: 'draw', icon: '📏', label: 'เส้นตรง / ลูกศร', kind: 'shape', pt: [['x1', 'y1'], ['x2', 'y2']],
-    fields: [f.name('เส้น'), f.x(160, 'x1', 'จุดเริ่ม x'), f.y(180, 'y1', 'จุดเริ่ม y'), f.x(480, 'x2', 'จุดปลาย x'), f.y(180, 'y2', 'จุดปลาย y'),
-      f.color('text'), { k: 'w', label: 'ความหนา', t: 'num', d: 2 },
-      { k: 'arrow', label: 'มีหัวลูกศร', t: 'bool', d: false }, { k: 'dashed', label: 'เส้นประ', t: 'bool', d: false }, f.appear('draw'), f.sec(0.8)],
-    code: (v, o) => ({
-      setup: [`const ${o} = s.${v.arrow ? 'arrow' : 'line'}(${N(v.x1)}, ${N(v.y1)}, ${N(v.x2)}, ${N(v.y2)}, { stroke: ${col(v.color)}, width: ${N(v.w) || 2}${v.dashed ? ", dash: '6 6'" : ''} });`],
-      anim: appearCode(v.appear, o, N(v.sec)),
-    }),
-  },
-  rect: {
-    group: 'draw', icon: '▭', label: 'สี่เหลี่ยม', kind: 'shape', pt: [['x', 'y']],
-    fields: [f.name('กรอบ'), f.x(220, 'x', 'มุมซ้ายบน x'), f.y(120, 'y', 'มุมซ้ายบน y'), { k: 'w', label: 'กว้าง', t: 'num', d: 200 }, { k: 'h', label: 'สูง', t: 'num', d: 120 },
-      f.color('line'), f.appear('draw'), f.sec(0.8)],
-    code: (v, o) => ({ setup: [`const ${o} = s.rect(${N(v.x)}, ${N(v.y)}, ${N(v.w)}, ${N(v.h)}, { stroke: ${col(v.color)} });`], anim: appearCode(v.appear, o, N(v.sec)) }),
-  },
-  text: {
-    group: 'draw', icon: '🔤', label: 'ข้อความ', kind: 'text', pt: [['x', 'y']],
-    fields: [{ k: 'text', label: 'ข้อความ', t: 'text', d: 'ข้อความ', wide: true }, f.name('ข้อความ'), f.x(320, 'x', 'กึ่งกลาง x'), f.y(300, 'y', 'กึ่งกลาง y'),
-      { k: 'size', label: 'ขนาดตัวอักษร', t: 'num', d: 20 }, f.color('text'), f.appear('write'), f.sec(0.8)],
-    code: (v, o) => ({ setup: [`const ${o} = s.text(${N(v.x)}, ${N(v.y)}, ${S(v.text)}, { size: ${N(v.size)}, color: ${col(v.color)} });`], anim: appearCode(v.appear, o, N(v.sec)) }),
-  },
-  tex: {
-    group: 'draw', icon: '∑', label: 'สมการ (LaTeX)', kind: 'tex', pt: [['x', 'y']],
-    fields: [{ k: 'latex', label: 'สมการ', t: 'tex', d: 'T^2 = a^3', wide: true }, f.name('สมการ'), f.x(320, 'x', 'กึ่งกลาง x'), f.y(60, 'y', 'กึ่งกลาง y'),
-      { k: 'size', label: 'ขนาด', t: 'num', d: 28 }, f.color('text'), f.appear('write'), f.sec(0.8)],
-    code: (v, o) => ({ setup: [`const ${o} = s.tex(${N(v.x)}, ${N(v.y)}, ${S(v.latex)}, { size: ${N(v.size)}, color: ${col(v.color)} });`], anim: appearCode(v.appear, o, N(v.sec)) }),
-  },
-  axes: {
-    group: 'graph', icon: '📐', label: 'แกน x-y', kind: 'shape',
-    fields: [f.name('แกน'), { k: 'xl', label: 'ชื่อแกน x', t: 'text', d: 'x' }, { k: 'yl', label: 'ชื่อแกน y', t: 'text', d: 'y' }, f.appear('fadeIn', ['none', 'fadeIn']), f.sec(0.6)],
-    code: (v, o) => ({ setup: [`const ${o} = s.axes({ xLabel: ${S(v.xl)}, yLabel: ${S(v.yl)} });`], anim: appearCode(v.appear, o, N(v.sec)) }),
-  },
-  plot: {
-    group: 'graph', icon: '〰️', label: 'กราฟฟังก์ชัน y = f(x)', kind: 'shape',
-    fields: [{ k: 'expr', label: 'y = (ใช้ * คูณ, ^ ยกกำลัง, sin cos sqrt log10 exp PI)', t: 'text', d: 'x^2', wide: true, mono: true }, f.name('กราฟ'),
-      { k: 'x0', label: 'x ต่ำสุด', t: 'num', d: 0 }, { k: 'x1', label: 'x สูงสุด', t: 'num', d: 3 },
-      { k: 'y0', label: 'y ต่ำสุด', t: 'num', d: 0 }, { k: 'y1', label: 'y สูงสุด', t: 'num', d: 9 },
-      f.color('accent'), f.appear('draw', ['none', 'draw', 'fadeIn']), f.sec(1.5)],
-    code: (v, o) => {
-      const expr = String(v.expr || '0').replace(/\^/g, '**').replace(/[;{}`]/g, '');
-      return {
-        setup: [`const ${o} = s.plot(x => { const { sin, cos, tan, sqrt, log, log10, exp, abs, pow, PI } = Math; return ${expr}; },`,
-          `  { x: [${N(v.x0)}, ${N(v.x1)}], y: [${N(v.y0)}, ${N(v.y1)}], stroke: ${col(v.color)} });`],
-        anim: appearCode(v.appear, o, N(v.sec)),
-      };
-    },
-  },
-
-  // ----- เคลื่อนไหววัตถุที่สร้างไว้แล้ว -----
-  moveTo: {
-    group: 'anim', icon: '➡️', label: 'เลื่อนไปที่', pt: [['x', 'y']],
-    fields: [f.obj(['shape', 'text', 'tex']), f.x(480, 'x', 'ไปที่ x'), f.y(180, 'y', 'ไปที่ y'), f.sec(1)],
-    code: (v, o, c) => ({ setup: [], anim: `s.moveTo(${c.ref(v.obj)}, ${N(v.x)}, ${N(v.y)}, ${N(v.sec)})` }),
-  },
-  revolve: {
-    group: 'anim', icon: '🔄', label: 'โคจรเป็นวงกลมรอบจุด (วนตลอด)', pt: [['x', 'y']],
-    fields: [f.obj(['shape', 'text', 'tex']), f.x(320, 'x', 'จุดศูนย์กลาง x'), f.y(180, 'y', 'จุดศูนย์กลาง y'),
-      { k: 'r', label: 'รัศมี', t: 'num', d: 120 }, { k: 'period', label: 'รอบละ (วินาที)', t: 'num', d: 4 }],
-    code: (v, o, c) => ({ setup: [`s.revolve(${c.ref(v.obj)}, ${N(v.x)}, ${N(v.y)}, ${N(v.r)}, ${N(v.period) || 4});`] }),
-  },
-  fadeOut: {
-    group: 'anim', icon: '🌫️', label: 'จางหาย',
-    fields: [f.obj(['shape', 'text', 'tex']), f.sec(0.5)],
-    code: (v, o, c) => ({ setup: [], anim: `s.fadeOut(${c.ref(v.obj)}, ${N(v.sec)})` }),
-  },
-  fadeIn: {
-    group: 'anim', icon: '🌤️', label: 'ปรากฏอีกครั้ง',
-    fields: [f.obj(['shape', 'text', 'tex']), f.sec(0.6)],
-    code: (v, o, c) => ({ setup: [], anim: `s.fadeIn(${c.ref(v.obj)}, ${N(v.sec)})` }),
-  },
-  recolor: {
-    group: 'anim', icon: '🎨', label: 'เปลี่ยนสี',
-    fields: [f.obj(['shape', 'text', 'tex']), f.color('warn'), f.sec(0.5)],
-    code: (v, o, c) => ({ setup: [], anim: `s.recolor(${c.ref(v.obj)}, ${col(v.color)}, ${N(v.sec)})` }),
-  },
-  pulse: {
-    group: 'anim', icon: '💓', label: 'กะพริบ (วนตลอด)',
-    fields: [f.obj(['shape', 'text', 'tex']), { k: 'period', label: 'จังหวะละ (วินาที)', t: 'num', d: 1.2, step: 0.1 }],
-    code: (v, o, c) => ({ setup: [`s.pulse(${c.ref(v.obj)}, ${N(v.period) || 1.2});`] }),
-  },
-  retex: {
-    group: 'anim', icon: '🔁', label: 'เปลี่ยนสมการ',
-    fields: [f.obj(['tex'], 'สมการ'), { k: 'latex', label: 'สมการใหม่', t: 'tex', d: 'T = 8\\ \\text{ปี}', wide: true }, f.sec(0.6)],
-    code: (v, o, c) => ({ setup: [], anim: `s.retex(${c.ref(v.obj)}, ${S(v.latex)}, ${N(v.sec)})` }),
-  },
-  count: {
-    group: 'anim', icon: '🔢', label: 'ตัวเลขวิ่ง',
-    fields: [f.obj(['text'], 'ข้อความ'), { k: 'fmt', label: 'รูปแบบ ({v} = ตัวเลข)', t: 'text', d: 't = {v} ปี', wide: true },
-      { k: 'from', label: 'จาก', t: 'num', d: 0 }, { k: 'to', label: 'ถึง', t: 'num', d: 8 },
-      { k: 'dec', label: 'ทศนิยม (ตำแหน่ง)', t: 'num', d: 1 }, f.sec(1.5)],
-    code: (v, o, c) => {
-      const [pre, post = ''] = String(v.fmt || '{v}').split('{v}');
-      return { setup: [], anim: `s.count(${c.ref(v.obj)}, ${N(v.from)}, ${N(v.to)}, ${N(v.sec)}, v => ${S(pre)} + v.toFixed(${Math.max(0, Math.min(6, N(v.dec)))}) + ${S(post)})` };
-    },
-  },
-  wait: {
-    group: 'time', icon: '⏸️', label: 'รอ',
-    fields: [f.sec(1, 'รอ (วินาที)')],
-    code: v => ({ setup: [], anim: `s.wait(${N(v.sec)})` }),
-  },
-};
-
-// ---------------------------------------------------------------- สร้างโค้ดจากรายการคำสั่ง
-export function generate(model) {
-  const byId = Object.fromEntries(model.cmds.map(c => [c.id, c]));
-  const ctx = { ref: id => (byId[id] && CMDS[byId[id].type]?.kind ? `o${id}` : null) };
-  const out = [];
-  let grp = null;
-  const flush = () => {
-    if (!grp) return;
-    out.push(...grp.setup.map(l => '  ' + l));
-    if (grp.anims.length === 1) out.push(`  await ${grp.anims[0]};`);
-    else if (grp.anims.length > 1) out.push(`  await s.all(\n    ${grp.anims.join(',\n    ')},\n  );`);
-    out.push('');
-    grp = null;
-  };
-  model.cmds.forEach((c, i) => {
-    const d = CMDS[c.type];
-    if (!d) return;
-    const needsObj = d.fields.some(x => x.t === 'obj');
-    const r = needsObj && !ctx.ref(c.v.obj) ? { setup: ['// ⚠ ยังไม่ได้เลือกวัตถุ'] } : d.code(c.v, `o${c.id}`, ctx);
-    if (!(c.together && grp)) { flush(); grp = { setup: [], anims: [] }; }
-    const title = `${i + 1}. ${d.label}${c.v.name ? ': ' + c.v.name : ''}${c.together ? ' (พร้อมกับข้อก่อนหน้า)' : ''}`;
-    grp.setup.push('// ' + title.replace(/[\r\n]+/g, ' '), ...(r.setup || []));
-    if (r.anim) grp.anims.push(r.anim);
-  });
-  flush();
-  const meta = JSON.stringify({ v: 1, desc: model.desc, cmds: model.cmds });
-  return [
-    '// 🎨 ไฟล์นี้สร้างจาก "ตัวช่วยสร้างฉาก" ในหน้าเว็บ (เฉลย → 🎨 ฉากภาพเคลื่อนไหว)',
-    '// แก้ในหน้าเว็บสะดวกที่สุด — ถ้าแก้โค้ดตรงนี้เอง ครั้งหน้าที่บันทึกจากหน้าเว็บจะถูกเขียนทับ',
-    `// @builder ${meta}`,
-    `export const info = { desc: ${S(model.desc)} };`,
-    '',
-    "/** @param {import('../js/anim.js').Stage} s */",
-    'export default async function (s) {',
-    ...out,
-    '}',
-    '',
-  ].join('\n');
-}
-
-export const isBuilderCode = text => /^\/\/ @builder /m.test(text);
-const readModel = text => {
-  const m = text.match(/^\/\/ @builder (.*)$/m);
-  const meta = JSON.parse(m[1]);
-  return { desc: meta.desc || '', cmds: meta.cmds || [] };
-};
+import { playScene, stopScene, sceneList, bumpScenes } from './scenes.js';
+import { codeEditor, importCode } from './codeedit.js';
+import { animOpts } from './anim.js';
+import { uploadImage } from './editor.js';
+import { CATS, COLORS, CMDS, TEMPLATES, fromTemplate, dimOf, choices, newBlock, nextId, termsAt, termKeys, splitTerms, parseExpr, problem, generate, parseCode, hydrate, isBuilderCode } from './blocks.js';
 
 // ---------------------------------------------------------------- หน้ารายการฉาก
 export function scenesPage(app) {
@@ -246,14 +20,14 @@ export function scenesPage(app) {
       <a href="#/solutions" class="back">← เฉลย</a>
       <div class="page-head"><h1>🎨 ฉากภาพเคลื่อนไหว</h1>
         <a href="#/scene/new" class="btn primary">＋ สร้างฉาก (ไม่ต้องเขียนโค้ด)</a></div>
-      <p class="muted">🎨 = สร้างด้วยตัวช่วย · 🧩 = เขียนด้วยโค้ด · กดชื่อฉากเพื่อดูตัวอย่าง · กด 🧩 ทางขวาเพื่อแก้โค้ดในเว็บ (ไม่ต้องเปิด VS Code)</p>
+      <p class="muted">กดชื่อฉากเพื่อดูตัวอย่าง · ปุ่มทางขวา: 🎨 = แก้แบบบล็อก (ไม่ต้องเขียนโค้ด) · 🧩 = แก้เป็นโค้ด — ทุกฉากเปิดได้ทั้งสองแบบ</p>
       <div class="row-btns" style="margin-bottom:10px"><a href="#/code/new" class="btn">🧩 เขียนฉากใหม่ด้วยโค้ด</a></div>
       <div class="slides"><div class="stage"><svg id="sc-prev"></svg></div></div>
       <ul class="qlist" style="margin-top:14px">${list.map((sc, i) => {
         const b = isBuilderCode(texts[i]);
         return `<li>
           <button class="qbtn" data-play="${esc(sc.name)}"><span>${b ? '🎨' : '🧩'} <b>${esc(sc.name)}</b></span><small>${esc(sc.desc)}</small></button>
-          ${b ? `<a class="btn edit" href="#/scene/${encodeURIComponent(sc.name)}" title="แก้ในตัวช่วย">✏️</a>` : ''}
+          <a class="btn edit" href="#/scene/${encodeURIComponent(sc.name)}" title="แก้แบบบล็อก (ไม่ต้องเขียนโค้ด)">🎨</a>
           <a class="btn edit" href="#/code/scenes/${esc(sc.name)}.js" title="แก้โค้ดในเว็บ">🧩</a></li>`;
       }).join('')}</ul>`;
     const svg = app.querySelector('#sc-prev');
@@ -268,239 +42,565 @@ export function builderPage(app, name) {
   let stop = () => {};
   const start = init => { stop(); stop = builderInner(app, name, init, start) || (() => {}); };
   const opened = takeOpenDraft('builder');
-  start(opened ? { key: opened.key, ...opened.d.data } : null);
+  let from = null; // โค้ดที่ส่งมาจากหน้าเขียนโค้ด (ปุ่ม 🎨 สลับเป็นบล็อก)
+  try { from = JSON.parse(sessionStorage.getItem('to-blocks')); } catch { /* ไม่มี */ }
+  sessionStorage.removeItem('to-blocks');
+  if (from && (from.isNew ? !!name : from.name !== name)) from = null;
+  start(opened ? { key: opened.key, ...opened.d.data } : from ? { name: from.name, code: from.code, handoff: true, dirty: from.dirty } : null);
   return () => stop();
 }
 
+const r2 = v => Math.round(v * 100) / 100;
+const summary = (model, c) => {
+  const d = CMDS[c.type], q = d.fields.find(a => ['text', 'tex', 'terms', 'expr'].includes(a.t) && a.k !== 'name' && !a.adv && (!a.when || a.when(c.v)));
+  const ob = d.fields.find(a => a.t === 'obj' && (!a.when || a.when(c.v))), o = ob && choices(model, model.cmds.indexOf(c), ob.kinds).find(a => String(a.id) === String(c.v[ob.k]));
+  if (o && !d.kind) return '→ ' + o.label + (q ? ' : ' + c.v[q.k] : '');
+  return q && c.v[q.k] ? c.v[q.k] : (c.v.name !== d.label && c.v.name) || (d.fields.some(a => a.k === 'sec') ? `${c.v.sec} วินาที` : '');
+};
+
 function builderInner(app, name, init, restart) {
-  const isNew = !name;
-  const dev = isDev();
-  let model = { desc: '', cmds: [] };
-  let bar;
-  let savedCode = '', manualEdit = false, dirty = false, active = null, timer;
-  const cleanups = [() => stopScene(), () => document.body.classList.remove('wide'), () => clearTimeout(timer)];
-  const onBeforeUnload = e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } };
-  window.addEventListener('beforeunload', onBeforeUnload);
-  cleanups.push(() => window.removeEventListener('beforeunload', onBeforeUnload));
+  const isNew = !name, dev = isDev();
+  let model = hydrate({}), tab = 'blocks', notice = '', bar;
+  let dirty = false, active = null, timer, runNo = 0, stage = null, ed = null, cat = null, speed = 1, libOpen = false, tplOpen = false;
+  let errAt = null; // { id, msg } บล็อกที่เล่นแล้วผิดพลาด
+  const cardEds = [];
+  const cleanups = [() => stopScene(), () => document.body.classList.remove('wide'), () => clearTimeout(timer), () => { runNo = -1; animOpts.speed = 1; }, () => ed?.destroy(), () => cardEds.forEach(e => e.destroy())];
+  const listen = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); cleanups.push(() => t.removeEventListener(ev, fn, o)); };
+  listen(window, 'beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+  listen(window, 'keydown', e => {
+    if (!(e.ctrlKey || e.metaKey) || !app.querySelector('.builder')) return;
+    const k = e.key.toLowerCase();
+    if (k === 's' && tab === 'blocks') { e.preventDefault(); dev ? save() : saveDraft(); }
+    if (tab !== 'blocks' || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) && document.activeElement.type !== 'range') return;
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); travel(-1); }
+    if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); travel(1); }
+  });
 
-  (async () => {
-    if (!isNew) {
-      const text = await fetch(`scenes/${name}.js`, { cache: 'no-store' }).then(r => (r.ok ? r.text() : null)).catch(() => null);
-      if (text == null) { app.innerHTML = `<h1>ไม่พบฉาก ${esc(name)}</h1><a href="#/scenes">← ฉากทั้งหมด</a>`; return; }
-      if (!isBuilderCode(text)) {
-        app.innerHTML = `<a href="#/scenes" class="back">← ฉากทั้งหมด</a><h1>🧩 ${esc(name)}</h1>
-          <p class="card">ฉากนี้เขียนด้วยโค้ด ตัวช่วยจึงเปิดแก้ไม่ได้ — แก้โค้ดในเว็บได้เลย
-          <br><br><a class="btn primary" href="#/code/scenes/${esc(name)}.js">🧩 แก้โค้ด scenes/${esc(name)}.js</a></p>`;
-        return;
-      }
-      model = readModel(text);
-      savedCode = text;
-      manualEdit = generate(model) !== text;
-    }
-    if (init) {
-      model = init.model; dirty = true;
-    } else if (isNew) {
-      // ฉากใหม่เริ่มด้วยดาวพื้นหลัง + สมการ 1 บรรทัดให้เห็นภาพ
-      model.cmds.push(newCmd('stars'));
-      model.cmds.push(newCmd('tex'));
-    }
-    render();
-  })();
-
-  function newCmd(type) {
-    const d = CMDS[type];
-    const id = Math.max(0, ...model.cmds.map(c => c.id)) + 1;
-    const v = Object.fromEntries(d.fields.map(x => [x.k, x.d]));
-    if ('name' in v) v.name = `${v.name} ${model.cmds.filter(c => c.type === type).length + 1}`;
-    // คำสั่งเคลื่อนไหว: เลือกวัตถุล่าสุดที่เข้ากันให้ก่อน
-    const objField = d.fields.find(x => x.t === 'obj');
-    if (objField) v.obj = [...model.cmds].reverse().find(c => objField.kinds.includes(CMDS[c.type].kind))?.id ?? null;
-    return { id, type, together: false, v };
+  // ---------- ย้อนกลับ / ทำซ้ำ ----------
+  const hist = []; let hi = -1, lastKey = '', lastT = 0;
+  const snap = () => JSON.stringify({ cmds: model.cmds, mode: model.mode });
+  function remember(key = '') {
+    const s = snap(); if (hist[hi] === s) return;
+    const merge = key && key === lastKey && Date.now() - lastT < 1200 && hi > 0; // พิมพ์ช่องเดิมต่อเนื่อง = ก้าวเดียว
+    hist.length = hi + 1;
+    if (merge) hist[hi] = s; else { hist.push(s); if (hist.length > 120) hist.shift(); hi = hist.length - 1; }
+    lastKey = key; lastT = Date.now(); undoBtns();
   }
+  function travel(d) {
+    if (!hist[hi + d]) return;
+    hi += d; lastKey = ''; Object.assign(model, JSON.parse(hist[hi])); dirty = true;
+    if (!model.cmds.some(c => c.id === active)) active = null;
+    undoBtns(); modeUI(); renderList(); schedule();
+  }
+  const undoBtns = () => { const u = app.querySelector('#b-undo'), r = app.querySelector('#b-redo'); if (u) { u.disabled = hi <= 0; r.disabled = hi >= hist.length - 1; } };
 
-  function render() {
+  // ---------- โหลด ----------
+  (async () => {
+    await null; // รอให้ฟังก์ชันด้านล่างพร้อมก่อน
+    let code = init?.code;
+    if (!init && !isNew) {
+      code = await fetch(`scenes/${name}.js`, { cache: 'no-store' }).then(r => (r.ok ? r.text() : null)).catch(() => null);
+      if (code == null) { app.innerHTML = `<h1>ไม่พบฉาก ${esc(name)}</h1><a href="#/scenes">← ฉากทั้งหมด</a>`; return; }
+    }
+    if (code != null) {
+      try {
+        const r = parseCode(code); model = r.model;
+        const own = model.cmds.filter(c => c.type === 'custom').length;
+        if (!isBuilderCode(code)) notice = `ฉากนี้เขียนด้วยโค้ด — แบ่งเป็นบล็อก 🧩 ให้ ${own} ส่วน (ทำงานเหมือนเดิม) · เพิ่มบล็อกอื่นต่อท้ายหรือแทรกตรงกลางได้${init ? '' : ' · ไฟล์จริงยังไม่เปลี่ยนจนกว่าจะกดบันทึก'}`;
+        else if (r.stats.custom || r.stats.changed) notice = backMsg(r.stats);
+      } catch (e) {
+        if (init?.tab !== 'code') {
+          app.innerHTML = `<a href="#/scenes" class="back">← ฉากทั้งหมด</a><h1>🧩 ${esc(name || init?.name || 'โค้ดใหม่')}</h1><p class="card">เปิดเป็นบล็อกไม่ได้: ${esc(e.message)}<br><br>
+            <button class="btn primary" id="b-to-code">🧩 กลับไปแก้เป็นโค้ด</button></p>`;
+          app.querySelector('#b-to-code').onclick = () => { if (init?.handoff) history.back(); else location.hash = isNew ? '#/code/new' : `#/code/scenes/${name}.js`; };
+          return;
+        }
+      }
+      if (init) { dirty = init.handoff ? !!init.dirty : true; if (init.tab === 'code') tab = 'code'; }
+    } else if (init?.model) { model = hydrate(init.model); dirty = true; }
+    else { model = fromTemplate(TEMPLATES[0]); tplOpen = true; }
+    hist.push(snap()); hi = 0;
+    render(init?.tab === 'code' ? init.code : null);
+  })();
+  const backMsg = s => `อ่านโค้ดกลับเป็นบล็อกแล้ว — เหมือนเดิม ${s.kept}${s.changed ? ` · อัปเดตค่าตามโค้ด ${s.changed}` : ''}${s.custom ? ` · ส่วนที่เขียนเองเก็บเป็นบล็อก 🧩 ${s.custom}` : ''}`;
+
+  // ---------- หน้า ----------
+  const $ = q => app.querySelector(q);
+  function render(code) {
     document.body.classList.add('wide');
-    const palette = Object.entries(GROUPS).map(([g, gl]) => `
-      <div class="b-group"><span>${gl}</span>${Object.entries(CMDS).filter(([, d]) => d.group === g)
-        .map(([t, d]) => `<button data-add="${t}">${d.icon} ${d.label}</button>`).join('')}</div>`).join('');
     app.innerHTML = `
-      <a href="#/scenes" class="back">← ฉากทั้งหมด</a>
-      <h1>🎨 ${isNew ? 'สร้างฉากใหม่' : 'แก้ฉาก ' + esc(name)} <small class="muted" style="font-size:1rem">ไม่ต้องเขียนโค้ด</small></h1>
+      <div class="b-top"><h1>🎨 ${isNew ? 'สร้างฉากใหม่' : 'แก้ฉาก ' + esc(name)}</h1><a href="#/scenes" class="back">← ฉากทั้งหมด</a></div>
       <div id="b-draft"></div>
       ${dev ? '' : '<p class="card draft-note">📱 ตอนนี้ไม่ได้ต่อกับคอม (ไม่ได้รัน server.js) — สร้างและลองเล่นได้ตามปกติ แต่<b>บันทึกลงไฟล์ไม่ได้</b> · กด <b>📝 บันทึกแบบร่าง</b> เก็บไว้ แล้วไปเปิดบนคอมเพื่อบันทึกลงไฟล์</p>'}
-      ${manualEdit ? '<p class="card warn">⚠ ไฟล์นี้ถูกแก้โค้ดใน VS Code หลังสร้างจากตัวช่วย — ถ้ากดบันทึกที่นี่ ส่วนที่แก้เองจะหายไป</p>' : ''}
-      <div class="card form two">
-        <label>ชื่อฉาก <small>ภาษาอังกฤษ ไม่มีเว้นวรรค เช่น parallax</small>
-          <input id="b-name" class="mono" ${isNew ? '' : 'disabled'} placeholder="เช่น lightCurve"></label>
-        <label>คำอธิบาย <small>ขึ้นให้เลือกในหน้าเพิ่มโจทย์</small><input id="b-desc" placeholder="ฉากนี้แสดงอะไร"></label>
+      <p class="card draft-note" id="b-notice" ${notice ? '' : 'hidden'}></p>
+      <div class="b-tools">
+        <span class="seg" id="b-tab" role="group" aria-label="วิธีสร้าง"><button data-tab="blocks">🎨 บล็อก</button><button data-tab="code">🧩 โค้ด</button></span>
+        <span class="seg blocks-only" id="b-mode" role="group" aria-label="มิติ"><button data-mode="2d">✏️ 2 มิติ</button><button data-mode="3d">🧊 3 มิติ</button></span>
+        <span class="blocks-only"><button id="b-undo" title="ย้อนกลับ (Ctrl+Z)">↶ ย้อนกลับ</button> <button id="b-redo" title="ทำซ้ำ (Ctrl+Y)">↷</button></span>
+        <button id="b-tpl-btn" class="blocks-only">📋 ฉากตัวอย่าง</button>
       </div>
+      <div id="b-tpl" class="card" hidden></div>
       <div class="builder">
-        <div class="b-stage">
-          <div class="slides"><div class="stage b-wrap"><svg id="b-svg"></svg><svg id="b-grid" viewBox="0 0 640 360"></svg></div></div>
-          <div class="b-bar">
-            <span id="b-xy" class="mono">x –, y –</span>
-            <label class="chk"><input type="checkbox" id="b-showgrid" checked> เส้นตาราง</label>
-            <button id="b-play">▶ เล่นใหม่</button>
+          <div class="b-lib blocks-only" id="b-lib">
+            <div class="b-libhead"><b>＋ เพิ่มบล็อก</b><small class="muted" id="b-where"></small><button id="b-libx" title="ปิด">✕</button></div>
+            <input id="b-q" type="search" placeholder="🔍 ค้นหา เช่น วงกลม, ย้ายข้าง, กล้อง, หลุมดำ" autocomplete="off">
+            <div class="pal-chips" id="b-cats"></div>
+            <div id="b-items"></div>
           </div>
-          <p class="muted tip">💡 กดเลือกคำสั่งทางขวา แล้ว<b>คลิกบนภาพ</b>เพื่อใส่ตำแหน่ง · Shift+คลิก = จุดปลายของเส้น</p>
-          <details class="b-code"><summary>📜 ดูโค้ดที่ตัวช่วยเขียนให้ (ไว้ศึกษา)</summary><pre id="b-code"></pre></details>
+        <div class="b-stage">
+          <div class="slides"><div class="stage b-wrap"><svg id="b-svg"></svg><svg id="b-grid" viewBox="0 0 640 360"></svg><svg id="b-hand" viewBox="0 0 640 360"></svg>
+            <div class="b-cam" hidden><button id="b-usecam" class="primary"></button></div>
+            <div class="b-zoom" hidden><button data-z="1.25" title="ซูมเข้า">＋</button><button data-z="0.8" title="ซูมออก">－</button></div></div></div>
+          <div class="b-bar">
+            <button id="b-play" class="primary" title="เล่นตั้งแต่ต้น">▶ เล่นทั้งหมด</button>
+            <button id="b-play1" class="blocks-only" title="ข้ามไปเล่นตั้งแต่บล็อกที่เลือก">⏩ จากบล็อกที่เลือก</button>
+            <select id="b-speed" title="ความเร็วตอนลองเล่น"><option value="0.5">🐢 ช้า</option><option value="1" selected>ปกติ</option><option value="2">🐇 เร็ว</option></select>
+            <label class="chk" id="b-gridlab"><input type="checkbox" id="b-showgrid" checked> ตาราง</label>
+            <span id="b-xy" class="mono"></span>
+          </div>
+          <p class="muted tip blocks-only" id="b-tip"></p>
         </div>
         <div class="b-cmds">
-          <div id="b-list"></div>
-          <div class="b-add"><b>＋ เพิ่มคำสั่ง</b>${palette}</div>
+          <div class="b-err card warn" id="b-err" hidden></div>
+          <div id="b-list" class="blocks-only"></div>
+          <button id="b-more" class="blocks-only">＋ เพิ่มบล็อก</button>
+          <div id="b-codebox" class="code-only"><div id="b-ed"></div>
+            <p class="muted tip">แก้โค้ดได้อิสระ แล้วกด <b>🎨 บล็อก</b> เพื่อกลับ — ถ้าแก้แค่ตัวเลข สี ข้อความ ช่องในบล็อกจะเปลี่ยนตาม · โค้ดที่เขียนเพิ่มเองจะเก็บเป็นบล็อก 🧩 ไม่หาย
+              · <b>Ctrl+K</b> = ค้นหาคำสั่ง · บรรทัด <code>// #เลข</code> คือป้ายบอกว่าเป็นของบล็อกไหน (อย่าลบ)</p></div>
         </div>
       </div>
-      <div class="actions sticky">${dev ? '<button id="b-save" class="primary">💾 บันทึกฉาก</button>' : ''}
-        <button id="b-draft-btn" class="${dev ? '' : 'primary'}">📝 บันทึกแบบร่าง</button>
-        <span class="muted">บันทึกแล้วไปเลือกใช้ในหน้าแก้โจทย์ได้เลย</span></div>`;
+      <div class="actions sticky b-save">
+        <input id="b-name" class="mono" ${isNew ? '' : 'disabled'} placeholder="ชื่อฉาก (อังกฤษ) เช่น lightCurve" aria-label="ชื่อฉาก ภาษาอังกฤษ ไม่มีเว้นวรรค" title="ภาษาอังกฤษ ไม่มีเว้นวรรค">
+        <input id="b-desc" placeholder="คำอธิบาย — ฉากนี้แสดงอะไร" aria-label="คำอธิบายฉาก">
+        ${dev ? '<button id="b-save" class="primary" title="บันทึกแล้วไปเลือกใช้ในหน้าแก้โจทย์ได้เลย (Ctrl+S)">💾 บันทึกฉาก</button>' : ''}
+        <button id="b-draft-btn" class="${dev ? '' : 'primary'}">📝 บันทึกแบบร่าง</button></div>`;
 
-    const $ = q => app.querySelector(q);
-    if (!isNew) $('#b-name').value = name; else if (init?.name) $('#b-name').value = init.name;
-    bar = draftBar($('#b-draft'), {
-      key: init?.key || draftKey('builder', name), type: 'builder',
-      onOpen: data => restart({ key: bar.key, ...data }),
-    });
-    if (init) bar.markLoaded();
-    $('#b-draft-btn').onclick = () => {
-      const nm = isNew ? $('#b-name').value.trim() : name;
-      bar.save(name, nm || model.desc || 'ฉากใหม่', { name: nm, model: JSON.parse(JSON.stringify(model)) });
-    };
-    $('#b-desc').value = model.desc;
-    $('#b-desc').oninput = e => { model.desc = e.target.value; changed(); };
-    drawGrid();
-    $('#b-showgrid').onchange = e => $('#b-grid').style.display = e.target.checked ? '' : 'none';
-    $('#b-play').onclick = run;
-    app.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {
-      const c = newCmd(b.dataset.add);
-      model.cmds.push(c); active = c.id; changed(); renderList();
-      app.querySelector(`.b-cmd[data-id="${c.id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
-
-    // คลิกบนภาพ = ใส่ตำแหน่ง
-    const wrap = $('.b-wrap');
-    const toXY = e => {
-      const r = $('#b-svg').getBoundingClientRect();
-      return [Math.round((e.clientX - r.left) / r.width * 640), Math.round((e.clientY - r.top) / r.height * 360)];
-    };
-    wrap.onmousemove = e => { const [x, y] = toXY(e); $('#b-xy').textContent = `x ${x}, y ${y}`; };
-    wrap.onmouseleave = () => $('#b-xy').textContent = 'x –, y –';
-    wrap.onclick = e => {
-      const c = model.cmds.find(c => c.id === active), pt = c && CMDS[c.type].pt;
-      if (!pt) { toast('เลือกคำสั่งที่มีตำแหน่งก่อน (เช่น วงกลม ข้อความ เลื่อนไปที่)', 'info'); return; }
-      const [kx, ky] = e.shiftKey && pt[1] ? pt[1] : pt[0];
-      [c.v[kx], c.v[ky]] = toXY(e);
-      changed(); renderList();
-    };
-
+    setNotice(notice);
+    $('#b-name').value = isNew ? init?.name || '' : name;
+    bar = draftBar($('#b-draft'), { key: init?.key || draftKey('builder', name), type: 'builder', onOpen: data => restart({ key: bar.key, ...data }) });
+    if (init?.key) bar.markLoaded();
+    $('#b-draft-btn').onclick = saveDraft;
     if (dev) $('#b-save').onclick = save;
-    renderList();
+    $('#b-desc').value = model.desc;
+    $('#b-desc').oninput = e => { model.desc = e.target.value; dirty = true; };
+    $('#b-showgrid').onchange = e => $('#b-grid').style.display = e.target.checked && model.mode === '2d' ? '' : 'none';
+    $('#b-play').onclick = () => run();
+    $('#b-play1').onclick = () => run(active);
+    $('#b-speed').onchange = e => { speed = +e.target.value; run(); };
+    $('#b-undo').onclick = () => travel(-1); $('#b-redo').onclick = () => travel(1);
+    $('#b-tpl-btn').onclick = () => { tplOpen = !tplOpen; tplUI(); };
+    app.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+    app.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+    $('#b-more').onclick = () => { libOpen = true; $('#b-lib').classList.add('open'); if (!matchMedia('(max-width: 1000px)').matches) $('#b-q').focus(); };
+    $('#b-libx').onclick = closeLib;
+    $('#b-q').oninput = renderLib;
+    $('#b-q').onkeydown = e => { if (e.key === 'Enter') $('#b-items [data-add]')?.click(); if (e.key === 'Escape') { e.target.value = ''; renderLib(); closeLib(); } };
+    drawGrid(); stageInput(); undoBtns();
+    if (tab === 'code') openCode(code ?? generate(model));
+    modeUI(); tplUI(); tabUI(); renderList();
     run();
   }
+  const setNotice = t => { const n = $('#b-notice'); if (!n) return; n.hidden = !t; n.textContent = t ? 'ℹ️ ' + t : ''; };
+  const closeLib = () => { libOpen = false; $('#b-lib').classList.remove('open'); };
 
+  // ---------- สลับ 2 มิติ / 3 มิติ ----------
+  function setMode(m) {
+    if (model.mode === m) return;
+    model.mode = m; cat = null; dirty = true;
+    if (m === '3d' && !model.cmds.some(c => CMDS[c.type].v3 || c.type === 'view3d')) {
+      const k = model.cmds.findLastIndex(c => c.type === 'stars') + 1, v = newBlock(model, 'view3d', k); // ฉาก 3 มิติต้องมีมุมมองก่อน
+      model.cmds.splice(k, 0, v); active = v.id;
+      toast('เพิ่มบล็อก "ฉาก 3 มิติ" ให้แล้ว — บล็อก 2 มิติที่มีอยู่ยังใช้ร่วมกันได้', 'info');
+    }
+    remember(); modeUI(); renderList(); schedule();
+  }
+  function modeUI() {
+    const three = model.mode === '3d';
+    app.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('on', b.dataset.mode === model.mode));
+    $('#b-grid').style.display = !three && $('#b-showgrid').checked ? '' : 'none';
+    $('#b-gridlab').hidden = three; $('.b-zoom').hidden = !three; $('.b-wrap').classList.toggle('three', three);
+    $('#b-tip').innerHTML = three ? '💡 <b>ลากบนภาพ</b> = หมุนดูรอบฉาก · ลากจุดสีฟ้า = ย้ายตำแหน่งในแนวราบ (กด <b>Shift</b> ค้าง = ขึ้น-ลง)' : '💡 เลือกบล็อกทางขวา แล้ว<b>ลากจุดสีฟ้าบนภาพ</b> หรือคลิกที่ว่าง เพื่อใส่ตำแหน่ง';
+    renderLib();
+  }
+  function tplUI() {
+    const box = $('#b-tpl'); box.hidden = !tplOpen;
+    if (!tplOpen) return;
+    box.innerHTML = `<b>เริ่มจากฉากตัวอย่าง</b> <small class="muted">เลือกแล้วแก้ต่อได้ทุกอย่าง (กด ↶ เพื่อเอาของเดิมคืน)</small>
+      ${[['2d', '✏️ 2 มิติ'], ['3d', '🧊 3 มิติ']].map(([m, l]) => `<div class="b-tplrow"><span>${l}</span>${TEMPLATES.map((t, i) => (t.mode === m ? `<button data-tpl="${i}">${t.icon} ${t.label}</button>` : '')).join('')}</div>`).join('')}`;
+    box.querySelectorAll('[data-tpl]').forEach(b => b.onclick = () => {
+      const t = fromTemplate(TEMPLATES[+b.dataset.tpl]);
+      model.cmds = t.cmds; model.mode = t.mode; cat = null; active = null; dirty = true; tplOpen = false;
+      remember(); tplUI(); modeUI(); renderList(); run();
+    });
+  }
+
+  // ---------- คลังบล็อก ----------
+  const okCat = k => !CATS[k].dim || CATS[k].dim === model.mode || (k === 'phys' && model.mode === '3d');
+  const okItem = d => !d.old && (!dimOf(d) || dimOf(d) === model.mode);
+  function renderLib() {
+    const q = $('#b-q').value.trim().toLowerCase(), cats = Object.keys(CATS).filter(k => okCat(k) && Object.values(CMDS).some(d => d.cat === k && okItem(d)));
+    if (!cats.includes(cat)) cat = cats[0];
+    $('#b-cats').innerHTML = cats.map(k => `<button data-cat="${k}" class="${!q && k === cat ? 'on' : ''}">${CATS[k].icon} ${CATS[k].label}</button>`).join('');
+    $('#b-cats').querySelectorAll('button').forEach(b => b.onclick = () => { cat = b.dataset.cat; $('#b-q').value = ''; renderLib(); });
+    const words = q.split(/\s+/).filter(Boolean);
+    const hit = Object.entries(CMDS).filter(([t, d]) => {
+      if (d.old) return false;
+      if (!q) return d.cat === cat && okItem(d);
+      const s = `${t} ${d.label} ${d.kw || ''} ${CATS[d.cat].label}`.toLowerCase(); return words.every(w => s.includes(w));
+    });
+    if (q) { const rank = ([t, d]) => (okItem(d) ? 0 : 4) + (d.label.toLowerCase().includes(q) || t === q ? 0 : (d.kw || '').toLowerCase().includes(q) ? 1 : 2); hit.sort((a, b) => rank(a) - rank(b)); }
+    $('#b-items').innerHTML = hit.map(([t, d]) => `<button data-add="${t}"><i>${d.icon}</i><span>${d.label}${okItem(d) ? '' : `<small>${dimOf(d) === '3d' ? '3 มิติ' : '2 มิติ'}</small>`}</span></button>`).join('')
+      || '<p class="muted">ไม่พบบล็อกนี้ — ลองคำอื่น หรือใช้ 🧩 โค้ดของฉัน</p>';
+    $('#b-items').querySelectorAll('button').forEach(b => b.onclick = () => add(b.dataset.add));
+    where();
+  }
+  const where = () => { const w = $('#b-where'); if (!w) return; const i = model.cmds.findIndex(c => c.id === active); w.textContent = i >= 0 && i < model.cmds.length - 1 ? `จะแทรกหลังบล็อกที่ ${i + 1}` : 'จะต่อท้าย'; };
+  function add(type) {
+    const d = CMDS[type];
+    if (dimOf(d) && dimOf(d) !== model.mode) { model.mode = dimOf(d); modeUI(); }
+    let at = model.cmds.findIndex(c => c.id === active); at = at < 0 ? model.cmds.length : at + 1;
+    const extra = [];
+    const put = (ty, k = at) => { const b = newBlock(model, ty, k); model.cmds.splice(k, 0, b); extra.push(CMDS[ty].label); at = Math.max(at + 1, k + 1); };
+    const hasView = n => model.cmds.slice(0, n).some(c => c.type === 'view3d' || c.type === 'custom');
+    if (d.v3 && !hasView(model.cmds.length)) put('view3d', model.cmds.findLastIndex(c => c.type === 'stars') + 1);
+    else if (d.v3 && !hasView(at)) at = model.cmds.findIndex(c => c.type === 'view3d' || c.type === 'custom') + 1;
+    // บล็อกที่ต้องมีของอื่นก่อน (เช่น เส้นกราฟต้องมีแกน) → ย้ายไปหลังของนั้น หรือสร้างให้เลย
+    const NEED = { ax: 'coords', plot: 'gplot', var: 'tracker', eq: 'eq', globe: 'globe', tess: 'tesseract', text: 'text', tex: 'tex', o3: 'ball' };
+    const need = ty => CMDS[ty].fields.filter(q => q.t === 'obj' && !q.opt && !q.when && NEED[q.kinds[0]]).forEach(q => {
+      if (choices(model, at, q.kinds).length) return;
+      const k = model.cmds.findIndex((_, n) => choices(model, n + 1, q.kinds).length);
+      if (k >= 0) at = k + 1; else { need(NEED[q.kinds[0]]); put(NEED[q.kinds[0]]); }
+    });
+    need(type);
+    if (extra.length) toast(`เพิ่มบล็อกที่ต้องใช้ให้ด้วย: ${extra.join(', ')}`, 'info');
+    const c = newBlock(model, type, at);
+    model.cmds.splice(at, 0, c); active = c.id; tplOpen = false; tplUI();
+    if ($('#b-q').value) { $('#b-q').value = ''; cat = d.cat; renderLib(); }
+    closeLib(); changed(); renderList(); scrollTo(c.id);
+  }
+  const scrollTo = id => {
+    const el = $(`.b-cmd[data-id="${id}"]`), box = $('.b-cmds'); if (!el) return;
+    if (box.scrollHeight > box.clientHeight + 4) box.scrollTo({ top: el.offsetTop - box.offsetTop - 60, behavior: 'smooth' });
+    else if (matchMedia('(max-width: 1000px)').matches) window.scrollTo({ top: el.getBoundingClientRect().top + scrollY - $('.b-stage').offsetHeight - 10, behavior: 'smooth' });
+  };
+
+  // ---------- สลับ บล็อก / โค้ด ----------
+  function openCode(code) {
+    ed?.destroy(); const box = $('#b-ed'); box.innerHTML = '';
+    ed = codeEditor(box, code, { onChange: () => { dirty = true; clearTimeout(timer); timer = setTimeout(() => run(), 900); }, onRun: () => run(), onSave: () => (dev ? save() : saveDraft()) });
+  }
+  function tabUI() {
+    app.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+    app.classList.toggle('b-code-mode', tab === 'code'); cleanups.push(() => app.classList.remove('b-code-mode'));
+    $('#b-desc').disabled = tab === 'code'; $('#b-desc').title = tab === 'code' ? 'ตอนนี้แก้ที่บรรทัด export const info ในโค้ด' : '';
+  }
+  async function switchTab(t) {
+    if (t === tab) return;
+    if (t === 'code') { tab = 'code'; active = null; openCode(generate(model)); tabUI(); setNotice(''); $('.b-cam').hidden = true; run(); return; }
+    const code = ed.value;
+    try { await importCode(code, 'scenes/x.js'); } catch (e) { showErr(`โค้ดยังมีที่ผิดอยู่ แก้ก่อนแล้วค่อยกลับเป็นบล็อก: ${e.message}`); toast('โค้ดยังมีที่ผิด — ดูข้อความเหนือช่องโค้ด', 'err'); return; }
+    try {
+      const r = parseCode(code); model = r.model; tab = 'blocks'; ed.destroy(); ed = null; $('#b-ed').innerHTML = ''; $('#b-ed').className = '';
+      $('#b-desc').value = model.desc; if (r.stats.custom || r.stats.changed) setNotice(backMsg(r.stats)); else toast('กลับเป็นบล็อกแล้ว ✓');
+      remember(); tabUI(); modeUI(); renderList(); run();
+    } catch (e) { showErr(e.message); toast('แปลงกลับเป็นบล็อกไม่ได้', 'err'); }
+  }
+
+  // ---------- ช่องกรอก ----------
+  function fieldHTML(c, q, i) {
+    const v = c.v[q.k], id = `f${c.id}-${q.k}`, lab = q.label;
+    let h = '';
+    if (q.t === 'num') h = q.min != null && !q.opt ? `<span class="b-num2"><input type="range" data-for="${id}" min="${Math.min(q.min, v)}" max="${Math.max(q.max, v)}" step="${q.step || 1}" value="${esc(v)}" aria-label="${esc(lab)}"><input id="${id}" type="number" step="${q.step || 1}" value="${esc(v)}"></span>`
+      : `<input id="${id}" type="number" step="${q.step || 1}" value="${esc(v)}" ${q.opt ? 'placeholder="(อัตโนมัติ)"' : ''}>`;
+    else if (q.t === 'bool') return `<label class="chk"><input id="${id}" type="checkbox" ${v ? 'checked' : ''}> ${lab}</label>`;
+    else if (q.t === 'sel') h = `<select id="${id}">${Object.entries(q.opts).map(([k, l]) => `<option value="${k}" ${k === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+    else if (q.t === 'color') return `<div class="b-f wide"><span>${lab}</span><span class="b-cols" data-k="${q.k}">${Object.entries(COLORS).map(([k, [l, hex]]) => `<button type="button" data-c="${k}" title="${l}" aria-label="${l}" class="${k === v ? 'on' : ''}" style="background:${hex}"></button>`).join('')}
+        <input type="color" title="สีอื่น" aria-label="สีอื่น" class="${v in COLORS ? '' : 'on'}" value="${v in COLORS ? COLORS[v][1] : esc(v)}"></span></div>`;
+    else if (q.t === 'p3') return `<div class="b-f wide"><span>${lab}</span><span class="b-p3">${[0, 1, 2].map(n => `<input type="number" step="0.1" id="${id}-${n}" value="${esc(v?.[n] ?? 0)}" aria-label="${esc(lab)} ${'xyz'[n]}">`).join('')}</span></div>`;
+    else if (q.t === 'obj') {
+      const opts = choices(model, i, q.kinds);
+      h = `<select id="${id}"><option value="">${q.opt ? '— ไม่ใช้ —' : '— เลือก —'}</option>${opts.map(o => `<option value="${esc(o.id)}" ${String(o.id) === String(v) ? 'selected' : ''}>${o.n}. ${o.icon} ${esc(o.label)}</option>`).join('')}</select>`;
+      if (!opts.length && !q.opt) h += '<small class="warn-text">ยังไม่มีของให้เลือก — เพิ่มไว้ก่อนบล็อกนี้</small>';
+    } else if (q.t === 'objs') {
+      const opts = choices(model, i, q.kinds), on = (v || []).map(String);
+      return `<div class="b-f wide"><span>${lab}</span><span class="b-objs" data-k="${q.k}">${opts.map(o => `<label class="chk"><input type="checkbox" value="${esc(o.id)}" ${on.includes(String(o.id)) ? 'checked' : ''}> ${o.n}. ${o.icon} ${esc(o.label)}</label>`).join('') || '<small class="muted">ยังไม่มีวัตถุก่อนหน้าบล็อกนี้</small>'}</span></div>`;
+    } else if (q.t === 'term') {
+      const ks = termKeys(termsAt(model, c.v.obj, i));
+      h = ks.length ? `<select id="${id}"><option value="">— เลือก —</option>${[...new Set([...ks, ...(v ? [v] : [])])].map(k => `<option ${k === v ? 'selected' : ''}>${esc(k)}</option>`).join('')}</select>` : `<input id="${id}" class="mono" value="${esc(v)}">`;
+    } else if (q.t === 'code') return `<div class="b-f wide" data-code="${q.k}"></div>`;
+    else if (q.t === 'area') h = `<textarea id="${id}" rows="3" class="mono">${esc(v)}</textarea>`;
+    else if (q.t === 'img') h = `<input id="${id}" class="mono" value="${esc(v)}" placeholder="questions/images/...">${dev ? `<span class="row-btns"><button type="button" data-up="${q.k}">📁 เลือกรูปจากเครื่อง</button><input type="file" accept="image/*" hidden></span>` : ''}`;
+    else h = `<input id="${id}" class="${['tex', 'terms', 'expr'].includes(q.t) ? 'mono' : ''}" value="${esc(v)}" autocomplete="off" spellcheck="false">`;
+    if (['tex', 'terms', 'expr'].includes(q.t)) h += `<div class="tex-prev" data-prev="${q.k}">${preview(q, v)}</div>`;
+    return `<label class="${q.wide ? 'wide' : ''}">${lab}${h}</label>`;
+  }
+  const preview = (q, v) => {
+    if (q.t === 'tex') return tex(String(v || ''), false);
+    if (q.t === 'terms') return splitTerms(v).map(t => `<span class="b-term">${tex(t.num ? `\\frac{${t.num.join('')}}{${t.den.join('')}}` : t, false)}</span>`).join('');
+    const e = parseExpr(v, q.vars).err; return e ? `<small class="warn-text">${esc(e)}</small>` : '';
+  };
+
+  // ---------- รายการบล็อก ----------
+  function renderList() {
+    if (tab === 'code') return;
+    cardEds.splice(0).forEach(e => e.destroy());
+    const list = $('#b-list');
+    list.innerHTML = model.cmds.length ? model.cmds.map((c, i) => {
+      const d = CMDS[c.type], open = c.id === active, sum = open ? '' : summary(model, c);
+      const prevOk = model.cmds.slice(0, i).some(q => !q.off) && c.type !== 'custom' && model.cmds.slice(0, i).findLast(q => !q.off)?.type !== 'custom';
+      const vis = d.fields.filter(q => !q.when || q.when(c.v)), adv = vis.filter(q => q.adv);
+      return `<div class="b-cmd card ${open ? 'active' : ''} ${c.together && prevOk ? 'tog' : ''} ${c.off ? 'off' : ''}" data-id="${c.id}">
+        <div class="b-head" tabindex="0" role="button" aria-expanded="${open}"><span class="b-grip" draggable="true" title="ลากเพื่อย้ายลำดับ">⠿</span><span class="b-num">${i + 1}</span><b>${d.icon} ${d.label}</b>
+          <span class="b-sum muted">${esc(sum)}</span><span class="b-bad" title=""></span>
+          ${open && d.kind?.length !== 0 && d.kind ? `<code class="b-var" title="ชื่อตัวแปรในโค้ด">${c.type === 'view3d' ? 'v' : 'o' + c.id}</code>` : ''}</div>
+        ${open ? `<div class="b-body">
+          ${d.help ? `<p class="muted b-help">${d.help}</p>` : ''}
+          <p class="warn-text b-why" hidden></p>
+          <div class="b-fields">${vis.filter(q => !q.adv).map(q => fieldHTML(c, q, i)).join('')}</div>
+          ${adv.length ? `<details class="b-adv" ${c.__adv ? 'open' : ''}><summary>⚙ ปรับเพิ่มเติม</summary><div class="b-fields">${adv.map(q => fieldHTML(c, q, i)).join('')}</div></details>` : ''}
+          ${prevOk ? `<div class="together"><label class="chk"><input type="checkbox" data-together ${c.together ? 'checked' : ''}> ▶▶ เล่นพร้อมกับบล็อกก่อนหน้า</label>${c.together ? `<label class="b-delay">เริ่มช้ากว่า <input type="number" data-delay min="0" step="0.1" value="${c.delay || 0}"> วินาที</label>` : ''}</div>` : ''}
+          <div class="b-btns"><button data-act="up" ${i === 0 ? 'disabled' : ''} title="เลื่อนขึ้น">↑</button><button data-act="down" ${i === model.cmds.length - 1 ? 'disabled' : ''} title="เลื่อนลง">↓</button>
+            <button data-act="dup">⧉ ทำซ้ำ</button><button data-act="off">${c.off ? '👁 เปิดใช้' : '🚫 ปิดไว้ก่อน'}</button><button data-act="rm" class="danger">🗑 ลบ</button></div>
+        </div>` : ''}
+      </div>`;
+    }).join('') : '<p class="muted card">ยังไม่มีบล็อก — กดเลือกจาก "＋ เพิ่มบล็อก"</p>';
+    list.querySelectorAll('.b-cmd').forEach(wire);
+    badges(); where(); syncHandles();
+  }
+  function badges() {
+    model.cmds.forEach((c, i) => {
+      const el = $(`.b-cmd[data-id="${c.id}"]`); if (!el) return;
+      const why = c.off ? null : problem(model, c, i) || (errAt?.id === c.id ? errAt.msg : null);
+      el.classList.toggle('bad', !!why); const b = el.querySelector('.b-bad'); b.textContent = c.off ? 'ปิดอยู่' : why ? '⚠' : ''; b.title = why || '';
+      const w = el.querySelector('.b-why'); if (w) { w.hidden = !why; w.textContent = why ? '⚠ ' + why : ''; }
+    });
+  }
+  function wire(card) {
+    const c = model.cmds.find(x => x.id === +card.dataset.id), d = CMDS[c.type], head = card.querySelector('.b-head');
+    const toggle = () => { active = active === c.id ? null : c.id; renderList(); };
+    head.onclick = e => { if (!e.target.closest('.b-grip')) toggle(); };
+    head.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); $(`.b-cmd[data-id="${c.id}"] .b-head`)?.focus(); } };
+    // ลากย้ายลำดับ (คอม) · มือถือใช้ ↑ ↓
+    const grip = card.querySelector('.b-grip');
+    grip.ondragstart = e => { e.dataTransfer.setData('text/b-block', String(c.id)); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setDragImage(card, 20, 20); };
+    const side = e => { const r = card.getBoundingClientRect(); return e.clientY > r.top + r.height / 2; };
+    card.ondragover = e => { if (!e.dataTransfer.types.includes('text/b-block')) return; e.preventDefault(); card.classList.toggle('drop-b', side(e)); card.classList.toggle('drop-t', !side(e)); };
+    card.ondragleave = () => card.classList.remove('drop-b', 'drop-t');
+    card.ondrop = e => {
+      const id = +e.dataTransfer.getData('text/b-block'); if (!id || id === c.id) { card.classList.remove('drop-b', 'drop-t'); return; }
+      e.preventDefault(); const after = side(e), [m] = model.cmds.splice(model.cmds.findIndex(q => q.id === id), 1);
+      model.cmds.splice(model.cmds.indexOf(c) + (after ? 1 : 0), 0, m); changed(); renderList();
+    };
+    if (c.id !== active) return;
+
+    const refreshKeep = id => { renderList(); const n = id && document.getElementById(id); n?.focus(); };
+    d.fields.forEach(q => {
+      const id = `f${c.id}-${q.k}`, set = (val, again) => { c.v[q.k] = val; changed(`${c.id}.${q.k}`); badges(); if (again) refreshKeep(id); };
+      if (q.t === 'color') {
+        const box = card.querySelector(`.b-cols[data-k="${q.k}"]`); if (!box) return;
+        const mark = v => box.querySelectorAll('button,input').forEach(b => b.classList.toggle('on', b.dataset.c ? b.dataset.c === v : !(v in COLORS)));
+        box.querySelectorAll('button').forEach(b => b.onclick = () => { set(b.dataset.c); mark(b.dataset.c); });
+        box.querySelector('input').oninput = e => { set(e.target.value); mark(e.target.value); };
+        return;
+      }
+      if (q.t === 'p3') { [0, 1, 2].forEach(n => { const inp = card.querySelector(`#${id}-${n}`); if (inp) inp.oninput = () => { const a = [...c.v[q.k]]; a[n] = +inp.value || 0; set(a); syncHandles(); }; }); return; }
+      if (q.t === 'objs') { const box = card.querySelector(`.b-objs[data-k="${q.k}"]`); if (box) box.onchange = () => set([...box.querySelectorAll(':checked')].map(x => (/^\d+$/.test(x.value) ? +x.value : x.value))); return; }
+      if (q.t === 'code') {
+        const box = card.querySelector(`[data-code="${q.k}"]`); if (!box) return;
+        const inner = document.createElement('div'); box.appendChild(inner);
+        cardEds.push(codeEditor(inner, c.v[q.k], { onChange: val => set(val), onRun: () => run(), onSave: () => (dev ? save() : saveDraft()) }));
+        return;
+      }
+      const inp = card.querySelector('#' + id); if (!inp) return;
+      const rng = card.querySelector(`[data-for="${id}"]`), cond = d.fields.some(p => p.when) || q.t === 'obj';
+      const read = () => (q.t === 'bool' ? inp.checked : q.t === 'num' ? (inp.value === '' ? (q.opt ? '' : 0) : +inp.value) : q.t === 'obj' ? (inp.value ? (/^\d+$/.test(inp.value) ? +inp.value : inp.value) : null) : inp.value);
+      inp.addEventListener(['sel', 'obj', 'bool', 'term'].includes(q.t) ? 'change' : 'input', () => {
+        set(read(), cond && ['sel', 'obj', 'bool'].includes(q.t));
+        if (rng) { rng.max = Math.max(rng.max, inp.value); rng.min = Math.min(rng.min, inp.value); rng.value = inp.value; }
+        const p = card.querySelector(`[data-prev="${q.k}"]`); if (p) p.innerHTML = preview(q, inp.value);
+        syncHandles();
+      });
+      if (rng) rng.oninput = () => { inp.value = rng.value; set(+rng.value); syncHandles(); };
+      const up = card.querySelector(`[data-up="${q.k}"]`);
+      if (up) { const file = up.nextElementSibling; up.onclick = () => file.click(); file.onchange = async () => { try { const p = await uploadImage(file.files[0], ($('#b-name').value || 'scene').toLowerCase(), 'questions'); set(p, true); toast('อัปโหลดรูปแล้ว ✓'); } catch (e) { toast(e.message, 'err'); } }; }
+    });
+    const ad = card.querySelector('.b-adv'); if (ad) ad.ontoggle = () => Object.defineProperty(c, '__adv', { value: ad.open, enumerable: false, configurable: true, writable: true });
+    const tg = card.querySelector('[data-together]'); if (tg) tg.onchange = () => { c.together = tg.checked; changed(); renderList(); };
+    const dl = card.querySelector('[data-delay]'); if (dl) dl.oninput = () => { c.delay = Math.max(0, +dl.value || 0); changed(`${c.id}.delay`); };
+    card.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
+      const i = model.cmds.indexOf(c), act = b.dataset.act;
+      if (act === 'rm') { model.cmds.splice(i, 1); active = (model.cmds[i] || model.cmds[i - 1])?.id ?? null; }
+      else if (act === 'off') c.off = !c.off;
+      else if (act === 'dup') {
+        const copy = { ...structuredClone({ ...c, v: c.v }), id: nextId(model) };
+        if (copy.v.name) copy.v.name += ' (สำเนา)';
+        model.cmds.splice(i + 1, 0, copy); active = copy.id;
+      } else { const j = act === 'up' ? i - 1 : i + 1; [model.cmds[i], model.cmds[j]] = [model.cmds[j], model.cmds[i]]; }
+      changed(); renderList(); scrollTo(active);
+    });
+  }
+
+  // ---------- ภาพ: ตาราง จุดลาก หมุนกล้อง ----------
   function drawGrid() {
-    const g = app.querySelector('#b-grid');
     let h = '';
     for (let x = 40; x < 640; x += 40) h += `<line x1="${x}" y1="0" x2="${x}" y2="360" class="g${x % 80 ? '' : ' major'}"/>`;
     for (let y = 40; y < 360; y += 40) h += `<line x1="0" y1="${y}" x2="640" y2="${y}" class="g${y % 80 ? '' : ' major'}"/>`;
     for (let x = 80; x < 640; x += 80) h += `<text x="${x + 3}" y="12">${x}</text>`;
     for (let y = 80; y < 360; y += 80) h += `<text x="3" y="${y - 3}">${y}</text>`;
-    g.innerHTML = h;
+    $('#b-grid').innerHTML = h;
   }
-
-  function fieldHTML(c, fd, i) {
-    const v = c.v[fd.k], id = `f${c.id}-${fd.k}`;
-    let input;
-    if (fd.t === 'num') input = `<input id="${id}" type="number" step="${fd.step || 1}" value="${esc(v)}">`;
-    else if (fd.t === 'bool') return `<label class="chk ${fd.wide ? 'wide' : ''}"><input id="${id}" type="checkbox" ${v ? 'checked' : ''}> ${fd.label}</label>`;
-    else if (fd.t === 'color') input = `<select id="${id}">${Object.entries(COLORS).map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-    else if (fd.t === 'sel') input = `<select id="${id}">${Object.entries(fd.opts).map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-    else if (fd.t === 'obj') {
-      const opts = model.cmds.slice(0, i).filter(o => fd.kinds.includes(CMDS[o.type].kind));
-      input = `<select id="${id}"><option value="">— เลือก —</option>${opts.map(o =>
-        `<option value="${o.id}" ${o.id === v ? 'selected' : ''}>${model.cmds.indexOf(o) + 1}. ${CMDS[o.type].icon} ${esc(o.v.name || CMDS[o.type].label)}</option>`).join('')}</select>`;
-      if (!opts.length) input += '<small class="warn-text">ยังไม่มีวัตถุให้เลือก — เพิ่มคำสั่งวาดไว้ด้านบนก่อน</small>';
-    } else input = `<input id="${id}" class="${fd.t === 'tex' || fd.mono ? 'mono' : ''}" value="${esc(v)}">`;
-    const preview = fd.t === 'tex' ? `<div class="tex-prev">${tex(String(v || ''), false)}</div>` : '';
-    return `<label class="${fd.wide ? 'wide' : ''}">${fd.label}${input}${preview}</label>`;
+  const view = () => { const vs = stage?.ctx.views || []; return vs.at(-1)?.v || null; };
+  // จุดของบล็อกที่เลือก → [{ get(): [x, y] บนเวที, set(x, y, shift) }]
+  function points() {
+    const c = tab === 'blocks' && model.cmds.find(q => q.id === active), d = c && CMDS[c.type];
+    if (!d?.pt || c.off) return [];
+    if (d.sp === '3d') return d.pt.map(([k]) => ({
+      three: true,
+      get: () => view()?.project(c.v[k].map(Number)),
+      set: (x, y, shift) => { const p = unproject(view(), c.v[k].map(Number), x, y, shift); if (p) c.v[k] = p.map(r2); },
+    }));
+    const ax = d.sp === 'ax' && model.cmds.find(q => q.id === c.v.ax && q.type === 'coords');
+    if (d.sp === 'ax' && !ax) return [];
+    const w = ax?.v, X = ax && (v => w.bx + (v - w.xa) / (w.xb - w.xa || 1) * w.bw), Y = ax && (v => w.by + w.bh - (v - w.ya) / (w.yb - w.ya || 1) * w.bh);
+    return d.pt.map(([kx, ky]) => ({
+      get: () => (ax ? [X(+c.v[kx]), Y(+c.v[ky])] : [+c.v[kx], +c.v[ky]]),
+      set: (x, y) => { if (ax) { c.v[kx] = r2(w.xa + (x - w.bx) / w.bw * (w.xb - w.xa)); c.v[ky] = r2(w.ya + (w.by + w.bh - y) / w.bh * (w.yb - w.ya)); } else { c.v[kx] = Math.round(x); c.v[ky] = Math.round(y); } },
+    }));
   }
-
-  function renderList() {
-    const list = app.querySelector('#b-list');
-    if (!model.cmds.length) { list.innerHTML = '<p class="muted card">ยังไม่มีคำสั่ง — กดปุ่มด้านล่างเพื่อเพิ่ม</p>'; return; }
-    list.innerHTML = model.cmds.map((c, i) => {
-      const d = CMDS[c.type];
-      return `<div class="b-cmd card ${c.id === active ? 'active' : ''}" data-id="${c.id}">
-        <div class="b-head"><span class="b-num">${i + 1}</span><b>${d.icon} ${d.label}</b>
-          ${c.v.name ? `<span class="muted">· ${esc(c.v.name)}</span>` : ''}
-          ${d.pt ? '<span class="pin" title="คลิกบนภาพเพื่อใส่ตำแหน่งได้">📍</span>' : ''}
-          <span class="b-btns"><button data-act="up" ${i === 0 ? 'disabled' : ''}>↑</button><button data-act="down" ${i === model.cmds.length - 1 ? 'disabled' : ''}>↓</button><button data-act="dup" title="ทำซ้ำ">⧉</button><button data-act="rm" title="ลบ">✕</button></span></div>
-        <div class="b-fields">${d.fields.map(fd => fieldHTML(c, fd, i)).join('')}</div>
-        ${i > 0 ? `<label class="chk together"><input type="checkbox" data-together ${c.together ? 'checked' : ''}> ▶▶ เล่นพร้อมกับคำสั่งก่อนหน้า</label>` : ''}
-      </div>`;
-    }).join('');
-
-    list.querySelectorAll('.b-cmd').forEach(card => {
-      const c = model.cmds.find(x => x.id === +card.dataset.id), d = CMDS[c.type];
-      card.addEventListener('click', () => {
-        if (active === c.id) return;
-        active = c.id;
-        list.querySelectorAll('.b-cmd').forEach(x => x.classList.toggle('active', x === card));
-      });
-      d.fields.forEach(fd => {
-        const inp = card.querySelector(`#f${c.id}-${fd.k}`);
-        if (!inp) return;
-        const read = () => fd.t === 'bool' ? inp.checked : fd.t === 'num' ? +inp.value : fd.t === 'obj' ? (inp.value ? +inp.value : null) : inp.value;
-        inp.addEventListener('input', () => {
-          c.v[fd.k] = read(); changed();
-          if (fd.t === 'tex') inp.nextElementSibling.innerHTML = tex(String(inp.value || ''), false);
-        });
-        if (fd.k === 'name') inp.addEventListener('change', renderList); // อัปเดตชื่อในตัวเลือกของคำสั่งอื่น
-      });
-      const tg = card.querySelector('[data-together]');
-      if (tg) tg.onchange = () => { c.together = tg.checked; changed(); };
-      card.querySelectorAll('[data-act]').forEach(b => b.onclick = e => {
-        e.stopPropagation();
-        const i = model.cmds.indexOf(c);
-        if (b.dataset.act === 'rm') model.cmds.splice(i, 1);
-        else if (b.dataset.act === 'dup') {
-          const copy = { ...newCmd(c.type), v: { ...c.v }, together: c.together };
-          if ('name' in copy.v) copy.v.name += ' (สำเนา)';
-          model.cmds.splice(i + 1, 0, copy); active = copy.id;
-        } else {
-          const j = b.dataset.act === 'up' ? i - 1 : i + 1;
-          [model.cmds[i], model.cmds[j]] = [model.cmds[j], model.cmds[i]];
-        }
-        changed(); renderList();
-      });
-    });
+  // จุดบนจอ → จุด 3 มิติ: เลื่อนในแนวราบ (z คงที่) · shift = ขึ้น-ลงอย่างเดียว · มองจากด้านข้าง = เลื่อนในระนาบจอ
+  function unproject(v, p, x, y, shift) {
+    if (!v) return null;
+    let ks = [0, 1];
+    const J = (q, k) => { const a = [...q]; a[k] += 1e-3; const A = v.project(q), B = v.project(a); return [(B[0] - A[0]) * 1e3, (B[1] - A[1]) * 1e3]; };
+    p = [...p];
+    if (shift) { for (let n = 0; n < 8; n++) { const [, b] = J(p, 2), e = y - v.project(p)[1]; if (Math.abs(b) < 1) break; p[2] += e / b; } return p; }
+    const det = (a, b) => { const A = J(p, a), B = J(p, b); return Math.abs(A[0] * B[1] - A[1] * B[0]) / v.scale ** 2; };
+    if (det(0, 1) < 0.12) ks = det(0, 2) > det(1, 2) ? [0, 2] : [1, 2];
+    for (let n = 0; n < 10; n++) {
+      const A = J(p, ks[0]), B = J(p, ks[1]), [cx, cy] = v.project(p), ex = x - cx, ey = y - cy, D = A[0] * B[1] - A[1] * B[0];
+      if (Math.abs(D) < 1e-6) break;
+      p[ks[0]] += (ex * B[1] - ey * B[0]) / D; p[ks[1]] += (A[0] * ey - A[1] * ex) / D;
+    }
+    return p.every(q => Number.isFinite(q) && Math.abs(q) < 100) ? p : null;
   }
-
-  function changed() { dirty = true; clearTimeout(timer); timer = setTimeout(run, 400); }
-
-  async function run() {
-    const code = generate(model);
-    const pre = app.querySelector('#b-code'), svg = app.querySelector('#b-svg');
-    if (!svg) return;
-    pre.innerHTML = highlight(code); pre.classList.add('hl');
-    try {
-      const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
-      const mod = await import(url);
-      URL.revokeObjectURL(url);
-      playScene(mod.default, svg);
-    } catch (e) {
-      playScene(() => { throw new Error('โค้ดผิด: ' + e.message); }, svg);
+  let hs = [];
+  function syncHandles() {
+    const g = $('#b-hand'); if (!g) return;
+    hs = points();
+    g.innerHTML = hs.map((_, i) => `<g class="b-h" data-h="${i}"><circle r="16" class="hit"/><circle r="6.5"/>${hs.length > 1 ? `<text y="-11">${i + 1}</text>` : ''}</g>`).join('');
+    placeHandles();
+  }
+  // ตำแหน่งบนเวที → ตำแหน่งในกรอบจุดลาก (ตามกล้อง 2 มิติที่ซูม/แพลนอยู่)
+  const toHand = p => { const m = stage?.root?.isConnected && stage.root.getScreenCTM(), h = $('#b-hand').getScreenCTM(); return m && h ? new DOMPoint(p[0], p[1]).matrixTransform(m).matrixTransform(h.inverse()) : { x: p[0], y: p[1] }; };
+  function placeHandles() {
+    const el = $('#b-hand')?.children; if (!el) return;
+    hs.forEach((h, i) => { const p = h.get(); if (!p || !el[i]) { el[i]?.setAttribute('visibility', 'hidden'); return; } const q = toHand(p); el[i].setAttribute('visibility', 'visible'); el[i].setAttribute('transform', `translate(${q.x.toFixed(1)} ${q.y.toFixed(1)})`); });
+  }
+  let raf = 0; const follow = () => { if (hs.length) placeHandles(); raf = requestAnimationFrame(follow); }; raf = requestAnimationFrame(follow); cleanups.push(() => cancelAnimationFrame(raf));
+  function stageInput() {
+    const wrap = $('.b-wrap');
+    const toXY = e => { const m = (stage?.root?.isConnected ? stage.root : $('#b-svg')).getScreenCTM(); const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()); return [q.x, q.y]; };
+    let drag = null;
+    const apply = (h, x, y, e) => { h.set(x, y, e.shiftKey); changed(`${active}.drag`, true); fieldsFromModel(); placeHandles(); };
+    wrap.onpointerdown = e => {
+      if (tab !== 'blocks' || e.target.closest('button')) return;
+      const h = e.target.closest('.b-h'), three = model.mode === '3d';
+      if (h) { drag = { h: hs[+h.dataset.h], moved: false }; } else if (three && view()) drag = { cam: true, x: e.clientX, y: e.clientY, yaw: view().yaw, pitch: view().pitch, moved: false };
+      else drag = { tap: true, x: e.clientX, y: e.clientY };
+      wrap.setPointerCapture(e.pointerId); if (h || three) e.preventDefault();
+    };
+    wrap.onpointermove = e => {
+      const [x, y] = toXY(e);
+      if (model.mode === '2d') $('#b-xy').textContent = `x ${Math.round(x)}, y ${Math.round(y)}`;
+      if (!drag) return;
+      if (drag.h) { drag.moved = true; apply(drag.h, x, y, e); }
+      else if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 4) {
+        drag.moved = true;
+        if (drag.cam && view()) { const v = view(), k = 180 / wrap.clientWidth * 1.4; v.yaw = drag.yaw + (e.clientX - drag.x) * k; v.pitch = Math.max(-90, Math.min(90, drag.pitch + (e.clientY - drag.y) * k)); v.render(); camBtn(); }
+      }
+    };
+    wrap.onpointerup = e => {
+      const g = drag; drag = null; if (!g) return;
+      if (g.h) { if (g.moved) schedule(); return; }
+      if (g.moved) return;
+      const pts = hs; if (!pts.length || pts[0].three) { if (!pts.length && model.mode === '2d') toast('เลือกบล็อกที่มีตำแหน่งก่อน (เช่น วงกลม ข้อความ เลื่อนไปที่)', 'info'); return; }
+      apply(e.shiftKey && pts[1] ? pts[1] : pts[0], ...toXY(e), {}); schedule();
+    };
+    wrap.onpointercancel = () => { drag = null; };
+    wrap.onpointerleave = () => { if (!drag) $('#b-xy').textContent = ''; };
+    app.querySelectorAll('[data-z]').forEach(b => b.onclick = () => { const v = view(); if (!v) return; v.scale *= +b.dataset.z; v.render(); camBtn(); });
+    $('#b-usecam').onclick = () => {
+      const v = view(), c = camTarget(); if (!v || !c) return;
+      const wrapA = a => ((a + 180) % 360 + 360) % 360 - 180;
+      Object.assign(c.v, { yaw: Math.round(wrapA(v.yaw)), pitch: Math.round(v.pitch), scale: Math.round(v.scale) });
+      $('.b-cam').hidden = true; changed(); active = c.id; renderList(); schedule(); toast('ใส่มุมกล้องแล้ว ✓');
+    };
+  }
+  const camTarget = () => { const a = model.cmds.find(c => c.id === active); return a && ['view3d', 'cam3'].includes(a.type) ? a : model.cmds.find(c => c.type === 'view3d' && !c.off); };
+  const camBtn = () => { const c = camTarget(); $('.b-cam').hidden = !c; if (c) $('#b-usecam').textContent = `📷 ใช้มุมนี้กับบล็อกที่ ${model.cmds.indexOf(c) + 1}`; };
+  // ลากบนภาพ → ตัวเลขในช่องเปลี่ยนตาม (ไม่วาดการ์ดใหม่)
+  function fieldsFromModel() {
+    const c = model.cmds.find(q => q.id === active); if (!c) return;
+    for (const q of CMDS[c.type].fields) {
+      if (q.t === 'num') { const i = document.getElementById(`f${c.id}-${q.k}`); if (i) { i.value = c.v[q.k]; const r = $(`[data-for="${i.id}"]`); if (r) r.value = c.v[q.k]; } }
+      if (q.t === 'p3') [0, 1, 2].forEach(n => { const i = document.getElementById(`f${c.id}-${q.k}-${n}`); if (i) i.value = c.v[q.k][n]; });
     }
   }
 
+  // ---------- เล่น ----------
+  function changed(key = '', quiet = false) { dirty = true; remember(key); errAt = null; where(); if (!quiet) schedule(); }
+  function schedule() { clearTimeout(timer); timer = setTimeout(() => run(tab === 'blocks' ? active : null), 450); }
+  const showErr = msg => { const e = $('#b-err'); if (!e) return; e.hidden = !msg; e.textContent = msg ? '⚠ ' + msg : ''; };
+  const playing = id => app.querySelectorAll('.b-cmd').forEach(el => el.classList.toggle('playing', +el.dataset.id === id));
+
+  /** เล่นฉาก · from = ข้ามเร็วๆ ไปเริ่มที่บล็อกนั้น */
+  async function run(from = null) {
+    clearTimeout(timer);
+    if (!$('#b-svg')) return;
+    const my = ++runNo, blocks = tab === 'blocks'; let cur = null;
+    showErr(''); errAt = null; $('.b-cam').hidden = true;
+    const i0 = from == null ? -1 : model.cmds.findIndex(c => c.id === from);
+    let lead = i0; while (lead > 0 && (model.cmds[lead].together || model.cmds[lead].off)) lead--; // เล่นพร้อมกัน = เริ่มที่หัวกลุ่ม
+    const ff = blocks && lead > 0;
+    const fail = (id, msg) => { if (my !== runNo) return; errAt = id != null ? { id, msg } : null; showErr((id != null ? `บล็อกที่ ${model.cmds.findIndex(c => c.id === id) + 1}: ` : '') + msg); badges(); };
+    let mod;
+    try { mod = await importCode(blocks ? generate(model, { probe: true }) : ed.value, 'scenes/x.js'); if (typeof mod.default !== 'function') throw new Error('ไม่พบ export default async function (s) { ... }'); }
+    catch (e) {
+      const AF = (async () => {}).constructor, bad = blocks && model.cmds.find(c => { if (c.off || c.type !== 'custom') return false; try { new AF('s', c.v.code); return false; } catch { return true; } });
+      fail(bad ? bad.id : null, 'โค้ดเขียนผิด: ' + e.message); return;
+    }
+    if (my !== runNo || !$('#b-svg')) return;
+    animOpts.speed = ff ? 4000 : speed;
+    if (blocks) badges();
+    playScene(async (s, p) => {
+      stage = s; syncHandles();
+      let k = -1;
+      s.__step = id => {
+        if (my !== runNo) return;
+        cur = id; k = model.cmds.findIndex(c => c.id === id);
+        if (ff && k >= lead) animOpts.speed = speed;
+        if (animOpts.speed === speed) playing(id);
+      };
+      try { await mod.default(s, p); if (my === runNo) { animOpts.speed = speed; playing(null); } }
+      catch (e) { if (my === runNo) { animOpts.speed = speed; playing(null); if (blocks) fail(cur, e.message); else showErr(e.message); } throw e; }
+    }, $('#b-svg'));
+  }
+
+  // ---------- บันทึก ----------
+  const curCode = () => (tab === 'code' ? ed.value : generate(model));
+  function saveDraft() {
+    const nm = isNew ? $('#b-name').value.trim() : name;
+    bar.save(name, nm || model.desc || 'ฉากใหม่', { name: nm, tab, code: curCode() });
+  }
   async function save() {
-    const nm = isNew ? app.querySelector('#b-name').value.trim() : name;
-    if (!/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(nm)) { toast('ตั้งชื่อฉากเป็นภาษาอังกฤษ ไม่มีเว้นวรรค เช่น lightCurve', 'err'); return; }
-    if (!model.desc.trim()) { toast('ใส่คำอธิบายสั้นๆ ก่อน (จะได้จำได้ว่าฉากนี้คืออะไร)', 'err'); return; }
-    if (manualEdit && !confirm('ไฟล์นี้ถูกแก้โค้ดเองใน VS Code — บันทึกทับด้วยเวอร์ชันจากตัวช่วยไหม?')) return;
-    const code = generate(model);
+    const nm = isNew ? $('#b-name').value.trim() : name;
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(nm)) { toast('ตั้งชื่อฉากเป็นภาษาอังกฤษ ไม่มีเว้นวรรค เช่น lightCurve', 'err'); $('#b-name').focus(); return; }
+    if (tab === 'blocks' && !model.desc.trim()) { toast('ใส่คำอธิบายสั้นๆ ก่อน (จะได้จำได้ว่าฉากนี้คืออะไร)', 'err'); $('#b-desc').focus(); return; }
+    const code = curCode();
     try {
+      await importCode(code, 'scenes/x.js').catch(e => { if (!confirm(`โค้ดยังมีที่ผิด (${e.message}) ฉากนี้จะเล่นไม่ได้ — บันทึกไว้ก่อนไหม?`)) throw new Error('ยังไม่ได้บันทึก'); });
       await api(`scene-save?name=${encodeURIComponent(nm)}${isNew ? '&new=1' : ''}`, { method: 'POST', body: code });
-      dirty = false; savedCode = code; manualEdit = false; bar.clear();
+      dirty = false; bar.clear(); bumpScenes();
       toast(`บันทึกลง scenes/${nm}.js แล้ว ✓`);
       if (isNew) location.hash = '#/scene/' + nm;
     } catch (e) { toast(e.message, 'err'); }

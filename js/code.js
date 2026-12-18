@@ -73,7 +73,7 @@ function page(app, rel, init, restart) {
       <a href="${back[0]}" class="back">← ${back[1]}</a>
       <div class="page-head"><h1>🧩 ${isNew ? 'เขียนฉากใหม่' : esc(rel)}</h1>
         <span class="row-btns">
-          ${!isNew && isScene && /@builder/.test(code) ? `<a class="btn" href="#/scene/${encodeURIComponent(name)}">🎨 เปิดในตัวช่วย</a>` : ''}
+          ${isScene ? '<button id="c-blocks" title="แปลงโค้ดนี้เป็นบล็อกแล้วแก้ต่อแบบไม่เขียนโค้ด (สลับกลับได้)">🎨 สลับเป็นบล็อก</button>' : ''}
           ${dev ? `<button id="c-vscode" title="${isNew ? 'บันทึกเป็นไฟล์ก่อน แล้วเปิดใน VS Code' : 'เปิดไฟล์นี้ใน VS Code'}">🧩 เปิดใน VS Code</button>` : ''}
           <a class="btn" href="#/guide" target="_blank">📖 คู่มือคำสั่ง</a>
         </span></div>
@@ -139,6 +139,11 @@ function page(app, rel, init, restart) {
       const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([ed.value], { type: 'text/javascript' })), download: fileOf().split('/')[1] });
       a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     };
+    // สลับไปหน้าบล็อกพร้อมโค้ดที่แก้ค้างอยู่
+    $('#c-blocks')?.addEventListener('click', () => {
+      sessionStorage.setItem('to-blocks', JSON.stringify({ name, code: ed.value, isNew, dirty }));
+      dirty = false; location.hash = isNew ? '#/scene/new' : '#/scene/' + encodeURIComponent(name);
+    });
     // ฉากใหม่ยังไม่มีไฟล์ → บันทึกก่อน · แก้ค้างไว้ → ถามว่าจะบันทึกก่อนไหม (VS Code อ่านจากไฟล์)
     $('#c-vscode')?.addEventListener('click', async () => {
       if (isNew) {

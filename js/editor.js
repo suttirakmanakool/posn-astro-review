@@ -23,7 +23,7 @@ const KINDS = {
 import { esc, tex, toast } from './util.js';
 import { sceneList } from './scenes.js';
 import { slideshow } from './practice.js';
-import { isBuilderCode } from './builder.js';
+import { isBuilderCode } from './blocks.js';
 
 const ID_RE = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
@@ -41,7 +41,7 @@ function suggestId(title) {
 }
 
 // ย่อรูปใหญ่ให้ไม่เกิน 1600px (รูปถ่ายจากแท็บเล็ต/มือถือมักใหญ่มาก) แล้วอัปโหลด
-async function uploadImage(file, prefix, dir = 'questions') {
+export async function uploadImage(file, prefix, dir = 'questions') {
   if (!file.type.startsWith('image/')) throw new Error('รองรับเฉพาะไฟล์รูป');
   let blob = file, ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
   if (ext !== 'gif') {

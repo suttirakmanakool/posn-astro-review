@@ -39,7 +39,7 @@ export function createView3d(s, { from, ctx, vNo, ease, color, svg }, opts = {})
   const where = a => (typeof a === 'function' ? a() : a);
   const aim = a => (Array.isArray(a) || typeof a === 'function' ? a : () => a.at); // จุด / ฟังก์ชัน / วัตถุ → จุดเล็ง
   if (from && saved?.sig === vSig) ({ yaw, pitch, roll, scale, target, persp } = saved.now());
-  ctx.views[vNo] = { sig: vSig, now: () => ({ yaw, pitch, roll, scale, target: [...where(target)], persp }) };
+  ctx.views[vNo] = { sig: vSig, now: () => ({ yaw, pitch, roll, scale, target: [...where(target)], persp }), get v() { return v; } };
 
   const norm3 = a => { const l = Math.hypot(...a) || 1; return a.map(q => q / l); };
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
