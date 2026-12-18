@@ -1,7 +1,7 @@
 // ข้อมูลโจทย์/บทเรียน: <โฟลเดอร์>/index.json บอกรายชื่อไฟล์ → โหลด <โฟลเดอร์>/<ชื่อ>.js ทีละไฟล์
 let QUESTIONS = {};
 let LESSONS = {};
-let DECKS = {};                         // ชุดสไลด์ (decks/<ชื่อ>.js) สร้างจากตัวช่วยสร้างฉาก
+let DECKS = {};                         // presentation (decks/<ชื่อ>.js) = หลายสไลด์ต่อกัน
 let BANK = { folders: [], stars: [] };  // questions/folders.json: แฟ้ม [{ name, star, questions: [id] }] + โจทย์ที่ติดดาว
 let DEV = false;
 
@@ -19,16 +19,30 @@ async function loadDir(dir) {
     .catch(e => { console.error(`โหลด ${dir}/${id}.js ไม่ได้:`, e); return null; })));
   return Object.fromEntries(loaded.filter(Boolean));
 }
-export async function loadQuestions() { QUESTIONS = await loadDir('questions'); BANK = await fetchBank(); }
-export async function loadDecks() { DECKS = await loadDir('decks'); }
+// โหลดซ้อนกัน (เช่น ลบหลายไฟล์ติดกัน) → ใช้ผลของครั้งล่าสุดเท่านั้น ไม่ให้ผลเก่าที่มาช้าทับ
+function latest(fn) {
+  let last = null;
+  return () => { const my = last = fn().then(apply => (my === last ? apply() : last)); return my; };
+}
+export const loadQuestions = latest(async () => { const q = await loadDir('questions'), b = await fetchBank(q); return () => { QUESTIONS = q; BANK = b; }; });
+export const loadLessons = latest(async () => { const l = await loadDir('lessons'); return () => { LESSONS = l; }; });
+export const loadDecks = latest(async () => { const d = await loadDir('decks'); return () => { DECKS = d; }; });
+/** ใครใช้ฉากนี้อยู่บ้าง: ['โจทย์ "..."', 'presentation "..."'] · skip = ชื่อ presentation ที่ไม่นับ */
+export function sceneUsers(name, skip) {
+  const uses = x => x.steps?.some(s => s.scene === name), out = [];
+  for (const q of Object.values(QUESTIONS)) if (uses(q)) out.push(`โจทย์ "${q.title}"`);
+  for (const l of Object.values(LESSONS)) if (uses(l)) out.push(`บทเรียน "${l.title}"`);
+  for (const [n, d] of Object.entries(DECKS)) if (n !== skip && uses(d)) out.push(`presentation "${n}"`);
+  return out;
+}
 export const allDecks = () => DECKS;
 
-async function fetchBank() {
+async function fetchBank(qs = QUESTIONS) {
   const j = await fetch('questions/folders.json?v=' + Date.now(), { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
   if (Array.isArray(j?.folders)) return { folders: j.folders.map(f => ({ ...f, questions: f.questions || [] })), stars: j.stars || [] };
   // ยังไม่มีไฟล์แฟ้ม (รูปแบบเก่า: ชื่อแฟ้มอยู่ในไฟล์โจทย์)
   const by = {};
-  for (const [id, q] of Object.entries(QUESTIONS)) if (q.folder) (by[q.folder] ??= []).push(id);
+  for (const [id, q] of Object.entries(qs)) if (q.folder) (by[q.folder] ??= []).push(id);
   return { folders: Object.entries(by).map(([name, questions]) => ({ name, questions })), stars: [] };
 }
 /** โหลดแฟ้มใหม่ · คืน true ถ้ามีอะไรเปลี่ยน */
@@ -43,7 +57,6 @@ export function updateBank(fn) {
   queue = job.catch(() => {});
   return job;
 }
-export async function loadLessons() { LESSONS = await loadDir('lessons'); }
 
 export const allQuestions = () => QUESTIONS;
 export const allLessons = () => LESSONS;

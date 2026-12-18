@@ -45,7 +45,7 @@ const ROUTES = [
   [/^#\/deck-edit\/(.+)$/, name => name in allDecks() ? builderPage(app, name, true) : notFound(), 'questions'],
   [/^#\/scene\/new$/, () => builderPage(app),               'questions'],
   [/^#\/scene\/(.+)$/, name => builderPage(app, name),      'questions'],
-  [/^#\/code\/new$/,  () => codePage(app),                  'drafts'],
+  [/^#\/code\/new$/,  () => builderPage(app, '', false, true), 'drafts'], // presentation ใหม่ เริ่มที่โหมดโค้ด
   [/^#\/code\/(.+)$/, rel => codePage(app, rel),            'drafts'],
   [/^#\/teach$/,      () => teachPage(app),                 'teach'],
   [/^#\/lesson\/(.+)$/, id => id in allLessons() ? lessonPage(app, id) : notFound(), 'teach'],
@@ -93,19 +93,29 @@ if (isDev()) liveReload();
 
 // แก้ไฟล์ใน VS Code → หน้าเว็บอัปเดตเอง
 function liveReload() {
-  const es = new EventSource('api/events');
+  // หน้าที่กำลังพิมพ์/แก้อยู่ ไม่รีเฟรชทับ
+  const busy = () => /^#\/(q|exam|edit|add|scene|code|deck-edit|lesson-add|lesson-edit)\b/.test(location.hash);
+  const es = new EventSource('api/events'); let seen = false;
+  // หลุดจาก server แล้วต่อใหม่ (ปิดเปิด server / คอมหลับ) → ไฟล์อาจถูกลบหรือเพิ่มไประหว่างนั้น โหลดรายการใหม่ทั้งหมด
+  es.onopen = async () => {
+    if (!seen) { seen = true; return; }
+    bumpScenes(); await Promise.all([loadQuestions(), loadLessons(), loadDecks()]);
+    window.dispatchEvent(new Event('scenes-changed')); window.dispatchEvent(new Event('decks-changed'));
+    if (!busy()) route({ keepScroll: true });
+  };
   es.onmessage = async ({ data: file }) => {
     if (file.startsWith('scenes/')) {
       bumpScenes();
       window.dispatchEvent(new Event('scenes-changed'));
+      if (location.hash === '#/scenes') route({ keepScroll: true });
     } else if (/^(questions|lessons)\/[^/]+\.js$/.test(file)) {
       await (file.startsWith('lessons/') ? loadLessons() : loadQuestions());
-      // ไม่รีเฟรชหน้าที่กำลังพิมพ์อยู่ (ทำโจทย์ / แก้ไข)
-      if (!/^#\/(q|exam|edit|add|scene|code|lesson-add|lesson-edit)\b/.test(location.hash)) route({ keepScroll: true });
+      if (!busy()) route({ keepScroll: true });
     } else if (file === 'questions/folders.json') {
       if (await reloadBank() && /^#\/(folders|bank|solutions|questions)?$/.test(location.hash)) route({ keepScroll: true });
     } else if (/^decks\/[^/]+\.js$/.test(file)) {
-      await loadDecks();
+      await loadDecks(); window.dispatchEvent(new Event('decks-changed'));
+      if (/^#\/(scenes$|deck\/)/.test(location.hash)) route({ keepScroll: true });
     } else if (file.endsWith('.css')) {
       document.querySelectorAll('link[rel=stylesheet][href^="style"]').forEach(l => l.href = 'style.css?v=' + Date.now());
     } else if (file.startsWith('js/') || file === 'index.html') {

@@ -121,7 +121,7 @@ export function questionsHub(app) {
       <a class="home-card" href="#/add"><span class="home-ic">➕</span><b>เพิ่มโจทย์</b><span class="stat">พิมพ์ หรือแปะรูปโจทย์</span><small>ใส่เฉลยเลย หรือบันทึกไว้ก่อนแบบไม่มีเฉลยก็ได้</small></a>
       <a class="home-card" href="#/bank"><span class="home-ic">🗃️</span><b>คลังโจทย์</b><span class="stat">${qs.length} ข้อ · มีเฉลย ${n} · ยังไม่มี ${qs.length - n}</span><small>ค้นหา กรองตามแท็ก ติดดาว ดูและแก้ไขเฉลย</small></a>
     </div>
-    <p class="row-links"><a href="#/scenes">🎨 ฉากภาพเคลื่อนไหว / ชุดสไลด์</a><a href="#/folders">📁 แฟ้มโจทย์</a></p>`;
+    <p class="row-links"><a href="#/scenes">📽 Presentation</a><a href="#/folders">📁 แฟ้มโจทย์</a></p>`;
 }
 
 // ---------- 🗃️ คลังโจทย์ ----------
@@ -129,7 +129,7 @@ const F = { text: '', tags: [], sol: '', star: false, folder: '' }; // จำต
 export function bankPage(app) {
   const dev = isDev();
   app.innerHTML = `<div class="page-head"><h1>🗃️ คลังโจทย์</h1>
-      <span class="row-btns"><a href="#/scenes" class="btn">🎨 ฉาก / ชุดสไลด์</a><a href="#/add" class="btn primary">＋ เพิ่มโจทย์</a></span></div>
+      <span class="row-btns"><a href="#/scenes" class="btn">📽 Presentation</a><a href="#/add" class="btn primary">＋ เพิ่มโจทย์</a></span></div>
     <input id="k-q" type="search" placeholder="🔍 ค้นหาชื่อ เนื้อโจทย์ แท็ก หรือแฟ้ม" aria-label="ค้นหาโจทย์" autocomplete="off">
     <div class="bank-filter">
       <select id="k-sol" aria-label="กรองตามเฉลย"><option value="">มี/ไม่มีเฉลย: ทั้งหมด</option><option value="y">✅ มีเฉลย</option><option value="n">⬜ ยังไม่มีเฉลย</option></select>

@@ -11,7 +11,7 @@ export function teachPage(app) {
   const dev = isDev(), groups = topics();
   app.innerHTML = `
     <div class="page-head"><h1>🧑‍🏫 การสอน</h1>
-      ${dev ? '<span class="row-btns"><a href="#/scenes" class="btn">🎨 ฉากภาพเคลื่อนไหว</a><a href="#/lesson-add" class="btn primary">＋ เพิ่มบทเรียน</a></span>' : ''}</div>
+      ${dev ? '<span class="row-btns"><a href="#/scenes" class="btn">📽 Presentation</a><a href="#/lesson-add" class="btn primary">＋ เพิ่มบทเรียน</a></span>' : ''}</div>
     <p class="muted">เนื้อหาแบบสไลด์ทีละขั้น แบ่งตามหัวข้อ${dev ? ' · กด ✏️ เพื่อแก้ไข · ใส่เลขนำหน้าชื่อบท (1. 2. 3.) เพื่อเรียงลำดับ' : ''}</p>
     ${Object.keys(groups).length ? Object.entries(groups).map(([topic, items]) => `
       <details class="folder" open>

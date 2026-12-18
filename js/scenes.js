@@ -14,9 +14,11 @@ const load = name => import(`../scenes/${name}.js?v=${version}`);
 // รายชื่อฉากทั้งหมด + คำอธิบาย (ใช้ในหน้าเพิ่มโจทย์)
 export async function sceneList() {
   const names = await fetch('scenes/index.json', { cache: 'no-store' }).then(r => r.json()).catch(() => []);
-  return Promise.all(names.map(name => load(name)
+  const list = await Promise.all(names.map(name => load(name)
     .then(m => ({ name, desc: m.info?.desc || '', params: m.info?.params || '' }))
-    .catch(() => ({ name, desc: '⚠ โหลดไม่ได้ (โค้ดผิด?)', params: '' }))));
+    .catch(async () => ((await fetch(`scenes/${name}.js`, { cache: 'no-store' }).catch(() => null))?.status === 404 ? null // ไฟล์ถูกลบไปแล้ว แต่รายชื่อยังไม่อัปเดต
+      : { name, desc: '⚠ โหลดไม่ได้ (โค้ดผิด?)', params: '' }))));
+  return list.filter(Boolean);
 }
 
 export function stopScene() { token++; current?.stop(); current = null; }

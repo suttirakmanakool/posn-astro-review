@@ -2,7 +2,7 @@
 // กดบันทึก → server เขียนไฟล์ questions/<ชื่อไฟล์>.js (หรือ lessons/...) และรูปลง <โฟลเดอร์>/images/ ให้เลย
 import { allQuestions, foldersOf, updateBank, loadQuestions, allLessons, topics, loadLessons, allDecks, api, isDev } from './data.js';
 import { folderPicker, tagInput } from './bank.js';
-import { draftBar, draftKey, takeOpenDraft } from './drafts.js';
+import { draftBar, draftKey, takeOpenDraft, drafts } from './drafts.js';
 
 // ข้อความ/ที่อยู่ ที่ต่างกันระหว่าง "โจทย์" กับ "บทเรียน"
 const KINDS = {
@@ -11,7 +11,7 @@ const KINDS = {
     list: '#/bank', listName: 'คลังโจทย์', view: '#/sol/', edit: '#/edit/', noun: 'โจทย์',
     titleLabel: 'ชื่อโจทย์', titlePh: 'เช่น คาบของดาวเคราะห์น้อย',
     bodyLabel: 'โจทย์ (ข้อความ)', bodyHint: 'ใส่สมการใน $...$ ได้ · ถ้ามีรูปโจทย์แล้วจะเว้นว่างก็ได้', imgLabel: 'รูปโจทย์',
-    stepsTitle: '🎬 สไลด์เฉลย', idPh: 'เช่น 2566-r1-q5', bodyRequired: true,
+    stepsTitle: '🎬 เฉลย', idPh: 'เช่น 2566-r1-q5', bodyRequired: true,
   },
   lessons: {
     all: allLessons, groups: topics, reload: loadLessons, groupKey: 'topic', bodyKey: 'intro',
@@ -76,7 +76,7 @@ export function editorPage(app, id, kind = 'questions') {
   let stop = () => {};
   const start = init => { stop(); stop = editorInner(app, id, kind, init, start) || (() => {}); };
   const opened = takeOpenDraft(kind);
-  start(opened ? { key: opened.key, ...opened.d.data } : null);
+  start(opened ? { key: opened.key, ...opened.d.data, fileId: opened.d.data.fileId || (id ? '' : opened.d.id || '') } : null); // ไฟล์เดิมถูกลบไปแล้ว → ใช้ชื่อเดิม
   return () => stop();
 }
 
@@ -95,10 +95,17 @@ function editorInner(app, id, kind, init, restart) {
   }
 
   const q = init ? { ...(K.bank ? { tags: init.tags } : { [K.groupKey]: init.group }), title: init.title, [K.bodyKey]: init.body, images: init.images, steps: init.steps }
-    : src ? JSON.parse(JSON.stringify(src)) : { title: '', images: [], steps: [{ text: '' }] };
+    : src ? JSON.parse(JSON.stringify(src)) : { title: '', images: [], steps: [] };
   let images = [...(q.images || [])];
-  let steps = (q.steps?.length ? q.steps : [{}]).map(s => ({ text: s.text || '', math: s.math || '', image: s.image || '', scene: s.scene || '',
-    params: typeof s.params === 'string' ? s.params : paramsText(s.params) }));
+  // สไลด์ที่มาจาก presentation เดียวกัน (deck) ที่ใส่พร้อมกัน = กลุ่มเดียวกัน (g)
+  let gid = 0;
+  const slide = (s = {}) => ({ text: s.text || '', math: s.math || '', image: s.image || '', scene: s.scene || '', params: typeof s.params === 'string' ? s.params : paramsText(s.params), deck: s.deck || '' });
+  let steps = (q.steps || []).map(slide);
+  steps.forEach((s, k) => {
+    if (!s.deck) return;
+    const p = steps[k - 1], same = p?.deck === s.deck && !steps.slice(0, k).some(x => x.g === p.g && x.scene === s.scene);
+    s.g = same ? p.g : ++gid;
+  });
   let scenes = [];
 
   app.innerHTML = `
@@ -131,10 +138,16 @@ function editorInner(app, id, kind, init, restart) {
     </div>
 
     <h2>${K.stepsTitle}</h2>
-    <p class="muted">แต่ละสไลด์มี: คำอธิบาย · สมการ · รูป และ/หรือ ภาพเคลื่อนไหว (🎨 ตัวช่วย หรือ 🧩 เขียนโค้ดในเว็บ)</p>
+    <div class="card deck-add">
+      <b>📽 เพิ่ม presentation</b> <small class="muted">ใส่หลายสไลด์รวดเดียว</small>
+      <div class="row-btns add-row">
+        <button id="new-deck" class="primary" type="button" title="เปิดในแท็บใหม่ · กดบันทึกแล้วสไลด์ทุกหน้าจะเข้ามาที่นี่เอง">🎨 สร้าง presentation ใหม่</button>
+        <button id="new-deck-code" type="button" title="เปิดในแท็บใหม่ · กดบันทึกแล้วสไลด์ทุกหน้าจะเข้ามาที่นี่เอง">🧩 เขียนด้วยโค้ด</button>
+        <select id="add-deck" aria-label="เลือก presentation ที่มีอยู่"></select>
+        <button id="add-step" type="button">＋ สไลด์เดี่ยว (ข้อความ / รูป)</button>
+      </div>
+    </div>
     <div id="steps"></div>
-    <div class="row-btns add-row"><button id="add-step">＋ เพิ่มสไลด์</button>
-      ${Object.keys(allDecks()).length ? `<select id="add-deck" aria-label="เพิ่มสไลด์จากชุดสไลด์"><option value="">🎞 ใส่ทั้งชุดสไลด์…</option>${Object.entries(allDecks()).map(([n, d]) => `<option value="${esc(n)}">${esc(n)}${d.title && d.title !== n ? ' · ' + esc(d.title) : ''} (${d.steps?.length || 0} หน้า)</option>`).join('')}</select>` : ''}</div>
 
     <div class="actions sticky">
       <button id="preview-btn">👁 ดูตัวอย่างสไลด์</button>
@@ -194,13 +207,111 @@ function editorInner(app, id, kind, init, restart) {
     scenes.map(sc => `<option value="${sc.name}" ${sc.name === sel ? 'selected' : ''}>${sc.name}${sc.desc ? ' · ' + esc(sc.desc) : ''}</option>`).join('') +
     (sel && !scenes.some(sc => sc.name === sel) ? `<option value="${esc(sel)}" selected>${esc(sel)} (ไม่พบไฟล์)</option>` : '');
 
+  // ---------- presentation = หลายสไลด์ที่ใส่พร้อมกัน ----------
+  const units = () => steps.reduce((u, s) => { const p = u.at(-1); if (s.deck && p?.[0].g === s.g) p.push(s); else u.push([s]); return u; }, []);
+  /** สไลด์ทุกหน้าของ presentation · old = ของเดิมในโจทย์ (เก็บสมการ/รูปที่ใส่เพิ่มไว้) */
+  const fromDeck = (name, old = []) => {
+    const g = ++gid;
+    return (allDecks()[name]?.steps || []).map(s => { const o = old.find(x => x.scene && x.scene === s.scene), n = slide(s); return { ...n, ...(o ? { math: o.math, image: o.image, params: o.params } : {}), deck: name, g }; });
+  };
+  const differs = u => { const d = allDecks()[u[0].deck]; return d && JSON.stringify((d.steps || []).map(s => [s.scene || '', (s.text || '').trim()])) !== JSON.stringify(u.map(s => [s.scene, s.text.trim()])); };
+  function addDeck(name) {
+    const add = fromDeck(name);
+    if (!add.length) { toast('presentation นี้ยังไม่มีหน้า', 'err'); return; }
+    steps = [...steps.filter(s => !blank(s)), ...add]; renderSteps(); toast(`เพิ่ม presentation ${name} (${add.length} สไลด์) แล้ว ✓`);
+  }
+  function deckOptions() {
+    const all = Object.entries(allDecks()), sel = $('#add-deck'); sel.disabled = !all.length;
+    sel.innerHTML = `<option value="">${all.length ? '📂 เลือกจากที่มีอยู่…' : '📂 ยังไม่มี presentation'}</option>${all.map(([n, d]) => `<option value="${esc(n)}">${esc(n)}${d.title && d.title !== n ? ' · ' + esc(d.title) : ''} (${d.steps?.length || 0} สไลด์)</option>`).join('')}`;
+  }
+  $('#add-deck').onchange = e => { const n = e.target.value; e.target.value = ''; if (n) addDeck(n); };
+  // กดสร้างใหม่ → แท็บใหม่ · บันทึกเสร็จ สไลด์เข้ามาในหน้านี้เอง
+  let before = null;
+  const create = hash => () => { before = new Set(Object.keys(allDecks())); window.open(hash, '_blank'); };
+  $('#new-deck').onclick = create('#/scene/new'); $('#new-deck-code').onclick = create('#/code/new');
+  const onDecks = () => {
+    deckOptions();
+    const fresh = before && Object.keys(allDecks()).find(n => !before.has(n));
+    if (fresh) { before = null; addDeck(fresh); } else if (steps.some(s => s.deck)) renderSteps();
+  };
+  window.addEventListener('decks-changed', onDecks);
+  deckOptions();
+
   function renderSteps() {
-    stepsBox.innerHTML = steps.map((s, k) => `
-      <div class="step-edit card" data-k="${k}">
-        <div class="step-head"><b>สไลด์ ${k + 1}</b>
-          <span><button data-act="up" ${k === 0 ? 'disabled' : ''} title="เลื่อนขึ้น">↑</button>
-          <button data-act="down" ${k === steps.length - 1 ? 'disabled' : ''} title="เลื่อนลง">↓</button>
-          <button data-act="rm" ${steps.length === 1 ? 'disabled' : ''} title="ลบสไลด์นี้">✕</button></span></div>
+    const U = units(); let n = 0;
+    stepsBox.innerHTML = U.map((u, i) => {
+      const name = u[0].deck, cards = u.map((s, j) => slideHTML(s, n++, name ? j === 0 : i === 0, name ? j === u.length - 1 : i === U.length - 1)).join('');
+      if (!name) return cards;
+      const there = name in allDecks();
+      return `<section class="deck-group card" data-u="${i}"><div class="step-head"><b>📽 ${esc(name)} <small class="muted">${u.length} สไลด์${there ? '' : ' · ต้นฉบับถูกลบแล้ว'}</small></b>
+          <span>${there ? `<button type="button" data-g="edit" title="เปิด presentation นี้ในแท็บใหม่">🎨 แก้</button>` : ''}${differs(u) ? '<button type="button" data-g="sync" title="เอาหน้าและข้อความล่าสุดจาก presentation มาแทน (สมการและรูปที่ใส่เพิ่มไว้ยังอยู่)">🔄 ดึงฉบับล่าสุด</button>' : ''}
+          <button type="button" data-g="up" ${i ? '' : 'disabled'} title="เลื่อนทั้งชุดขึ้น" aria-label="เลื่อนทั้งชุดขึ้น">↑</button> <button type="button" data-g="down" ${i < U.length - 1 ? '' : 'disabled'} title="เลื่อนทั้งชุดลง" aria-label="เลื่อนทั้งชุดลง">↓</button>
+          <button type="button" data-g="rm" title="เอาทั้งชุดออกจาก${K.noun}นี้" aria-label="เอาทั้งชุดออก">✕</button></span></div>${cards}</section>`;
+    }).join('') || `<p class="card muted">ยังไม่มีสไลด์ — สร้างหรือเลือก presentation ด้านบน${K.bank ? ' หรือกด "บันทึกแบบไม่ใส่เฉลย" เพื่อเก็บโจทย์ไว้ก่อน' : ''}</p>`;
+    const swap = (a, x, y) => { [a[x], a[y]] = [a[y], a[x]]; };
+    const redraw = () => { steps = U.flat(); renderSteps(); };
+    stepsBox.querySelectorAll('.deck-group').forEach(box => {
+      const i = +box.dataset.u, u = U[i];
+      box.querySelectorAll('[data-g]').forEach(b => b.onclick = () => {
+        const a = b.dataset.g;
+        if (a === 'edit') { window.open('#/deck-edit/' + encodeURIComponent(u[0].deck), '_blank'); return; }
+        if (a === 'sync') { U[i] = fromDeck(u[0].deck, u); toast('ดึงฉบับล่าสุดแล้ว — กดบันทึกเพื่อเก็บลงไฟล์'); }
+        else if (a === 'rm') U.splice(i, 1);
+        else swap(U, i, a === 'up' ? i - 1 : i + 1);
+        redraw();
+      });
+    });
+    stepsBox.querySelectorAll('.step-edit').forEach(div => {
+      const k = +div.dataset.k, s = steps[k];
+      div.ontoggle = () => { s.open = div.open; };
+      const prev = div.querySelector('.m-prev');
+      const showMath = () => prev.innerHTML = s.math ? tex(s.math, true) : '';
+      const paramsInput = div.querySelector('[data-f=params]');
+      const hint = () => {
+        const sc = scenes.find(x => x.name === s.scene);
+        paramsInput.placeholder = sc?.params ? 'เช่น ' + sc.params : '(ไม่ต้องใส่)';
+        div.querySelector('.open-scene').disabled = !s.scene;
+      };
+      div.querySelectorAll('[data-f]').forEach(inp => {
+        inp.value = s[inp.dataset.f];
+        inp.oninput = () => {
+          s[inp.dataset.f] = inp.value;
+          if (inp.dataset.f === 'math') showMath();
+          div.querySelector('.s-sum').textContent = sumOf(s);
+          if (inp.dataset.f === 'scene') hint();
+        };
+      });
+      showMath(); hint();
+
+      dropZone(div.querySelector('.drop'), files => busy('กำลังอัปโหลดรูป...', async () => {
+        s.image = await upload(files[0]); renderSteps();
+      }));
+      const rmImg = div.querySelector('.rm-img');
+      if (rmImg) rmImg.onclick = () => { s.image = ''; renderSteps(); };
+
+      // ฉากจากตัวช่วย → เปิดตัวช่วย · ฉากที่เขียนโค้ด → เปิดหน้าเขียนโค้ด
+      div.querySelector('.open-scene').onclick = async () => {
+        const text = await fetch(`scenes/${encodeURIComponent(s.scene)}.js`, { cache: 'no-store' }).then(r => r.text()).catch(() => '');
+        window.open(isBuilderCode(text) ? '#/scene/' + encodeURIComponent(s.scene) : `#/code/scenes/${s.scene}.js`, '_blank');
+      };
+
+      div.querySelectorAll('[data-act]').forEach(b => b.onclick = e => {
+        e.preventDefault(); // ปุ่มอยู่ในหัวที่กดพับได้
+        const act = b.dataset.act, i = U.findIndex(u => u.includes(s)), u = U[i], d = act === 'up' ? -1 : 1;
+        if (act === 'rm') { u.splice(u.indexOf(s), 1); if (!u.length) U.splice(i, 1); }
+        else if (s.deck) { const j = u.indexOf(s); swap(u, j, j + d); } // ในชุดเดียวกัน = สลับกันในชุด
+        else swap(U, i, i + d);
+        redraw();
+      });
+    });
+  }
+  const sumOf = s => s.text.trim() || s.math.trim() || (s.scene ? '🎞 ' + s.scene : s.image ? '🖼️ รูป' : '(ว่าง)');
+  const slideHTML = (s, k, first, last) => `
+      <details class="step-edit card" data-k="${k}" ${s.open ? 'open' : ''}>
+        <summary class="step-head"><b>สไลด์ ${k + 1} <small class="muted s-sum">${esc(sumOf(s))}</small></b>
+          <span><button data-act="up" ${first ? 'disabled' : ''} title="เลื่อนขึ้น" aria-label="เลื่อนสไลด์ ${k + 1} ขึ้น">↑</button>
+          <button data-act="down" ${last ? 'disabled' : ''} title="เลื่อนลง" aria-label="เลื่อนสไลด์ ${k + 1} ลง">↓</button>
+          <button data-act="rm" title="ลบสไลด์นี้" aria-label="ลบสไลด์ ${k + 1}">✕</button></span></summary>
         <label>คำอธิบาย <textarea data-f="text" rows="2" placeholder="เช่น ใช้กฎข้อที่ 3 ของเคปเลอร์"></textarea></label>
         <label>สมการ (LaTeX) <input data-f="math" class="mono" placeholder="เช่น T^2 = a^3"></label>
         <div class="m-prev"></div>
@@ -216,76 +327,19 @@ function editorInner(app, id, kind, init, restart) {
           <div>
             <div class="lbl">ภาพเคลื่อนไหว</div>
             <select data-f="scene">${sceneOptions(s.scene)}</select>
-            <div class="scene-tools">
-              <button class="build-scene" type="button" title="เปิดตัวช่วยในแท็บใหม่ บันทึกแล้วกลับมาเลือกที่นี่">🎨 สร้างฉาก (ไม่ต้องเขียนโค้ด)</button>
-              <button class="new-scene" type="button">🧩 เขียนโค้ดเอง</button>
-              <button class="open-scene" type="button" ${s.scene ? '' : 'disabled'}>✏️ แก้ฉากนี้</button>
-            </div>
-            <label class="params">ค่าที่ส่งให้ฉาก <input data-f="params" class="mono"></label>
+            <div class="scene-tools"><button class="open-scene" type="button" ${s.scene ? '' : 'disabled'}>✏️ แก้ภาพนี้</button></div>
+            <label class="params">ค่าที่ส่งให้ภาพ <input data-f="params" class="mono"></label>
           </div>
         </div>
-      </div>`).join('');
-
-    stepsBox.querySelectorAll('.step-edit').forEach(div => {
-      const k = +div.dataset.k, s = steps[k];
-      const prev = div.querySelector('.m-prev');
-      const showMath = () => prev.innerHTML = s.math ? tex(s.math, true) : '';
-      const paramsInput = div.querySelector('[data-f=params]');
-      const hint = () => {
-        const sc = scenes.find(x => x.name === s.scene);
-        paramsInput.placeholder = sc?.params ? 'เช่น ' + sc.params : '(ไม่ต้องใส่)';
-        div.querySelector('.open-scene').disabled = !s.scene;
-      };
-      div.querySelectorAll('[data-f]').forEach(inp => {
-        inp.value = s[inp.dataset.f];
-        inp.oninput = () => {
-          s[inp.dataset.f] = inp.value;
-          if (inp.dataset.f === 'math') showMath();
-          if (inp.dataset.f === 'scene') hint();
-        };
-      });
-      showMath(); hint();
-
-      dropZone(div.querySelector('.drop'), files => busy('กำลังอัปโหลดรูป...', async () => {
-        s.image = await upload(files[0]); renderSteps();
-      }));
-      const rmImg = div.querySelector('.rm-img');
-      if (rmImg) rmImg.onclick = () => { s.image = ''; renderSteps(); };
-
-      // เปิดในแท็บใหม่ บันทึกฉากแล้วกลับมาเลือกในรายการนี้ได้เลย
-      div.querySelector('.new-scene').onclick = () => window.open('#/code/new', '_blank');
-      div.querySelector('.build-scene').onclick = () => window.open('#/scene/new', '_blank');
-      // ฉากจากตัวช่วย → เปิดตัวช่วย · ฉากที่เขียนโค้ด → เปิดหน้าเขียนโค้ด
-      div.querySelector('.open-scene').onclick = async () => {
-        const text = await fetch(`scenes/${encodeURIComponent(s.scene)}.js`, { cache: 'no-store' }).then(r => r.text()).catch(() => '');
-        window.open(isBuilderCode(text) ? '#/scene/' + encodeURIComponent(s.scene) : `#/code/scenes/${s.scene}.js`, '_blank');
-      };
-
-      div.querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
-        const act = b.dataset.act;
-        if (act === 'rm') steps.splice(k, 1);
-        else { const j = act === 'up' ? k - 1 : k + 1; [steps[k], steps[j]] = [steps[j], steps[k]]; }
-        renderSteps();
-      });
-    });
-  }
+      </details>`;
   renderSteps();
   const refreshScenes = () => sceneList().then(list => { scenes = list; renderSteps(); });
   refreshScenes();
   window.addEventListener('scenes-changed', refreshScenes); // บันทึกฉากใหม่จากแท็บอื่น → ขึ้นในรายการทันที
 
   $('#add-step').onclick = () => {
-    steps.push({ text: '', math: '', image: '', scene: '', params: '' }); renderSteps();
+    steps.push({ ...slide(), open: true }); renderSteps();
     stepsBox.lastElementChild.querySelector('textarea').focus();
-  };
-
-  // ใส่ทุกหน้าของชุดสไลด์ (จากตัวช่วยสร้างฉาก) ต่อท้าย
-  if ($('#add-deck')) $('#add-deck').onchange = e => {
-    const d = allDecks()[e.target.value]; e.target.value = '';
-    if (!d) return;
-    if (steps.length === 1 && blank(steps[0])) steps = [];
-    steps.push(...d.steps.map(s => ({ text: s.text || '', math: s.math || '', image: s.image || '', scene: s.scene || '', params: paramsText(s.params) })));
-    renderSteps(); toast(`เพิ่ม ${d.steps.length} สไลด์แล้ว ✓`);
   };
 
   // ---------- รวมข้อมูลจากฟอร์ม ----------
@@ -301,13 +355,15 @@ function editorInner(app, id, kind, init, restart) {
       if (s.math.trim()) o.math = s.math.trim();
       if (s.image) o.image = s.image;
       if (s.scene) o.scene = s.scene;
+      if (s.deck) o.deck = s.deck;
       try { const p = parseParams(s.params); if (p) o.params = p; }
-      catch { throw new Error(`สไลด์ ${k + 1}: "ค่าที่ส่งให้ฉาก" เขียนไม่ถูก (ตัวอย่าง { a: 4 })`); }
+      catch { throw new Error(`สไลด์ ${k + 1}: "ค่าที่ส่งให้ภาพ" เขียนไม่ถูก (ตัวอย่าง { a: 4 })`); }
       return o;
     });
     if (!out.title || (!K.bank && !out[K.groupKey])) throw new Error(`กรอก${K.bank ? '' : ` ${K.groupLabel} และ`} ${K.titleLabel} ให้ครบ`);
     if (K.bodyRequired && !body && !images.length) throw new Error('ใส่ข้อความโจทย์ หรือ รูปโจทย์ อย่างน้อยหนึ่งอย่าง');
     if (K.bank && !noSolution && steps.every(blank)) throw new Error('ยังไม่ได้ใส่เฉลย — ถ้าจะเก็บโจทย์ไว้ก่อน กด "บันทึกแบบไม่ใส่เฉลย"');
+    if (!K.bank && !out.steps.length) throw new Error('ใส่สไลด์อย่างน้อย 1 สไลด์');
     if (out.steps.some(s => !s.text && !s.math && !s.image && !s.scene)) throw new Error('มีสไลด์ที่ว่างอยู่ — ใส่เนื้อหาหรือลบสไลด์นั้น');
     return out;
   }
@@ -340,7 +396,7 @@ function editorInner(app, id, kind, init, restart) {
       bar.clear(); // บันทึกลงไฟล์แล้ว แบบร่างไม่จำเป็นอีก
       toast(noSolution ? 'เก็บโจทย์เข้าคลังแล้ว (ยังไม่มีเฉลย) ✓' : `บันทึกลง ${kind}/${fileId}.js แล้ว ✓`);
       if (!id) location.hash = K.edit + fileId;
-      else if (noSolution) { steps = [{ text: '', math: '', image: '', scene: '', params: '' }]; renderSteps(); }
+      else if (noSolution) { steps = []; renderSteps(); }
     } catch (e) { toast(e.message, 'err'); }
   }
   if (dev) $('#save').onclick = () => save();
@@ -348,11 +404,12 @@ function editorInner(app, id, kind, init, restart) {
 
   if (id && dev) {
     $('#del').onclick = async () => {
-      if (!(await ask(`ลบ${K.noun} "${q.title}" และรูปของ${K.noun}นี้ออกจากโปรเจกต์?`, { ok: '🗑 ลบ', danger: true }))) return;
+      if (!(await ask(`ลบ${K.noun} "${q.title}" รูป และแบบร่างของ${K.noun}นี้ออกจากโปรเจกต์?`, { ok: '🗑 ลบ', danger: true }))) return;
       const imgs = [...(q.images || []), ...(q.steps || []).map(s => s.image).filter(Boolean)];
       try {
         await api(`question?kind=${kind}&id=` + id, { method: 'DELETE', body: JSON.stringify({ images: imgs }) });
         if (K.bank) await updateBank(b => { b.stars = b.stars.filter(x => x !== id); for (const f of b.folders) f.questions = f.questions.filter(x => x !== id); });
+        bar.clear(); drafts.remove(`code:${kind}/${id}.js`); // ไม่ให้เหลือแบบร่างของไฟล์ที่ลบแล้ว
         await K.reload(); toast('ลบแล้ว'); location.hash = K.list;
       } catch (e) { toast(e.message, 'err'); }
     };
@@ -362,5 +419,6 @@ function editorInner(app, id, kind, init, restart) {
     stopPreview();
     document.removeEventListener('paste', onPaste);
     window.removeEventListener('scenes-changed', refreshScenes);
+    window.removeEventListener('decks-changed', onDecks);
   };
 }

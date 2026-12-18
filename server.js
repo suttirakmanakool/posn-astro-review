@@ -29,6 +29,8 @@ const abs = rel => {
   if (p !== ROOT && !p.startsWith(ROOT + path.sep)) throw new HttpError(403, 'forbidden');
   return p;
 };
+// ลบไฟล์ (ไม่มีอยู่แล้ว = ถือว่าสำเร็จ) · ลบไม่ได้จริงๆ ต้องบอก ไม่อย่างนั้นไฟล์จะยังอยู่ทั้งที่เว็บขึ้นว่าลบแล้ว
+const remove = p => fsp.unlink(p).catch(e => { if (e.code !== 'ENOENT') throw new HttpError(500, `ลบไฟล์ ${path.basename(p)} ไม่ได้ (${e.code}) — ปิดโปรแกรมที่เปิดไฟล์นี้อยู่ แล้วลองใหม่`); });
 const exists = p => fsp.access(p).then(() => true, () => false);
 const json = (res, obj, code = 200) => {
   res.writeHead(code, { 'Content-Type': MIME['.json'], 'Cache-Control': 'no-store' });
@@ -120,7 +122,7 @@ async function api(req, res, url) {
     const id = q.get('id') || '', dir = kindDir(q);
     if (!ID_RE.test(id)) throw new HttpError(400, 'bad id');
     const { images = [] } = JSON.parse((await readBody(req, 1e5)) || '{}');
-    await fsp.unlink(abs(`${dir}/${id}.js`)).catch(() => {});
+    await remove(abs(`${dir}/${id}.js`));
     for (const img of images) if (/^(questions|lessons)\/images\/[^/\\]+$/.test(img)) await fsp.unlink(abs(img)).catch(() => {});
     await rebuildIndexes();
     return json(res, { ok: true });
@@ -136,15 +138,15 @@ async function api(req, res, url) {
     return json(res, { ok: true });
   }
 
-  // ชุดสไลด์ (decks/<ชื่อ>.js): { title, steps: [{ text, scene }] } · ?new=1 = ห้ามทับไฟล์เดิม
+  // presentation (decks/<ชื่อ>.js): { title, steps: [{ text, scene }] } · ?new=1 = ห้ามทับไฟล์เดิม
   if (p === '/api/deck' && (m === 'POST' || m === 'DELETE')) {
     const name = q.get('name') || '', file = abs(`decks/${name}.js`);
-    if (!SCENE_RE.test(name)) throw new HttpError(400, 'ชื่อชุดสไลด์ใช้ได้เฉพาะ A-Z a-z 0-9 _ (ขึ้นต้นด้วยตัวอักษร)');
-    if (m === 'DELETE') await fsp.unlink(file).catch(() => {});
+    if (!SCENE_RE.test(name)) throw new HttpError(400, 'ชื่อ presentation ใช้ได้เฉพาะ A-Z a-z 0-9 _ (ขึ้นต้นด้วยตัวอักษร)');
+    if (m === 'DELETE') await remove(file);
     else {
-      if (q.get('new') && await exists(file)) throw new HttpError(409, 'มีชุดสไลด์ชื่อนี้แล้ว — ตั้งชื่ออื่น');
+      if (q.get('new') && await exists(file)) throw new HttpError(409, 'มี presentation ชื่อนี้แล้ว — ตั้งชื่ออื่น');
       const data = JSON.parse(await readBody(req, 1e6));
-      await fsp.writeFile(file, `// ชุดสไลด์ — แก้ในหน้าเว็บ (ฉากภาพเคลื่อนไหว → ชุดสไลด์ → 🎨)\nexport default ${JSON.stringify(data, null, 2)};\n`);
+      await fsp.writeFile(file, `// presentation — แก้ในหน้าเว็บ (โจทย์ → Presentation → 🎨)\nexport default ${JSON.stringify(data, null, 2)};\n`);
     }
     await rebuildIndexes();
     return json(res, { ok: true });
@@ -157,6 +159,14 @@ async function api(req, res, url) {
     await fsp.mkdir(abs(`${dir}/images`), { recursive: true });
     await fsp.writeFile(abs(`${dir}/images/${name}`), buf);
     return json(res, { ok: true, path: `${dir}/images/${name}` });
+  }
+
+  if (m === 'DELETE' && p === '/api/scene') {
+    const name = q.get('name') || '';
+    if (!SCENE_RE.test(name)) throw new HttpError(400, 'bad name');
+    await remove(abs(`scenes/${name}.js`));
+    await rebuildIndexes();
+    return json(res, { ok: true });
   }
 
   if (m === 'POST' && p === '/api/scene') {

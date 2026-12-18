@@ -624,3 +624,14 @@ dialog.present .pr-head { display: flex; justify-content: space-between; align-i
 .own-time { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
 .own-time[hidden] { display: none; }
 .form .own-time input { width: 66px; padding-inline: 10px; margin: 0; }
+/* ---------- หน้าแก้โจทย์: presentation ---------- */
+.deck-add { margin-bottom: 14px; } .deck-add .add-row { margin-top: 10px; }
+.deck-group { margin-bottom: 12px; border-color: var(--accent); }
+.deck-group .step-edit { margin: 8px 0 0; background: var(--bg); }
+details.step-edit { padding-block: 10px; }
+summary.step-head { cursor: pointer; list-style: none; margin: 0; gap: 10px; } summary.step-head::-webkit-details-marker { display: none; }
+summary.step-head::before { content: '▸'; color: var(--muted); } details[open] > summary.step-head::before { content: '▾'; }
+details[open] > summary.step-head { margin-bottom: 10px; }
+.step-head > b { flex: 1; min-width: 0; overflow-wrap: anywhere; } .step-head small { font-weight: 400; } .step-head > span { flex: none; }
+summary.step-head .s-sum { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 700px) { .deck-group > .step-head { flex-wrap: wrap; gap: 8px; } .deck-group > .step-head > b { flex-basis: 100%; } .deck-group { padding: 12px; } }

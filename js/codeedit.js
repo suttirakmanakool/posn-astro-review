@@ -183,6 +183,11 @@ export function codeEditor(box, code, { onChange = () => {}, onRun = () => {}, o
     set value(v) { ta.value = v; paint(); },
     /** แทรกโค้ดที่เคอร์เซอร์ (ขึ้นบรรทัดใหม่ เยื้องตามบรรทัดปัจจุบัน) */
     insert(text) {
+      // ยังไม่ได้คลิกในโค้ด (เคอร์เซอร์อยู่ต้นหรือท้ายไฟล์ นอกฟังก์ชัน) → แทรกท้ายฟังก์ชันแทน ไม่อย่างนั้นโค้ดจะผิด
+      const end = ta.value.match(/\n\}\s*(?:\/\/ ข้อมูลของ[\s\S]*)?$/);
+      if (end && (ta.selectionEnd === 0 || ta.selectionStart > end.index)) {
+        ta.setSelectionRange(end.index, end.index); ta.focus(); put('\n  ' + text.split('\n').join('\n  ')); return;
+      }
       const ind = indentOf(), atEmpty = !ta.value.slice(lineStart(), ta.selectionStart).trim();
       const body = text.split('\n').join('\n' + ind);
       ta.focus();

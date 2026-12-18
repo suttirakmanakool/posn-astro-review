@@ -1,5 +1,5 @@
 // 🧩 หน้าเขียนโค้ดในเว็บ — ใช้แทน VS Code ได้ (คอม/มือถือ/แท็บเล็ต)
-// #/code/new                 = เขียนฉากใหม่
+// (#/code/new = เขียน presentation ใหม่ อยู่ใน builder.js)
 // #/code/scenes/ชื่อ.js       = แก้ไฟล์ฉาก
 // #/code/questions/ชื่อ.js    = แก้ไฟล์โจทย์+เฉลยเป็นโค้ด (lessons/ ก็ได้)
 // บันทึกลงไฟล์ได้เมื่อรัน server.js · ไม่มี server → บันทึกแบบร่าง / ดาวน์โหลดไฟล์ได้
@@ -14,7 +14,7 @@ export const FILE_RE = /^(scenes|questions|lessons)\/([\w-]+)\.js$/;
 const SCENE_RE = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 
 // ปุ่มแทรกคำสั่ง (ฉาก) — กดแล้วได้โค้ดสำเร็จรูปที่ตำแหน่งเคอร์เซอร์
-const SNIPPETS = [
+export const SNIPPETS = [
   ['✨ ดาวพื้นหลัง', 's.stars();'],
   ['⚪ วงกลม', "const c = s.circle(320, 180, 40, { fill: s.color.accent });\nawait s.grow(c);"],
   ['⭐ ดาว', 'const st = s.star(320, 180, 20);\nawait s.grow(st);'],
