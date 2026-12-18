@@ -1,6 +1,6 @@
 // 📝 สอบทั้งแฟ้ม: 1 ข้อต่อหน้า · จับเวลาถอยหลัง ไม่มีพัก · ดูเฉลยได้หลังส่งหรือหมดเวลาเท่านั้น
 // เก็บในเบราว์เซอร์: 'exam' = ที่กำลังสอบอยู่ (เก็บเวลาสิ้นสุดจริง ปิดหน้าเว็บเวลาก็เดินต่อ) · 'exams' = ผลสอบที่ผ่านมา
-import { allQuestions, folderList, hasSolution, store, resultsChanged } from './data.js';
+import { allQuestions, findFolder, hasSolution, store, resultsChanged } from './data.js';
 import { esc, renderMath, fmt, toast, ask } from './util.js';
 import { imagesHTML, noSolution, slideshow, selfEvaluation } from './practice.js';
 import { solBadge, tagsHTML } from './bank.js';
@@ -14,7 +14,8 @@ const results = () => get('exams', []);
 const clock = sec => { const s = Math.max(0, Math.ceil(sec)), h = Math.floor(s / 3600); return (h ? h + ':' : '') + fmt(s % 3600); };
 const long = min => { const h = Math.floor(min / 60), m = min % 60; return [h && `${h} ชั่วโมง`, m && `${m} นาที`].filter(Boolean).join(' '); };
 const answered = (x, id) => !!x.answers[id]?.trim();
-const examUrl = x => '#/exam/' + enc(x.folder);
+const keyOf = x => x.key ?? x.folder, nameOf = x => findFolder(keyOf(x))?.name ?? x.folder; // แฟ้มของฉัน: ในผลสอบไม่เก็บชื่อจริง ครูจะได้ไม่เห็น
+const examUrl = x => '#/exam/' + enc(keyOf(x)), listUrl = key => (key.startsWith('m:') ? '#/folders/mine' : '#/folders');
 const title = (x, id) => allQuestions()[id]?.title ?? x.titles[id] ?? id;
 
 // ---------- จบการสอบ ----------
@@ -56,14 +57,14 @@ export function lockedPage(app) {
 }
 
 // ---------- หน้าสอบ / ตั้งเวลา ----------
-export function examPage(app, name) {
+export function examPage(app, key) {
   const x = active();
-  if (x?.folder === name) return runPage(app, x);
-  const f = folderList().find(a => a.name === name);
-  if (!f) { app.innerHTML = `<a href="#/folders" class="back">← แฟ้มโจทย์</a><h1>📝 สอบ</h1><p class="card">ไม่พบแฟ้มนี้</p>`; return; }
-  const past = results().filter(r => r.folder === name), n = f.ids.length;
-  app.innerHTML = `<a href="#/folders" class="back">← แฟ้มโจทย์</a><h1>📝 สอบ: ${esc(name)}</h1>
-    ${x ? `<p class="card warn">มีการสอบแฟ้ม "${esc(x.folder)}" ค้างอยู่ — ต้องส่งก่อนจึงเริ่มชุดใหม่ได้<br><br><a class="btn primary" href="${examUrl(x)}">ไปที่การสอบนั้น</a></p>`
+  if (x && keyOf(x) === key) return runPage(app, x);
+  const f = findFolder(key), name = f?.name;
+  if (!f) { app.innerHTML = `<a href="${listUrl(key)}" class="back">← แฟ้มโจทย์</a><h1>📝 สอบ</h1><p class="card">ไม่พบแฟ้มนี้</p>`; return; }
+  const past = results().filter(r => keyOf(r) === key), n = f.ids.length;
+  app.innerHTML = `<a href="${listUrl(key)}" class="back">← แฟ้มโจทย์</a><h1>📝 สอบ: ${esc(name)}</h1>
+    ${x ? `<p class="card warn">มีการสอบแฟ้ม "${esc(nameOf(x))}" ค้างอยู่ — ต้องส่งก่อนจึงเริ่มชุดใหม่ได้<br><br><a class="btn primary" href="${examUrl(x)}">ไปที่การสอบนั้น</a></p>`
     : !n ? '<p class="card">แฟ้มนี้ยังไม่มีโจทย์</p>' : `
     <div class="card form exam-set"><p><b>${n} ข้อ</b> · 1 ข้อต่อหน้า</p>
       <b>เวลาสอบ</b>
@@ -97,7 +98,7 @@ export function examPage(app, name) {
   go.onclick = () => {
     if (active()) { dispatchEvent(new HashChangeEvent('hashchange')); return; } // เริ่มจากอีกแท็บไปแล้ว
     const start = Date.now(), limit = total;
-    const ok = put('exam', { folder: name, ids: f.ids, titles: Object.fromEntries(f.items.map(([id, q]) => [id, q.title])), start, limit, end: start + limit * 60000, cur: 0, answers: {}, spent: {} });
+    const ok = put('exam', { key, folder: f.kind === 'mine' ? 'แฟ้มของฉัน' : name, ids: f.ids, titles: Object.fromEntries(f.items.map(([id, q]) => [id, q.title])), start, limit, end: start + limit * 60000, cur: 0, answers: {}, spent: {} });
     if (!ok) { toast('ที่เก็บข้อมูลของเบราว์เซอร์เต็ม — ลบแบบร่างเก่าก่อน', 'err'); return; }
     dispatchEvent(new HashChangeEvent('hashchange'));
   };
@@ -106,7 +107,7 @@ const when = t => new Date(t).toLocaleString('th-TH', { dateStyle: 'medium', tim
 
 function runPage(app, x) {
   let last = Date.now(), done = false, warned = false, full = false;
-  app.innerHTML = `<div class="exam-bar"><b>📝 ${esc(x.folder)}</b><span class="clock" role="timer">⏳ <b id="x-clock"></b></span><button id="x-send" class="primary">✅ ส่งคำตอบ</button></div>
+  app.innerHTML = `<div class="exam-bar"><b>📝 ${esc(nameOf(x))}</b><span class="clock" role="timer">⏳ <b id="x-clock"></b></span><button id="x-send" class="primary">✅ ส่งคำตอบ</button></div>
     <div class="exam-nums" id="x-nums" role="group" aria-label="ไปข้อที่"></div><div id="x-body"></div>`;
   const $ = s => app.querySelector(s);
   const save = () => {
@@ -164,7 +165,7 @@ export function examResultPage(app, path) {
   if (!r) { app.innerHTML = '<a href="#/folders" class="back">← แฟ้มโจทย์</a><h1>📝 ผลสอบ</h1><p class="card">ไม่พบผลสอบนี้ในเบราว์เซอร์เครื่องนี้</p>'; return; }
   if (k) return reviewPage(app, r, k - 1);
   const qs = allQuestions(), n = r.ids.filter(id => answered(r, id)).length;
-  app.innerHTML = `<a href="#/folders" class="back">← แฟ้มโจทย์</a><h1>${r.reason === 'time' ? '⏰ หมดเวลา' : '✅ ส่งคำตอบแล้ว'} — ${esc(r.folder)}</h1>
+  app.innerHTML = `<a href="${listUrl(keyOf(r))}" class="back">← แฟ้มโจทย์</a><h1>${r.reason === 'time' ? '⏰ หมดเวลา' : '✅ ส่งคำตอบแล้ว'} — ${esc(nameOf(r))}</h1>
     <p class="card">ตอบ <b>${n}/${r.ids.length}</b> ข้อ · ใช้เวลา <b>${clock(r.used)}</b> จาก ${long(r.limit)} · ${when(r.start)}</p>
     <h2>เลือกข้อเพื่อดูเฉลย</h2>
     <ul class="qlist">${r.ids.map((id, i) => `<li><a href="#/exam-result/${r.start}/${i + 1}"><span><b>${i + 1}.</b> ${esc(title(r, id))} ${qs[id] ? tagsHTML(qs[id]) : ''}

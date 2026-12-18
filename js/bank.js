@@ -1,6 +1,7 @@
 // ❓ โจทย์ (เพิ่มโจทย์ / คลังโจทย์) และ 📁 แฟ้มโจทย์
-// โจทย์ 1 ข้อ = ไฟล์ questions/<ชื่อ>.js · แฟ้ม + ดาว = questions/folders.json (แยกจากตัวโจทย์: ข้อเดียวอยู่ได้หลายแฟ้ม)
-import { allQuestions, folderList, foldersOf, allTags, hasSolution, isStar, toggleStar, updateBank, store, isDev } from './data.js';
+// โจทย์ 1 ข้อ = ไฟล์ questions/<ชื่อ>.js · แฟ้มเก็บแยกจากตัวโจทย์ (ข้อเดียวอยู่ได้หลายแฟ้ม)
+import { allQuestions, folderList, stdFolders, myFolders, findFolder, foldersOf, addMine, editMine, removeMine, allTags, hasSolution, isStar, toggleStar, updateBank, store, isDev } from './data.js';
+import { me, isStaff, viewRole, explain, refreshStd, addStd, editStd, removeStd } from './cloud.js';
 import { esc, fmt, toast, ask, askText } from './util.js';
 
 const enc = encodeURIComponent;
@@ -59,7 +60,7 @@ export function tagInput(box, values, onChange = () => {}) {
 export function folderPicker(box, values, onChange = () => {}) {
   const chosen = [...values];
   const draw = () => {
-    const all = folderList().map(f => f.name);
+    const all = stdFolders().filter(canEdit).map(f => f.name);
     box.innerHTML = `<select aria-label="เลือกแฟ้ม"><option value="">${chosen.length ? '＋ ใส่ในแฟ้มอื่นด้วย…' : '— ไม่ใส่แฟ้ม (อยู่ในคลังอย่างเดียว) —'}</option>
         ${all.filter(n => !chosen.includes(n)).map(n => `<option value="f:${esc(n)}">📁 ${esc(n)}</option>`).join('')}<option value="new">➕ สร้างแฟ้มใหม่…</option></select>
       ${chosen.length ? `<div class="chips-in plain">${chosen.map((n, k) => `<span class="chip">📁 ${esc(n)}${all.includes(n) ? '' : ' (ใหม่)'}<button type="button" data-k="${k}" aria-label="เอาออกจากแฟ้ม ${esc(n)}">✕</button></span>`).join('')}</div>` : ''}`;
@@ -104,14 +105,6 @@ export function pickQuestions(folder, exclude = []) {
     document.body.appendChild(d); draw(); count(); d.showModal(); $('input[type=search]').focus();
   });
 }
-async function addToFolder(name) {
-  const f = folderList().find(x => x.name === name), ids = await pickQuestions(name, f?.ids || []);
-  if (!ids.length) return false;
-  await updateBank(b => { const t = b.folders.find(x => x.name === name); if (t) t.questions.push(...ids.filter(i => !t.questions.includes(i))); });
-  toast(`เพิ่ม ${ids.length} ข้อลงแฟ้มแล้ว ✓`);
-  return true;
-}
-const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, 'err'); } };
 
 // ---------- ❓ โจทย์: เลือก เพิ่มโจทย์ / คลังโจทย์ ----------
 export function questionsHub(app) {
@@ -133,7 +126,7 @@ export function bankPage(app) {
     <input id="k-q" type="search" placeholder="🔍 ค้นหาชื่อ เนื้อโจทย์ แท็ก หรือแฟ้ม" aria-label="ค้นหาโจทย์" autocomplete="off">
     <div class="bank-filter">
       <select id="k-sol" aria-label="กรองตามเฉลย"><option value="">มี/ไม่มีเฉลย: ทั้งหมด</option><option value="y">✅ มีเฉลย</option><option value="n">⬜ ยังไม่มีเฉลย</option></select>
-      <select id="k-folder" aria-label="กรองตามแฟ้ม"><option value="">ทุกแฟ้ม</option><option value="-">ยังไม่อยู่ในแฟ้มไหน</option>${folderList().map(f => `<option value="f:${esc(f.name)}">📁 ${esc(f.name)}</option>`).join('')}</select>
+      <select id="k-folder" aria-label="กรองตามแฟ้ม"><option value="">ทุกแฟ้ม</option><option value="-">ยังไม่อยู่ในแฟ้มไหน</option>${folderList().map(f => `<option value="f:${esc(f.key)}">${icon(f)} ${esc(f.name)}</option>`).join('')}</select>
       <button id="k-star" aria-pressed="false">★ เฉพาะที่ติดดาว</button>
     </div>
     <div class="pal-chips" id="k-tags"></div>
@@ -146,7 +139,7 @@ export function bankPage(app) {
     const all = Object.entries(allQuestions()).sort((a, b) => isStar('q', b[0]) - isStar('q', a[0]) || byTitle(a, b)); // ติดดาวขึ้นก่อน
     const hit = all.filter(search(F.text)).filter(([id, q]) => F.tags.every(t => q.tags?.includes(t))
       && (!F.sol || hasSolution(q) === (F.sol === 'y')) && (!F.star || isStar('q', id))
-      && (!F.folder || (F.folder === '-' ? !foldersOf(id).length : foldersOf(id).includes(F.folder.slice(2)))));
+      && (!F.folder || (F.folder === '-' ? !foldersOf(id).length : !!findFolder(F.folder.slice(2))?.ids.includes(id))));
     $('#k-star').classList.toggle('on', F.star); $('#k-star').setAttribute('aria-pressed', F.star);
     $('#k-tags').innerHTML = tagChips(allTags(), F.tags);
     $('#k-tags').querySelectorAll('button').forEach(b => b.onclick = () => { const t = b.dataset.tag, k = F.tags.indexOf(t); k < 0 ? F.tags.push(t) : F.tags.splice(k, 1); draw(); });
@@ -166,58 +159,92 @@ export function bankPage(app) {
   draw();
 }
 
-// ---------- 📁 แฟ้มโจทย์ ----------
-export function foldersPage(app) {
-  const dev = isDev(), fs = folderList();
-  app.innerHTML = `<div class="page-head"><h1>📁 แฟ้มโจทย์</h1>${dev ? '<span class="row-btns"><button id="f-new" class="primary">＋ สร้างแฟ้ม</button></span>' : ''}</div>
-    <p class="muted">กดเลือกข้อเพื่อฝึกทำทีละข้อ (เวลาเริ่มจับทันที) หรือกด 📝 สอบทั้งแฟ้ม เพื่อทำทุกข้อแบบจำกัดเวลา</p>${fs.map(f => `
-    <details class="folder" open>
-      <summary>${starBtn('f', f.name, f.name)} 📁 ${esc(f.name)} <small>${f.items.length} ข้อ</small></summary>
+// ---------- 📁 แฟ้มโจทย์: มาตรฐาน (ครูสร้าง ทุกคนเห็น) / ของฉัน (ส่วนตัว) ----------
+// ที่เก็บ: file = questions/folders.json (ขึ้นเว็บตอน Push) · std = คลาวด์ ทุกคนเห็นทันที · mine = บัญชีของฉันคนเดียว
+const home = f => (f?.kind === 'mine' ? '#/folders/mine' : '#/folders');
+export const canEdit = f => (f.kind === 'mine' ? true : f.kind === 'file' ? isDev() : isStaff() && me.online && (f.owner === me.user?.uid || viewRole() === 'admin'));
+const icon = f => (f.kind === 'mine' ? '🔒' : '📁');
+/** แก้แฟ้ม: fn({ name, questions }) แก้ค่าในตัว · อ่านค่าล่าสุดก่อนเสมอ */
+export function editFolder(f, fn) {
+  if (f.kind === 'mine') return editMine(f.id, fn);
+  if (f.kind === 'std') return editStd(f.id, fn);
+  return updateBank(b => { const t = b.folders.find(x => x.name === f.name); if (!t) throw new Error('ไม่พบแฟ้มนี้แล้ว'); fn(t); });
+}
+const sameName = (kind, name, but) => (kind === 'mine' ? myFolders() : stdFolders()).some(x => x.name === name && x.key !== but);
+const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(explain(e), 'err'); } };
+
+async function addToFolder(f) {
+  const ids = await pickQuestions(f.name, f.ids);
+  if (!ids.length) return false;
+  await editFolder(f, t => { t.questions.push(...ids.filter(i => !t.questions.includes(i))); });
+  toast(`เพิ่ม ${ids.length} ข้อลงแฟ้มแล้ว ✓`);
+  return true;
+}
+
+export function foldersPage(app, mine = false) {
+  const fs = mine ? myFolders() : stdFolders(), make = mine || (isStaff() && (me.online || isDev()));
+  if (!mine) refreshStd(); // มีแฟ้มใหม่จากครูคนอื่น → หน้านี้วาดใหม่เอง
+  const none = mine ? 'ยังไม่มีแฟ้มของฉัน — กด ＋ สร้างแฟ้ม แล้วเลือกโจทย์จากคลังมาใส่ เช่น "ข้อที่ต้องกลับมาทำ"' : `ยังไม่มีแฟ้มมาตรฐาน${make ? ' — กด ＋ สร้างแฟ้ม' : ''}`;
+  app.innerHTML = `<div class="page-head"><h1>📁 แฟ้มโจทย์</h1>${make ? '<span class="row-btns"><button id="f-new" class="primary">＋ สร้างแฟ้ม</button></span>' : ''}</div>
+    <div class="goal-tabs seg" role="group" aria-label="ชนิดแฟ้ม"><a href="#/folders" class="${mine ? '' : 'on'}" ${mine ? '' : 'aria-current="page"'}>📁 มาตรฐาน</a><a href="#/folders/mine" class="${mine ? 'on' : ''}" ${mine ? 'aria-current="page"' : ''}>🔒 ของฉัน</a></div>
+    <p class="muted">${mine ? 'แฟ้มส่วนตัว เห็นเฉพาะบัญชีนี้ ไม่แชร์กับใคร' : 'แฟ้มที่ครูสร้าง ทุกคนเห็นเหมือนกัน'} · กดเลือกข้อเพื่อฝึกทำทีละข้อ (เวลาเริ่มจับทันที) หรือกด 📝 สอบทั้งแฟ้ม เพื่อทำทุกข้อแบบจำกัดเวลา</p>
+    ${mine && me.folderError ? `<p class="card warn">แฟ้มอยู่ในเครื่องนี้ แต่ยังไม่ได้ซิงก์: ${esc(me.folderError)}</p>` : ''}${fs.map(f => `
+    <details class="folder" data-key="${esc(f.key)}" open>
+      <summary>${starBtn('f', f.key, f.name)} ${icon(f)} ${esc(f.name)} <small>${f.items.length} ข้อ${f.ownerName ? ` · ครู ${esc(f.ownerName)}` : ''}</small></summary>
       <ul class="qlist">${f.items.map(([id, q]) => {
         const at = store.attempts(id), last = at.at(-1);
         return `<li><a href="#/q/${enc(id)}"><span>${isStar('q', id) ? '<span class="star-mark">★</span> ' : ''}${q.images?.length ? '🖼️ ' : ''}${esc(q.title)} ${tagsHTML(q)}</span>
           <small>${hasSolution(q) ? '' : 'ยังไม่มีเฉลย · '}${at.length ? `ทำแล้ว ${at.length} ครั้ง ${last.seconds == null ? '' : ` · ล่าสุด ${fmt(last.seconds)}`}` : 'ยังไม่ทำ'}</small></a></li>`;
       }).join('') || '<li class="muted">ยังไม่มีโจทย์ในแฟ้มนี้</li>'}</ul>
-      <div class="folder-tools">${f.items.length ? `<a class="btn primary" href="#/exam/${enc(f.name)}">📝 สอบทั้งแฟ้ม</a>` : ''}${dev ? `<button data-add="${esc(f.name)}">＋ เพิ่มโจทย์จากคลัง</button><a class="btn" href="#/folder/${enc(f.name)}">✏️ แก้ไขแฟ้ม</a>` : ''}</div>
-    </details>`).join('') || `<p class="card">ยังไม่มีแฟ้ม ${dev ? '— กด ＋ สร้างแฟ้ม แล้วเลือกโจทย์จากคลังมาใส่' : ''}</p>`}`;
-  const again = () => { const closed = [...app.querySelectorAll('details.folder')].map(d => !d.open), y = scrollY; foldersPage(app); if (closed.some(Boolean) && closed.length === folderList().length) app.querySelectorAll('details.folder').forEach((d, k) => { d.open = !closed[k]; }); scrollTo(0, y); };
-  wireStars(app, () => foldersPage(app));
-  app.querySelectorAll('[data-add]').forEach(b => b.onclick = guard(async () => { if (await addToFolder(b.dataset.add)) again(); }));
-  if (dev) app.querySelector('#f-new').onclick = guard(async () => {
-    const name = (await askText('ชื่อแฟ้มใหม่', { placeholder: 'เช่น กลศาสตร์ท้องฟ้า', ok: 'สร้างแฟ้ม' }))?.trim();
+      <div class="folder-tools">${f.items.length ? `<a class="btn primary" href="#/exam/${enc(f.key)}">📝 สอบทั้งแฟ้ม</a>` : ''}${canEdit(f) ? `<button data-add="${esc(f.key)}">＋ เพิ่มโจทย์จากคลัง</button><a class="btn" href="#/folder/${enc(f.key)}">✏️ แก้ไขแฟ้ม</a>` : ''}</div>
+    </details>`).join('') || `<p class="card">${none}</p>`}`;
+  const again = () => {
+    const shut = [...app.querySelectorAll('details.folder:not([open])')].map(d => d.dataset.key), y = scrollY; foldersPage(app, mine);
+    app.querySelectorAll('details.folder').forEach(d => { d.open = !shut.includes(d.dataset.key); }); scrollTo(0, y);
+  };
+  wireStars(app, again);
+  app.querySelectorAll('[data-add]').forEach(b => b.onclick = guard(async () => { const f = findFolder(b.dataset.add); if (f && await addToFolder(f)) again(); }));
+  if (make) app.querySelector('#f-new').onclick = guard(async () => {
+    const name = (await askText(mine ? 'ชื่อแฟ้มของฉัน' : 'ชื่อแฟ้มมาตรฐาน (ทุกคนจะเห็น)', { placeholder: mine ? 'เช่น ข้อที่ต้องกลับมาทำ' : 'เช่น กลศาสตร์ท้องฟ้า', ok: 'สร้างแฟ้ม' }))?.trim().slice(0, 80);
     if (!name) return;
-    await updateBank(b => { if (b.folders.some(f => f.name === name)) throw new Error('มีแฟ้มชื่อนี้แล้ว'); b.folders.push({ name, questions: [] }); });
-    location.hash = '#/folder/' + enc(name);
+    const kind = mine ? 'mine' : me.online ? 'std' : 'file';
+    if (sameName(kind, name)) throw new Error('มีแฟ้มชื่อนี้แล้ว');
+    let key = name;
+    if (kind === 'mine') key = 'm:' + addMine(name); else if (kind === 'std') key = 'c:' + await addStd(name);
+    else await updateBank(b => { b.folders.push({ name, questions: [] }); });
+    location.hash = '#/folder/' + enc(key);
   });
 }
 
 /** แก้ไขแฟ้ม: เปลี่ยนชื่อ · เพิ่ม/ถอด/เรียงโจทย์ · ลบแฟ้ม (โจทย์ยังอยู่ในคลัง) */
-export function folderEditPage(app, name) {
-  const f = folderList().find(x => x.name === name);
-  if (!f || !isDev()) {
-    app.innerHTML = `<a href="#/folders" class="back">← แฟ้มโจทย์</a><h1>📁 ${esc(name)}</h1><p class="card">${f ? 'แก้ไขแฟ้มได้เฉพาะครู/แอดมิน บนคอมที่รัน server' : 'ไม่พบแฟ้มนี้ (อาจเปลี่ยนชื่อหรือลบไปแล้ว)'}</p>`;
+export function folderEditPage(app, key) {
+  const f = findFolder(key);
+  if (!f || !canEdit(f)) {
+    app.innerHTML = `<a href="${home(f)}" class="back">← แฟ้มโจทย์</a><h1>📁 ${f ? esc(f.name) : 'แฟ้มโจทย์'}</h1><p class="card">${!f ? 'ไม่พบแฟ้มนี้ (อาจเปลี่ยนชื่อหรือลบไปแล้ว)' : f.kind === 'file' ? 'แฟ้มนี้แก้ไขได้เฉพาะครู/แอดมิน บนคอมที่รัน server' : 'แก้ไขได้เฉพาะครูที่สร้างแฟ้มนี้ หรือแอดมิน'}</p>`;
     return;
   }
-  const again = () => { const y = scrollY; folderEditPage(app, name); scrollTo(0, y); };
-  const edit = fn => updateBank(b => { const t = b.folders.find(x => x.name === name); if (!t) throw new Error('ไม่พบแฟ้มนี้แล้ว'); fn(t, b); });
-  app.innerHTML = `<a href="#/folders" class="back">← แฟ้มโจทย์</a>
-    <div class="page-head"><h1>✏️ แก้ไขแฟ้ม</h1>${starBtn('f', name, name)}</div>
-    <div class="card form"><label>ชื่อแฟ้ม <span class="inline-form"><input id="fe-name" value="${esc(name)}"><button id="fe-rename">เปลี่ยนชื่อ</button></span></label></div>
+  const again = () => { const y = scrollY; folderEditPage(app, key); scrollTo(0, y); }, edit = fn => editFolder(f, fn);
+  app.innerHTML = `<a href="${home(f)}" class="back">← แฟ้มโจทย์</a>
+    <div class="page-head"><h1>✏️ แก้ไขแฟ้ม</h1>${starBtn('f', key, f.name)}</div>
+    <p class="muted">${{ mine: '🔒 แฟ้มของฉัน — ไม่แชร์กับใคร', std: '📁 แฟ้มมาตรฐาน — ทุกคนเห็นการแก้ไขทันที', file: '📁 แฟ้มมาตรฐานในไฟล์โปรเจกต์ — คนอื่นเห็นการแก้ไขหลัง Commit และ Push' }[f.kind]}</p>
+    <div class="card form"><label>ชื่อแฟ้ม <span class="inline-form"><input id="fe-name" maxlength="80" value="${esc(f.name)}"><button id="fe-rename">เปลี่ยนชื่อ</button></span></label></div>
     <div class="page-head"><h2>โจทย์ในแฟ้ม <small>${f.items.length} ข้อ</small></h2><button id="fe-add" class="primary">＋ เพิ่มโจทย์จากคลัง</button></div>
     <ul class="qlist">${f.items.map(([id, q], k) => `<li>
         <a href="#/sol/${enc(id)}"><span>${esc(q.title)} ${tagsHTML(q)}</span><small>${solBadge(q)}</small></a>
         <button data-mv="-1" data-id="${esc(id)}" ${k ? '' : 'disabled'} title="เลื่อนขึ้น" aria-label="เลื่อน ${esc(q.title)} ขึ้น">↑</button><button data-mv="1" data-id="${esc(id)}" ${k < f.items.length - 1 ? '' : 'disabled'} title="เลื่อนลง" aria-label="เลื่อน ${esc(q.title)} ลง">↓</button>
         <button data-out="${esc(id)}" class="danger" title="ถอดออกจากแฟ้ม (โจทย์ยังอยู่ในคลัง)">ถอดออก</button></li>`).join('') || '<li class="card">ยังไม่มีโจทย์ในแฟ้มนี้ — กด ＋ เพิ่มโจทย์จากคลัง</li>'}</ul>
-    <div class="actions"><button id="fe-del" class="danger">🗑 ลบแฟ้มนี้</button></div>`;
+    <div class="actions"><a class="btn" href="${home(f)}">✓ เสร็จแล้ว</a><button id="fe-del" class="danger">🗑 ลบแฟ้มนี้</button></div>`;
   const $ = s => app.querySelector(s);
   wireStars(app, again);
-  $('#fe-add').onclick = guard(async () => { if (await addToFolder(name)) again(); });
+  $('#fe-add').onclick = guard(async () => { if (await addToFolder(f)) again(); });
   $('#fe-rename').onclick = guard(async () => {
-    const to = $('#fe-name').value.trim(); if (!to || to === name) return;
-    const star = isStar('f', name);
-    await edit((t, b) => { if (b.folders.some(x => x.name === to)) throw new Error('มีแฟ้มชื่อนี้แล้ว'); t.name = to; });
-    if (star !== isStar('f', to)) toggleStar('f', to);
-    toast('เปลี่ยนชื่อแฟ้มแล้ว ✓'); location.replace('#/folder/' + enc(to));
+    const to = $('#fe-name').value.trim(); if (!to || to === f.name) return;
+    if (sameName(f.kind, to, key)) throw new Error('มีแฟ้มชื่อนี้แล้ว');
+    const star = isStar('f', key); await edit(t => { t.name = to; });
+    toast('เปลี่ยนชื่อแฟ้มแล้ว ✓');
+    if (f.kind !== 'file') { again(); return; }
+    if (star !== isStar('f', to)) toggleStar('f', to); // แฟ้มในไฟล์ใช้ชื่อเป็นตัวระบุ → ย้ายดาวตาม
+    location.replace('#/folder/' + enc(to));
   });
   $('#fe-name').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) $('#fe-rename').click(); };
   app.querySelectorAll('[data-out]').forEach(b => b.onclick = guard(async () => {
@@ -228,7 +255,9 @@ export function folderEditPage(app, name) {
     await edit(t => { const i = t.questions.indexOf(b.dataset.id), j = t.questions.indexOf(other); if (i >= 0 && j >= 0) [t.questions[i], t.questions[j]] = [t.questions[j], t.questions[i]]; }); again();
   }));
   $('#fe-del').onclick = guard(async () => {
-    if (!(await ask(`ลบแฟ้ม "${name}"?\nโจทย์ ${f.items.length} ข้อในแฟ้มไม่ถูกลบ ยังอยู่ในคลังโจทย์`, { ok: '🗑 ลบแฟ้ม', danger: true }))) return;
-    await updateBank(b => { b.folders = b.folders.filter(x => x.name !== name); }); toast('ลบแฟ้มแล้ว'); location.hash = '#/folders';
+    if (!(await ask(`ลบแฟ้ม "${f.name}"?${f.kind === 'mine' ? '' : ' ทุกคนจะไม่เห็นแฟ้มนี้อีก'}\nโจทย์ ${f.items.length} ข้อในแฟ้มไม่ถูกลบ ยังอยู่ในคลังโจทย์`, { ok: '🗑 ลบแฟ้ม', danger: true }))) return;
+    if (f.kind === 'mine') removeMine(f.id); else if (f.kind === 'std') await removeStd(f.id);
+    else await updateBank(b => { b.folders = b.folders.filter(x => x.name !== f.name); });
+    toast('ลบแฟ้มแล้ว'); location.hash = home(f);
   });
 }

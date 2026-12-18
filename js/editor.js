@@ -1,7 +1,7 @@
 // หน้าเพิ่ม/แก้ไขโจทย์+เฉลย และบทเรียน (ใช้ได้ตอนรัน server.js)
 // กดบันทึก → server เขียนไฟล์ questions/<ชื่อไฟล์>.js (หรือ lessons/...) และรูปลง <โฟลเดอร์>/images/ ให้เลย
-import { allQuestions, foldersOf, updateBank, loadQuestions, allLessons, topics, loadLessons, allDecks, api, isDev } from './data.js';
-import { folderPicker, tagInput } from './bank.js';
+import { allQuestions, stdFolders, updateBank, loadQuestions, allLessons, topics, loadLessons, allDecks, api, isDev } from './data.js';
+import { folderPicker, tagInput, editFolder, canEdit } from './bank.js';
 import { draftBar, draftKey, takeOpenDraft, drafts } from './drafts.js';
 
 // ข้อความ/ที่อยู่ ที่ต่างกันระหว่าง "โจทย์" กับ "บทเรียน"
@@ -160,7 +160,7 @@ function editorInner(app, id, kind, init, restart) {
 
   const $ = s => app.querySelector(s);
   if (!K.bank) $('#f-folder').value = q[K.groupKey] || '';
-  const folders = K.bank && folderPicker($('#f-folders'), init ? init.folders || [init.group].filter(Boolean) : id ? foldersOf(id) : []);
+  const folders = K.bank && folderPicker($('#f-folders'), init ? init.folders || [init.group].filter(Boolean) : id ? stdFolders().filter(f => canEdit(f) && f.ids.includes(id)).map(f => f.name) : []);
   const tags = K.bank && tagInput($('#f-tags'), q.tags || []);
   $('#f-title').value = q.title || ''; $('#f-question').value = q[K.bodyKey] || '';
   if (id) $('#f-id').value = id; else if (init?.fileId) $('#f-id').value = init.fileId;
@@ -386,11 +386,15 @@ function editorInner(app, id, kind, init, restart) {
       if (!id && fileId in K.all()) throw new Error(`มีไฟล์ ${kind}/${fileId}.js อยู่แล้ว — เปลี่ยนชื่อไฟล์`);
       await api(`question?kind=${kind}&id=` + fileId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
       if (K.bank) {
-        const want = folders.value;
+        const want = folders.value, cloud = stdFolders().filter(f => f.kind === 'std');
         await updateBank(b => {
-          for (const n of want) if (!b.folders.some(f => f.name === n)) b.folders.push({ name: n, questions: [] });
+          for (const n of want) if (!b.folders.some(f => f.name === n) && !cloud.some(f => f.name === n)) b.folders.push({ name: n, questions: [] });
           for (const f of b.folders) { const i = f.questions.indexOf(fileId); if (want.includes(f.name) ? i < 0 : i >= 0) want.includes(f.name) ? f.questions.push(fileId) : f.questions.splice(i, 1); }
         });
+        // แฟ้มมาตรฐานบนคลาวด์ · พลาดก็ไม่เป็นไร ตัวโจทย์บันทึกลงไฟล์แล้ว
+        try {
+          for (const f of cloud) if (canEdit(f) && want.includes(f.name) !== f.ids.includes(fileId)) await editFolder(f, t => { t.questions = t.questions.filter(x => x !== fileId); if (want.includes(f.name)) t.questions.push(fileId); });
+        } catch (e) { console.error(e); toast('โจทย์บันทึกแล้ว แต่ใส่แฟ้มมาตรฐานไม่สำเร็จ — ไปเพิ่มที่หน้าแฟ้มโจทย์อีกครั้ง', 'err'); }
       }
       await K.reload();
       bar.clear(); // บันทึกลงไฟล์แล้ว แบบร่างไม่จำเป็นอีก

@@ -3,6 +3,7 @@
 // · ค่าใน CONFIG เปิดเผยได้ (ไม่ใช่รหัสลับ) ตัวที่ป้องกันข้อมูลคือไฟล์ firestore.rules
 import { AXES } from './radar.js';
 import { notesOf } from './notes.js';
+import { setCloudFolders } from './data.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/12.8.0/';
 const CONFIG = {
@@ -18,7 +19,7 @@ export const ROLES = { student: '🎒 นักเรียน', teacher: '🧑�
 /** สถานะปัจจุบัน · user = null คือยังไม่ได้ login · role = null คือยังโหลดข้อมูลไม่เสร็จหรือผิดพลาด (ดู error) */
 // online = คุยกับฐานข้อมูลได้แล้ว (ก่อนหน้านั้นใช้ประเภทผู้ใช้ที่จำไว้ในเครื่อง เปิดเว็บได้ทันทีแม้เน็ตหลุด)
 // local = เจ้าของคอมใช้แบบไม่ login (มีเฉพาะตอนรัน server ในเครื่อง) · guest = ข้อมูลที่ทำไว้ก่อน login ที่รอให้เลือก
-export const me = { user: null, role: null, name: '', classes: [], rooms: [], busy: false, online: false, local: false, guest: null, error: '', synced: 0, syncError: '' };
+export const me = { user: null, role: null, name: '', classes: [], rooms: [], busy: false, online: false, local: false, guest: null, error: '', synced: 0, syncError: '', folderError: '' };
 /** ประเภทที่ใช้แสดงหน้าเว็บ: แอดมินสลับไปดูแบบครู/นักเรียนได้ */
 export const viewRole = () => (me.local ? 'teacher' : me.role === 'admin' ? (sessionStorage.getItem('view-as') || 'admin') : me.role);
 export function setView(role) { if (role === 'admin') sessionStorage.removeItem('view-as'); else sessionStorage.setItem('view-as', role); tell('cloud-user'); }
@@ -39,7 +40,7 @@ export function explain(e) {
 
 // ---------- ผลในเครื่อง แยกตามเจ้าของ ----------
 // เครื่องเดียวใช้หลายคนได้: ผลของคนที่ไม่ได้ login อยู่ถูกเก็บพักไว้ใน 'stash:<uid>' ไม่ปนกัน
-const MINE = /^(attempts:|draft:|lesson-seen:)|^(acts|exams|exam|drafts|stars)$/;
+const MINE = /^(attempts:|draft:|lesson-seen:|post-seen:)|^(acts|exams|exam|drafts|stars|myfolders)$/;
 export const owner = () => localStorage.getItem('cloud-owner') || 'guest';
 export const examOn = () => !!localStorage.getItem('exam');
 const parse = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
@@ -63,8 +64,8 @@ export async function checkGuest(again = false) {
   if (again) localStorage.removeItem(key); else if (localStorage.getItem(key)) return;
   const g = parse(localStorage.getItem('stash:guest'), {}), all = collect(k => g[k], Object.keys(g));
   const notes = await Promise.race([notesOf('guest').count().catch(() => 0), new Promise(r => setTimeout(r, 1500, 0))]);
-  const tries = all.acts.length || [...all.attempts.values()].reduce((n, a) => n + a.length, 0), drafts = Object.keys(parse(g.drafts, {})).length;
-  if (me.user?.uid === uid) me.guest = tries || drafts || notes || all.exams.length ? { tries, drafts, notes } : null;
+  const tries = all.acts.length || [...all.attempts.values()].reduce((n, a) => n + a.length, 0), drafts = Object.keys(parse(g.drafts, {})).length, folders = tidyFolders(parse(g.myfolders, [])).filter(f => !f.gone).length;
+  if (me.user?.uid === uid) me.guest = tries || drafts || notes || folders || all.exams.length ? { tries, drafts, notes, folders } : null;
 }
 export async function takeGuest(yes) {
   const uid = me.user.uid;
@@ -73,6 +74,7 @@ export async function takeGuest(yes) {
     if (me.guest.notes) { for (const n of await from.getNotes()) if (!(await to.getNote(n.id))) await to.putNote(n); await from.clear(); }
     const g = parse(localStorage.getItem('stash:guest'), {}); localStorage.removeItem('stash:guest');
     apply(merge(collect(), collect(k => g[k], Object.keys(g))));
+    if (g.myfolders) localStorage.setItem('myfolders', JSON.stringify(tidyFolders([...parse(g.myfolders, []), ...localFolders()])));
     for (const k of ['drafts', 'stars']) if (g[k]) localStorage.setItem(k, JSON.stringify({ ...parse(g[k], {}), ...parse(localStorage.getItem(k), {}) }));
     for (const [k, v] of Object.entries(g)) if (/^(draft|lesson-seen):|^exam$/.test(k) && !localStorage.getItem(k)) localStorage.setItem(k, v);
   } else localStorage.setItem('guest-no:' + uid, '1');
@@ -93,7 +95,7 @@ const cleanAttempt = a => {
 const cleanAct = a => ({ t: num(obj(a).t, 8e15), id: str(obj(a).id, 200), hints: num(obj(a).hints, 999) });
 const cleanExam = r => {
   r = obj(r); const ids = arr(r.ids).map(i => str(i, 200)).filter(Boolean).slice(0, 500);
-  return { folder: str(r.folder, 200), ids, titles: pick(r.titles, ids, v => str(v, 300)), start: num(r.start, 8e15), limit: num(r.limit, 600), answers: pick(r.answers, ids, v => str(v, 20000)),
+  return { ...(r.key ? { key: str(r.key, 200) } : {}), folder: str(r.folder, 200), ids, titles: pick(r.titles, ids, v => str(v, 300)), start: num(r.start, 8e15), limit: num(r.limit, 600), answers: pick(r.answers, ids, v => str(v, 20000)),
     spent: pick(r.spent, ids, v => num(v, 1e7)), used: num(r.used, 1e7), reason: r.reason === 'time' ? 'time' : 'sent', evaluated: arr(r.evaluated).filter(i => ids.includes(i)) };
 };
 /** ผลหนึ่งชุด = { attempts: Map(id → [ครั้งที่ทำ]), acts: [], exams: [] } */
@@ -119,6 +121,16 @@ const merge = (a, b) => {
   const at = new Map(a.attempts); for (const [id, l] of b.attempts) at.set(id, [...(at.get(id) || []), ...l]);
   return tidy(at, [...a.acts, ...b.acts], [...a.exams, ...b.exams]);
 };
+/** แฟ้มของฉัน: แฟ้มเดียวกันจากหลายเครื่อง → ใช้อันที่แก้ล่าสุด */
+function tidyFolders(list) {
+  const by = new Map();
+  for (const x of arr(list).map(obj)) {
+    const f = { id: str(x.id, 40), name: str(x.name, 80), questions: [...new Set(arr(x.questions).map(i => str(i, 200)).filter(Boolean))].slice(0, 500), updated: num(x.updated, 8e15), ...(x.gone ? { gone: true } : {}) };
+    if (f.id && !(by.get(f.id)?.updated >= f.updated)) by.set(f.id, f);
+  }
+  return [...by.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+}
+const localFolders = () => parse(localStorage.getItem('myfolders'), []);
 /** เอกสารหนึ่งใบเก็บได้ 1 MB → ถ้าเกิน ตัดข้อความคำตอบเก่าสุดออกก่อน (คะแนนและวันที่ยังอยู่ครบ) */
 function pack(d) {
   const size = s => new Blob([s]).size, make = () => JSON.stringify({ attempts: Object.fromEntries(d.attempts), acts: d.acts, exams: d.exams });
@@ -152,6 +164,8 @@ export async function startCloud(hasServer) {
   window.addEventListener('results-changed', () => { clearTimeout(timer); timer = setTimeout(sync, 2500); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && timer) sync(); });
   window.addEventListener('online', () => { if (me.user && !me.online) connect(); else if (me.syncError) sync(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshRooms(3e5); refreshStd(3e5); } });
+  setCloudFolders(parse(localStorage.getItem('std-folders'), []));
   const uid = owner();
   if (uid === 'guest') { me.local = hasServer && sessionStorage.getItem('local-mode') === '1'; return; }
   const c = parse(localStorage.getItem(CACHE(uid)), null);
@@ -200,11 +214,12 @@ export async function loadProfile() {
     }
     const d = s.data();
     Object.assign(me, { role: d.role in ROLES ? d.role : 'student', name: str(d.name, 80), classes: arr(d.classes) });
-    await checkRooms();
-    localStorage.setItem(CACHE(u.uid), JSON.stringify({ email: u.email, role: me.role, name: me.name, classes: me.classes, rooms: me.rooms }));
-    me.online = true; tell('cloud-user'); sync();
+    await checkRooms(); remember();
+    me.online = true; tell('cloud-user'); sync(); refreshStd(0);
   } catch (e) { console.error(e); me.error = explain(e); tell('cloud-user'); }
 }
+
+const remember = () => localStorage.setItem(CACHE(me.user.uid), JSON.stringify({ email: me.user.email, role: me.role, name: me.name, classes: me.classes, rooms: me.rooms }));
 
 export async function login() {
   const p = new A.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); // เครื่องส่วนรวม: ให้เลือกบัญชีทุกครั้ง
@@ -238,15 +253,61 @@ async function syncOnce() {
     if (apply(merge(all, collect()))) tell('cloud-data');
     me.synced = Date.now(); me.syncError = '';
   } catch (e) { console.error(e); me.syncError = explain(e); }
+  // แฟ้มของฉัน: แยกเอกสาร ครูและแอดมินเปิดไม่ได้ (ดู personal ใน firestore.rules)
+  try {
+    const doc = ref('personal', uid), mine = () => tidyFolders(localFolders());
+    const all = await F.runTransaction(db, async t => {
+      const s = await t.get(doc), old = s.exists() ? str(s.data().json, 1e6) : '', m = tidyFolders([...parse(old, []), ...mine()]), json = JSON.stringify(m);
+      if (json !== old && (old || m.length)) t.set(doc, { json, updated: Date.now() });
+      return m;
+    });
+    if (owner() !== uid || closing) return;
+    const now = JSON.stringify(tidyFolders([...all, ...mine()]));
+    if (now !== JSON.stringify(mine())) { localStorage.setItem('myfolders', now); tell('cloud-data'); }
+    me.folderError = '';
+  } catch (e) { console.error(e); me.folderError = explain(e); }
 }
+
+// ---------- แฟ้มมาตรฐานบนคลาวด์ (ครูสร้าง ทุกคนเห็น) ----------
+let stdAt = 0;
+/** โหลดใหม่ถ้าของเดิมเก่ากว่า age (ms) · มีอะไรเปลี่ยน → 'cloud-data' */
+export async function refreshStd(age = 6e4) {
+  if (!me.online || Date.now() - stdAt < age) return;
+  stdAt = Date.now();
+  try {
+    const s = await F.getDocs(F.query(F.collection(db, 'folders'), F.limit(300)));
+    const list = s.docs.map(d => { const x = d.data(); return { id: d.id, name: str(x.name, 80), questions: arr(x.questions).filter(i => typeof i === 'string'), owner: str(x.owner, 128), ownerName: str(x.ownerName, 80) }; });
+    localStorage.setItem('std-folders', JSON.stringify(list));
+    if (setCloudFolders(list)) tell('cloud-data');
+  } catch (e) { console.error(e); } // ยังใช้รายการที่จำไว้ได้
+}
+const reloadStd = () => refreshStd(0);
+const newId = () => { const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; return [...crypto.getRandomValues(new Uint32Array(8))].map(n => abc[n % abc.length]).join(''); }; // ไม่มีตัวที่อ่านสับสน (0 O 1 I L)
+export async function addStd(name) {
+  const id = newId(), t = Date.now();
+  await F.setDoc(ref('folders', id), { name, questions: [], owner: me.user.uid, ownerName: me.name, created: t, updated: t });
+  await reloadStd(); return id;
+}
+export async function editStd(id, fn) {
+  await F.runTransaction(db, async t => {
+    const s = await t.get(ref('folders', id)); if (!s.exists()) throw new Error('ไม่พบแฟ้มนี้แล้ว');
+    const x = { name: s.data().name, questions: [...s.data().questions] }; fn(x);
+    if (x.questions.length > 500) throw new Error('แฟ้มหนึ่งใส่ได้ไม่เกิน 500 ข้อ');
+    t.set(ref('folders', id), { ...s.data(), name: x.name, questions: x.questions, updated: Date.now() });
+  });
+  await reloadStd();
+}
+export async function removeStd(id) { await F.deleteDoc(ref('folders', id)); await reloadStd(); }
 
 // ---------- ห้องเรียน ----------
 export const CODE = /^[A-Z0-9]{8}$/;
-const room = s => ({ id: s.id, name: str(s.data().name, 80), owner: str(s.data().owner, 128), ownerName: str(s.data().ownerName, 80), created: num(s.data().created) });
+const room = s => ({ id: s.id, name: str(s.data().name, 80), owner: str(s.data().owner, 128), ownerName: str(s.data().ownerName, 80), created: num(s.data().created), lastPost: num(s.data().lastPost) });
 const saveMe = async patch => { await F.updateDoc(ref('users', me.user.uid), patch); Object.assign(me, patch); };
 
 /** ห้องที่ฉันเข้าเรียน · ห้องที่ครูลบหรือเอาฉันออกแล้ว จะหายไปเอง (และครูคนนั้นเลิกเห็นผล) */
+let roomsAt = 0;
 async function checkRooms() {
+  roomsAt = Date.now();
   const got = await Promise.all(me.classes.map(async id => {
     const [c, m] = await Promise.all([F.getDoc(ref('classes', id)), F.getDoc(ref('classes', id, 'members', me.user.uid))]);
     return c.exists() && m.exists() ? room(c) : null;
@@ -254,6 +315,28 @@ async function checkRooms() {
   me.rooms = got.filter(Boolean);
   if (me.rooms.length !== me.classes.length) await saveMe({ classes: me.rooms.map(r => r.id) });
 }
+/** ดูว่ามีประกาศใหม่ไหม ถ้าข้อมูลเดิมเก่ากว่า age (ms) */
+export async function refreshRooms(age = 6e4) {
+  if (!me.online || !me.classes.length || Date.now() - roomsAt < age) return;
+  const old = JSON.stringify(me.rooms);
+  try { await checkRooms(); if (JSON.stringify(me.rooms) !== old) { remember(); tell('cloud-rooms'); } } catch (e) { console.error(e); }
+}
+/** ห้องที่มีประกาศที่ยังไม่ได้อ่าน */
+export const unread = r => r.lastPost > (+localStorage.getItem('post-seen:' + r.id) || 0);
+export function markSeen(r, t) { if (t > (+localStorage.getItem('post-seen:' + r.id) || 0)) { localStorage.setItem('post-seen:' + r.id, t); tell('cloud-data'); } }
+
+// ประกาศของห้อง: classes/<รหัส>/posts/<id> = { text, created, edited, pinned } · lastPost ในห้อง = ไว้เช็กว่ามีของใหม่โดยไม่ต้องโหลดประกาศ
+export async function listPosts(cid) {
+  const s = await F.getDocs(F.query(F.collection(db, 'classes', cid, 'posts'), F.orderBy('created', 'desc'), F.limit(50)));
+  return s.docs.map(d => ({ id: d.id, text: str(d.data().text, 3000), created: num(d.data().created), edited: num(d.data().edited), pinned: d.data().pinned === true })).sort((a, b) => b.pinned - a.pinned || b.created - a.created);
+}
+export async function addPost(cid, text) {
+  const t = Date.now();
+  await F.setDoc(ref('classes', cid, 'posts', newId()), { text, created: t, edited: 0, pinned: false });
+  await F.updateDoc(ref('classes', cid), { lastPost: t });
+}
+export const editPost = (cid, id, patch) => F.updateDoc(ref('classes', cid, 'posts', id), patch);
+export const removePost = (cid, id) => F.deleteDoc(ref('classes', cid, 'posts', id));
 export async function findRoom(id) { const s = await F.getDoc(ref('classes', id)); return s.exists() ? room(s) : null; }
 export async function joinRoom(r) {
   if (me.classes.includes(r.id)) return;
@@ -282,8 +365,7 @@ export async function allRooms() {
 }
 export async function getUser(uid) { const s = await F.getDoc(ref('users', uid)); return s.exists() ? { uid, name: str(s.data().name, 80) || 'ไม่มีชื่อ' } : null; }
 export async function makeRoom(name) {
-  const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // ไม่มีตัวที่อ่านสับสน (0 O 1 I L)
-  const id = [...crypto.getRandomValues(new Uint32Array(8))].map(n => abc[n % abc.length]).join('');
+  const id = newId();
   await F.setDoc(ref('classes', id), { name, owner: me.user.uid, ownerName: me.name, created: Date.now() });
   return id;
 }
@@ -294,6 +376,8 @@ export async function members(id) {
 export const removeMember = (id, uid) => F.deleteDoc(ref('classes', id, 'members', uid));
 export async function deleteRoom(id) {
   await Promise.all((await members(id)).map(m => removeMember(id, m.uid))); // ต้องลบสมาชิกก่อน กฎใช้ข้อมูลห้องเช็กสิทธิ์
+  const ps = await F.getDocs(F.collection(db, 'classes', id, 'posts'));
+  await Promise.all(ps.docs.map(p => removePost(id, p.id)));
   await F.deleteDoc(ref('classes', id));
 }
 /** ผลของนักเรียน · null = ยังไม่มีข้อมูลหรือยังไม่ได้ซิงก์หลังเข้าห้อง */
@@ -318,9 +402,13 @@ export async function deleteMe() {
   clearTimeout(timer); if (running) await running;
   closing = true;
   try {
-    if (me.role !== 'student') for (const r of await myRooms()) await deleteRoom(r.id);
+    if (me.role !== 'student') {
+      for (const r of await myRooms()) await deleteRoom(r.id);
+      const fs = await F.getDocs(F.query(F.collection(db, 'folders'), F.where('owner', '==', u.uid)));
+      await Promise.all(fs.docs.map(d => F.deleteDoc(ref('folders', d.id))));
+    }
     for (const id of me.classes) await F.deleteDoc(ref('classes', id, 'members', u.uid));
-    await F.deleteDoc(ref('progress', u.uid)); await F.deleteDoc(ref('users', u.uid));
+    await F.deleteDoc(ref('personal', u.uid)); await F.deleteDoc(ref('progress', u.uid)); await F.deleteDoc(ref('users', u.uid));
     await locked(() => { myKeys().forEach(k => localStorage.removeItem(k)); switchOwner('guest'); localStorage.removeItem('stash:' + u.uid); localStorage.removeItem('guest-no:' + u.uid); localStorage.removeItem(CACHE(u.uid)); });
     await notesOf(u.uid).clear().catch(() => {});
     await A.deleteUser(u);

@@ -669,7 +669,11 @@ dialog.zoom img { width: 100%; height: 100%; object-fit: contain; display: block
 /* ---------- ก่อน login / มุมมองตามประเภทผู้ใช้ ---------- */
 body.gated #sidebar, body.gated .scrim { display: none !important; } body.gated main { padding: 40px 18px 80px; max-width: 640px; }
 .gate-logo { font-size: 1.3rem; font-weight: 700; text-align: center; margin: 0 0 24px; }
-body.student a:is([href="#/add"], [href="#/scenes"], [href="#/drafts"], [href="#/guide"], [href="#/lesson-add"], [href^="#/edit/"], [href^="#/folder/"], [href^="#/scene/"], [href^="#/deck"], [href^="#/code/"], [href^="#/lesson-edit/"]) { display: none !important; }
+body.student a:is([href="#/add"], [href="#/scenes"], [href="#/drafts"], [href="#/guide"], [href="#/lesson-add"], [href^="#/edit/"], [href^="#/scene/"], [href^="#/deck"], [href^="#/code/"], [href^="#/lesson-edit/"]) { display: none !important; }
 #view-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; max-width: 900px; margin: 0 auto; padding: 12px 24px 0 calc(var(--side) + 24px); font-size: .9rem; color: var(--muted); } #view-bar[hidden] { display: none; }
 body.collapsed #view-bar { padding-left: calc(var(--side-mini) + 24px); } #view-bar button { padding: 4px 12px; } #view-bar.other { color: var(--sun); font-weight: 600; }
 @media (min-width: 1300px) { #view-bar, body.collapsed #view-bar { padding-left: 24px; } } @media (max-width: 700px) { #view-bar, body.collapsed #view-bar { padding-left: calc(var(--side-mini) + 14px); padding-right: 14px; } #view-bar button { padding: 4px 8px; } }
+/* ---------- ประกาศ ---------- */
+.post { margin: 12px 0; } .post.pinned { border-color: var(--sun); } .post-form textarea { margin-top: 8px; }
+.new-post { color: var(--sun); font-size: .9rem; white-space: nowrap; }
+#sidebar nav a.dot { position: relative; } #sidebar nav a.dot::after { content: ''; position: absolute; left: 28px; top: 8px; width: 10px; height: 10px; border-radius: 50%; background: #ff5d5d; }

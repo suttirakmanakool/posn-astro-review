@@ -1,5 +1,5 @@
 // ตัวควบคุมหลัก: แถบเมนู + เปลี่ยนหน้าตาม #ลิงก์ + รีโหลดอัตโนมัติตอนพัฒนา
-import { init, hasServer, setRights, loadQuestions, loadLessons, loadDecks, reloadBank, allQuestions, allLessons, allDecks, topics, folderList, hasSolution, store, isDev } from './data.js';
+import { init, hasServer, setRights, loadQuestions, loadLessons, loadDecks, reloadBank, allQuestions, allLessons, allDecks, topics, stdFolders, myFolders, hasSolution, store, isDev } from './data.js';
 import { teachPage, lessonPage } from './lessons.js';
 import { bumpScenes } from './scenes.js';
 import { practicePage, solutionPage } from './practice.js';
@@ -8,7 +8,7 @@ import { evalPage } from './evalpage.js';
 import { scenesPage, builderPage, deckPage } from './builder.js';
 import { examPage, examResultPage, examLocked, lockedPage, watchExam } from './exam.js';
 import { goalPage, notesPage, noteEditPage, progressPage, onePage } from './goal.js';
-import { me, startCloud, viewRole, setView, isStaff, ROLES } from './cloud.js';
+import { me, startCloud, viewRole, setView, isStaff, unread, ROLES } from './cloud.js';
 import { gatePage, accountPage, classroomPage, joinPage, roomPage, adminPage } from './classroom.js';
 import { questionsHub, bankPage, foldersPage, folderEditPage } from './bank.js';
 import { guidePage } from './guide.js';
@@ -40,6 +40,7 @@ const ROUTES = [
   [/^#\/one$/,        () => onePage(app),                   'goal'],
   [/^#\/one\/(.+)$/,  id => has(id) ? practicePage(app, id, { easy: true }) : notFound(), 'goal'],
   [/^#\/folders$/,    () => foldersPage(app),               'folders'],
+  [/^#\/folders\/mine$/, () => foldersPage(app, true),      'folders'],
   [/^#\/folder\/(.+)$/, name => folderEditPage(app, name), 'folders'],
   [/^#\/exam\/(.+)$/, name => examPage(app, name),         'folders'],
   [/^#\/exam-result\/(.+)$/, p => examResultPage(app, p), 'folders'],
@@ -73,7 +74,7 @@ const ROUTES = [
 ];
 
 // หน้าสร้าง/แก้ไข: นักเรียนเปิดไม่ได้ (ลิงก์ไปหน้าเหล่านี้ซ่อนใน style.css ส่วน body.student)
-const STAFF_ONLY = /^#\/(add|edit|folder|scenes|scene|deck|deck-edit|code|lesson-add|lesson-edit|drafts|guide)(\/|$)/;
+const STAFF_ONLY = /^#\/(add|edit|scenes|scene|deck|deck-edit|code|lesson-add|lesson-edit|drafts|guide)(\/|$)/;
 let cleanup = () => {}, shown = '';
 const state = () => [me.user?.uid, me.local, viewRole(), !!me.guest, !me.user && me.busy, !me.role && me.error].join('|');
 function route({ keepScroll = false } = {}) {
@@ -125,6 +126,7 @@ watchExam();
 function label() {
   const t = document.querySelector('[data-nav=account]'), name = me.user ? me.name || 'บัญชีของฉัน' : 'เข้าสู่ระบบ';
   t.querySelector('.tx').textContent = name; t.title = name;
+  document.querySelector('[data-nav=classroom]').classList.toggle('dot', me.rooms.some(unread));
 }
 const redraw = re => () => {
   label();
@@ -132,7 +134,8 @@ const redraw = re => () => {
   else if (re.test(location.hash) && !document.body.classList.contains('gated')) route({ keepScroll: true });
 };
 window.addEventListener('cloud-user', redraw(/^#\/(account|admin|classroom|join)\b/));
-window.addEventListener('cloud-data', redraw(/^(#\/?)?$|^#\/(goal|goal\/progress|eval)$/));
+window.addEventListener('cloud-data', redraw(/^(#\/?)?$|^#\/(goal|goal\/progress|eval|folders|folders\/mine)$/));
+window.addEventListener('cloud-rooms', redraw(/^(#\/?)?$|^#\/classroom$/));
 label();
 if (hasServer()) liveReload();
 
@@ -176,11 +179,12 @@ function homePage() {
   const days = store.days(), today = days.get(new Date().toLocaleDateString('sv'))?.size;
   const cards = [
     ['#/goal', '🎯', 'Goal', today ? `วันนี้ทำแล้ว ${today} ข้อ 🎉` : 'วันนี้ขอแค่ข้อเดียว', 'โน้ต เป้าหมาย ปฏิทิน และดูว่ามาไกลแค่ไหน'],
-    ['#/folders', '📁', 'แฟ้มโจทย์', `${folderList().length} แฟ้ม`, 'ฝึกทำพร้อมจับเวลา พิมพ์วิธีทำได้'],
+    ['#/folders', '📁', 'แฟ้มโจทย์', `มาตรฐาน ${stdFolders().length} · ของฉัน ${myFolders().length}`, 'ฝึกทำพร้อมจับเวลา พิมพ์วิธีทำได้'],
     ['#/questions', '❓', 'โจทย์', `${nQ} ข้อ · มีเฉลย ${nSol}`,
       'เพิ่มโจทย์ · คลังโจทย์ ค้นหาด้วยแท็ก ดูเฉลยเป็นสไลด์'],
     ['#/teach', '🧑‍🏫', 'การสอน', `${Object.keys(topics()).length} หัวข้อ · ${Object.keys(allLessons()).length} บท`,
       isDev() ? 'สไลด์เนื้อหา · เพิ่ม/แก้ไขบทเรียน' : 'เนื้อหาแบบสไลด์ทีละขั้น'],
+    ['#/classroom', '🏫', 'ห้องเรียนของฉัน', me.rooms.some(unread) ? `📢 ประกาศใหม่ ${me.rooms.filter(unread).length} ห้อง` : me.rooms.length ? `เรียนอยู่ ${me.rooms.length} ห้อง` : isStaff() ? 'สร้างห้อง ดูผลนักเรียน' : 'เข้าห้องด้วยรหัสจากครู', 'ประกาศจากครู'],
     ['#/eval', '🕸️', 'ประเมิน', `ทำไปแล้ว ${nAttempts} ครั้ง`, 'กราฟใยแมงมุมจุดแข็ง–จุดอ่อน'],
   ];
   app.innerHTML = `

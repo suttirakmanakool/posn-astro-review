@@ -74,10 +74,27 @@ function groupBy(items, key, none) {
   for (const [id, q] of sorted) (out[q[key] || none] ??= []).push([id, q]);
   return out;
 }
-/** แฟ้มทั้งหมด (ติดดาวขึ้นก่อน): [{ name, ids, items: [[id, โจทย์]] }] */
-export const folderList = () => BANK.folders.map(f => { const ids = f.questions.filter(id => id in QUESTIONS); return { name: f.name, ids, items: ids.map(id => [id, QUESTIONS[id]]) }; })
-  .sort((a, b) => isStar('f', b.name) - isStar('f', a.name) || a.name.localeCompare(b.name, 'th', { numeric: true }));
-export const foldersOf = id => BANK.folders.filter(f => f.questions.includes(id)).map(f => f.name);
+// แฟ้ม 3 ชนิด: file = ในไฟล์ folders.json · std = ครูสร้างบนคลาวด์ (cloud.js ใส่ให้) · mine = ส่วนตัว (localStorage แยกตามบัญชี + ซิงก์)
+// key = ตัวระบุที่ใช้ในลิงก์: ชื่อแฟ้ม / c:<id> / m:<id>
+let CLOUD = [];
+export const setCloudFolders = list => { const hit = JSON.stringify(list) !== JSON.stringify(CLOUD); CLOUD = list; return hit; };
+const asFolder = (f, kind) => { const ids = f.questions.filter(id => id in QUESTIONS); return { kind, id: f.id, key: kind === 'file' ? f.name : (kind === 'std' ? 'c:' : 'm:') + f.id, name: f.name, owner: f.owner, ownerName: f.ownerName, ids, items: ids.map(id => [id, QUESTIONS[id]]) }; };
+const byStar = (a, b) => isStar('f', b.key) - isStar('f', a.key) || a.name.localeCompare(b.name, 'th', { numeric: true });
+/** แฟ้ม (ติดดาวขึ้นก่อน): [{ kind, key, name, ids, items: [[id, โจทย์]] }] */
+export const stdFolders = () => [...BANK.folders.map(f => asFolder(f, 'file')), ...CLOUD.map(f => asFolder(f, 'std'))].sort(byStar);
+export const myFolders = () => read('myfolders', []).filter(f => !f.gone).map(f => asFolder(f, 'mine')).sort(byStar);
+export const folderList = () => [...stdFolders(), ...myFolders()];
+export const findFolder = key => folderList().find(f => f.key === key);
+export const foldersOf = id => [...new Set(folderList().filter(f => f.ids.includes(id)).map(f => f.name))];
+
+// แฟ้มของฉัน: { id, name, questions, updated, gone } · ลบ = ทำเครื่องหมาย gone ไว้ เครื่องอื่นจะได้ลบตาม
+const putMine = f => { localStorage.setItem('myfolders', JSON.stringify([...read('myfolders', []).filter(x => x.id !== f.id), { ...f, updated: Math.max(Date.now(), (f.updated || 0) + 1) }])); resultsChanged(); };
+export function addMine(name) {
+  if (myFolders().length >= 100) throw new Error('สร้างได้ไม่เกิน 100 แฟ้ม');
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 7); putMine({ id, name, questions: [] }); return id;
+}
+export function editMine(id, fn) { const f = read('myfolders', []).find(x => x.id === id && !x.gone); if (!f) throw new Error('ไม่พบแฟ้มนี้แล้ว'); fn(f); putMine(f); }
+export const removeMine = id => { const f = read('myfolders', []).find(x => x.id === id); if (f) putMine({ id, name: '', questions: [], gone: true, updated: f.updated }); };
 export const hasSolution = q => !!q.steps?.some(s => s.text || s.math || s.image || s.scene);
 /** แท็กทั้งหมด [[แท็ก, จำนวนข้อ]] เรียงจากใช้บ่อย */
 export function allTags() {

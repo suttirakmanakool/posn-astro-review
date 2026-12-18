@@ -45,6 +45,35 @@ service cloud.firestore {
       allow delete: if isMe(uid);
     }
 
+    // แฟ้มของฉัน: เจ้าของคนเดียว ครูและแอดมินก็เปิดไม่ได้
+    match /personal/{uid} {
+      allow get, delete: if isMe(uid);
+      allow create, update: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['json', 'updated'])
+        && text(request.resource.data.json, 900000)
+        && request.resource.data.updated is number;
+    }
+
+    // แฟ้มมาตรฐาน: ทุกคนที่ login เห็น · ครูสร้างได้ · แก้/ลบได้เฉพาะคนสร้างกับแอดมิน
+    match /folders/{fid} {
+      function goodFolder() {
+        return text(request.resource.data.name, 80)
+          && request.resource.data.questions is list
+          && request.resource.data.questions.size() <= 500
+          && request.resource.data.updated is number;
+      }
+      allow read: if signed();
+      allow create: if isStaff() && goodFolder()
+        && request.resource.data.keys().hasOnly(['name', 'questions', 'owner', 'ownerName', 'created', 'updated'])
+        && request.resource.data.owner == request.auth.uid
+        && text(request.resource.data.ownerName, 80)
+        && request.resource.data.created is number;
+      allow update: if isStaff() && goodFolder()
+        && (resource.data.owner == request.auth.uid || isAdmin())
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'questions', 'updated']);
+      allow delete: if isStaff() && (resource.data.owner == request.auth.uid || isAdmin());
+    }
+
     // ห้องเรียน: ชื่อเอกสาร = รหัสเข้าห้อง · ต้องรู้รหัสจึงเปิดได้ ไล่ดูรายชื่อห้องทั้งหมดไม่ได้
     match /classes/{cid} {
       function owns() { return signed() && get(/databases/$(database)/documents/classes/$(cid)).data.owner == request.auth.uid; }
@@ -57,7 +86,22 @@ service cloud.firestore {
         && text(request.resource.data.name, 80)
         && text(request.resource.data.ownerName, 80)
         && request.resource.data.created is number;
+      allow update: if isStaff() && resource.data.owner == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastPost'])
+        && request.resource.data.lastPost is number;
       allow delete: if signed() && resource.data.owner == request.auth.uid;
+
+      // ประกาศ: ครูเจ้าของห้องเขียน · นักเรียนในห้องอ่าน
+      match /posts/{pid} {
+        allow read: if signed() && (exists(/databases/$(database)/documents/classes/$(cid)/members/$(request.auth.uid)) || owns() || isAdmin());
+        allow create, update: if isStaff() && owns()
+          && request.resource.data.keys().hasOnly(['text', 'created', 'edited', 'pinned'])
+          && text(request.resource.data.text, 3000)
+          && request.resource.data.created is number
+          && request.resource.data.edited is number
+          && request.resource.data.pinned is bool;
+        allow delete: if owns();
+      }
 
       match /members/{uid} {
         allow get: if isMe(uid) || owns() || isAdmin();
