@@ -4,6 +4,7 @@
 import { AXES } from './radar.js';
 import { notesOf } from './notes.js';
 import { setCloudFolders } from './data.js';
+import { removeAllTests, wipeMine } from './testdata.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/12.8.0/';
 const CONFIG = {
@@ -19,7 +20,7 @@ export const ROLES = { student: '🎒 นักเรียน', teacher: '🧑�
 /** สถานะปัจจุบัน · user = null คือยังไม่ได้ login · role = null คือยังโหลดข้อมูลไม่เสร็จหรือผิดพลาด (ดู error) */
 // online = คุยกับฐานข้อมูลได้แล้ว (ก่อนหน้านั้นใช้ประเภทผู้ใช้ที่จำไว้ในเครื่อง เปิดเว็บได้ทันทีแม้เน็ตหลุด)
 // local = เจ้าของคอมใช้แบบไม่ login (มีเฉพาะตอนรัน server ในเครื่อง) · guest = ข้อมูลที่ทำไว้ก่อน login ที่รอให้เลือก
-export const me = { user: null, role: null, name: '', classes: [], rooms: [], busy: false, online: false, local: false, guest: null, error: '', synced: 0, syncError: '', folderError: '' };
+export const me = { user: null, role: null, name: '', classes: [], rooms: [], busy: false, online: false, local: false, guest: null, error: '', synced: 0, syncError: '', folderError: '', tests: [] };
 /** ประเภทที่ใช้แสดงหน้าเว็บ: แอดมินสลับไปดูแบบครู/นักเรียนได้ */
 export const viewRole = () => (me.local ? 'teacher' : me.role === 'admin' ? (sessionStorage.getItem('view-as') || 'admin') : me.role);
 export function setView(role) { if (role === 'admin') sessionStorage.removeItem('view-as'); else sessionStorage.setItem('view-as', role); tell('cloud-user'); }
@@ -40,7 +41,7 @@ export function explain(e) {
 
 // ---------- ผลในเครื่อง แยกตามเจ้าของ ----------
 // เครื่องเดียวใช้หลายคนได้: ผลของคนที่ไม่ได้ login อยู่ถูกเก็บพักไว้ใน 'stash:<uid>' ไม่ปนกัน
-const MINE = /^(attempts:|draft:|lesson-seen:|post-seen:)|^(acts|exams|exam|drafts|stars|myfolders)$/;
+const MINE = /^(attempts:|draft:|lesson-seen:|post-seen:|test:)|^(acts|exams|exam|drafts|stars|myfolders|test-on)$/;
 export const owner = () => localStorage.getItem('cloud-owner') || 'guest';
 export const examOn = () => !!localStorage.getItem('exam');
 const parse = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
@@ -82,10 +83,10 @@ export async function takeGuest(yes) {
 }
 
 // ---------- รูปแบบข้อมูล (ตรวจทุกค่า เพราะข้อมูลมาจากเครื่องของคนอื่นได้) ----------
-const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
-const num = (v, max = 1e15) => (Number.isFinite(v) && v >= 0 ? Math.min(v, max) : 0);
-const arr = v => (Array.isArray(v) ? v : []);
-const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+export const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+export const num = (v, max = 1e15) => (Number.isFinite(v) && v >= 0 ? Math.min(v, max) : 0);
+export const arr = v => (Array.isArray(v) ? v : []);
+export const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const pick = (o, ids, f) => Object.fromEntries(ids.filter(i => Object.hasOwn(obj(o), i)).map(i => [i, f(o[i])]));
 const cleanAttempt = a => {
   const t = Date.parse(obj(a).date); if (Number.isNaN(t)) return null;
@@ -157,6 +158,7 @@ export const loadCloud = () => sdk ??= (async () => {
   await new Promise(ok => { let q = Promise.resolve(); a.onAuthStateChanged(auth, u => { q = q.then(() => onUser(u)).catch(console.error).then(ok); }); });
 })().catch(e => { sdk = null; throw e; });
 const ref = (...p) => F.doc(db, ...p);
+export const cloud = () => ({ F, db, ref }); // ให้ testdata.js ใช้
 
 const CACHE = uid => 'me:' + uid;
 /** เปิดเว็บ: เคย login ไว้ในเครื่องนี้ → เข้าได้ทันทีด้วยข้อมูลที่จำไว้ แล้วค่อยต่อ Firebase เบื้องหลัง */
@@ -213,7 +215,7 @@ export async function loadProfile() {
       s = await F.getDoc(ref('users', u.uid));
     }
     const d = s.data();
-    Object.assign(me, { role: d.role in ROLES ? d.role : 'student', name: str(d.name, 80), classes: arr(d.classes) });
+    Object.assign(me, { role: d.role in ROLES ? d.role : 'student', name: str(d.name, 80), classes: arr(d.classes), tests: arr(d.tests).filter(x => typeof x === 'string') });
     await checkRooms(); remember();
     me.online = true; tell('cloud-user'); sync(); refreshStd(0);
   } catch (e) { console.error(e); me.error = explain(e); tell('cloud-user'); }
@@ -282,7 +284,7 @@ export async function refreshStd(age = 6e4) {
   } catch (e) { console.error(e); } // ยังใช้รายการที่จำไว้ได้
 }
 const reloadStd = () => refreshStd(0);
-const newId = () => { const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; return [...crypto.getRandomValues(new Uint32Array(8))].map(n => abc[n % abc.length]).join(''); }; // ไม่มีตัวที่อ่านสับสน (0 O 1 I L)
+export const newId = () => { const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; return [...crypto.getRandomValues(new Uint32Array(8))].map(n => abc[n % abc.length]).join(''); }; // ไม่มีตัวที่อ่านสับสน (0 O 1 I L)
 export async function addStd(name) {
   const id = newId(), t = Date.now();
   await F.setDoc(ref('folders', id), { name, questions: [], owner: me.user.uid, ownerName: me.name, created: t, updated: t });
@@ -306,6 +308,9 @@ const room = s => ({ id: s.id, name: str(s.data().name, 80), owner: str(s.data()
 /** ฉันเป็นครูร่วมของห้องนี้ */
 export const coTeach = r => Object.hasOwn(r.teachers || {}, me.user.uid);
 const saveMe = async patch => { await F.updateDoc(ref('users', me.user.uid), patch); Object.assign(me, patch); };
+export const saveTests = tests => saveMe({ tests }); // Test ที่เคยทำ ['ห้อง/tid'] ไว้ตามลบตอนลบบัญชี
+/** บอกนักเรียนในห้องว่ามีของใหม่ (จุดแดง) */
+export const bumpRoom = id => F.updateDoc(ref('classes', id), { lastPost: Date.now() });
 
 /** ห้องที่ฉันเข้าเรียน · ห้องที่ครูลบหรือเอาฉันออกแล้ว จะหายไปเอง (และครูคนนั้นเลิกเห็นผล) */
 let roomsAt = 0;
@@ -336,7 +341,7 @@ export async function listPosts(cid) {
 export async function addPost(cid, text) {
   const t = Date.now();
   await F.setDoc(ref('classes', cid, 'posts', newId()), { text, created: t, edited: 0, pinned: false });
-  await F.updateDoc(ref('classes', cid), { lastPost: t });
+  await bumpRoom(cid);
 }
 export const editPost = (cid, id, patch) => F.updateDoc(ref('classes', cid, 'posts', id), patch);
 export const removePost = (cid, id) => F.deleteDoc(ref('classes', cid, 'posts', id));
@@ -389,6 +394,7 @@ export async function members(id) {
 }
 export const removeMember = (id, uid) => F.deleteDoc(ref('classes', id, 'members', uid));
 export async function deleteRoom(id) {
+  await removeAllTests(id);
   await Promise.all((await members(id)).map(m => removeMember(id, m.uid))); // ต้องลบสมาชิกก่อน กฎใช้ข้อมูลห้องเช็กสิทธิ์
   const ps = await F.getDocs(F.collection(db, 'classes', id, 'posts'));
   await Promise.all(ps.docs.map(p => removePost(id, p.id)));
@@ -442,6 +448,7 @@ export async function deleteMe() {
     for (const d of await myStd()) await F.updateDoc(ref('folders', d.id), { owner: '', ownerName: '' });
     for (const id of me.classes) await stopTeach(id);
     for (const id of me.classes) await F.deleteDoc(ref('classes', id, 'members', u.uid));
+    await wipeMine(me.tests);
     await F.deleteDoc(ref('personal', u.uid)); await F.deleteDoc(ref('progress', u.uid)); await F.deleteDoc(ref('users', u.uid));
     await locked(() => { myKeys().forEach(k => localStorage.removeItem(k)); switchOwner('guest'); localStorage.removeItem('stash:' + u.uid); localStorage.removeItem('guest-no:' + u.uid); localStorage.removeItem(CACHE(u.uid)); });
     await notesOf(u.uid).clear().catch(() => {});

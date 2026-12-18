@@ -1,4 +1,4 @@
-// 📝 สอบทั้งแฟ้ม: 1 ข้อต่อหน้า · จับเวลาถอยหลัง ไม่มีพัก · ดูเฉลยได้หลังส่งหรือหมดเวลาเท่านั้น
+// 📝 Practice (ฝึกสอบเองทั้งแฟ้ม · ข้อสอบจริงของห้องเรียนอยู่ใน test.js): 1 ข้อต่อหน้า · จับเวลาถอยหลัง ไม่มีพัก · ดูเฉลยได้หลังส่งหรือหมดเวลาเท่านั้น
 // เก็บในเบราว์เซอร์: 'exam' = ที่กำลังสอบอยู่ (เก็บเวลาสิ้นสุดจริง ปิดหน้าเว็บเวลาก็เดินต่อ) · 'exams' = ผลสอบที่ผ่านมา
 import { allQuestions, findFolder, hasSolution, store, resultsChanged } from './data.js';
 import { esc, renderMath, fmt, toast, ask } from './util.js';
@@ -38,22 +38,24 @@ export function watchExam() {
     const x = active(); if (!x || Date.now() < x.end) return;
     const id = finish('time');
     document.querySelectorAll('dialog[open]').forEach(d => d.close());
-    toast('⏰ หมดเวลาสอบ — ส่งคำตอบให้แล้ว', 'info');
+    toast('⏰ หมดเวลา Practice — ส่งคำตอบให้แล้ว', 'info');
     // กำลังแก้งานอื่นค้างอยู่ → ไม่ดึงออกจากหน้า (งานที่ยังไม่บันทึกจะหาย)
     if (!/^#\/(edit|add|scene\/|code|deck-edit|lesson-add|lesson-edit|goal\/note\/)/.test(location.hash)) location.hash = '#/exam-result/' + id;
   };
   check(); setInterval(check, 500);
 }
 /** ระหว่างสอบ: หน้าที่เห็นเฉลยของข้อในชุดสอบเปิดไม่ได้ */
-export function examLocked(hash) {
-  const x = active(); if (!x) return false;
-  let m = hash.match(/^#\/(?:sol|q|one|edit)\/(.+)$/) || hash.match(/^#\/code\/questions\/(.+)\.js$/);
-  if (m) { try { return x.ids.includes(decodeURIComponent(m[1])); } catch { return false; } }
-  m = hash.match(/^#\/exam-result\/(\d+)\/(\d+)$/);
-  return !!m && x.ids.includes(results().find(r => r.start === +m[1])?.ids[+m[2] - 1]);
+export const examLocked = hash => !!locker(hash);
+/** ลิงก์ของชุดที่กำลังทำอยู่และมีข้อนี้ (Practice หรือ Test ของห้องเรียน) */
+function locker(hash) {
+  const x = active(), t = get('test-on', null), on = [x && { ids: x.ids, url: examUrl(x) }, t?.end > Date.now() && t].filter(Boolean); if (!on.length) return '';
+  let m = hash.match(/^#\/(?:sol|q|one|edit)\/(.+)$/) || hash.match(/^#\/code\/questions\/(.+)\.js$/), id;
+  if (m) { try { id = decodeURIComponent(m[1]); } catch { return ''; } }
+  else { m = hash.match(/^#\/exam-result\/(\d+)\/(\d+)$/); if (!m) return ''; id = results().find(r => r.start === +m[1])?.ids[+m[2] - 1]; }
+  return on.find(o => o.ids.includes(id))?.url || '';
 }
 export function lockedPage(app) {
-  app.innerHTML = `<h1>🔒 กำลังสอบอยู่</h1><p class="card">ข้อนี้อยู่ในชุดที่กำลังสอบ ดูได้หลังส่งคำตอบหรือหมดเวลา<br><br><a class="btn primary" href="${examUrl(active())}">← กลับไปทำข้อสอบ</a></p>`;
+  app.innerHTML = `<h1>🔒 กำลังสอบอยู่</h1><p class="card">ข้อนี้อยู่ในชุดที่กำลังสอบ ดูได้หลังส่งคำตอบหรือหมดเวลา<br><br><a class="btn primary" href="${esc(locker(location.hash))}">← กลับไปทำข้อสอบ</a></p>`;
 }
 
 // ---------- หน้าสอบ / ตั้งเวลา ----------
@@ -61,22 +63,22 @@ export function examPage(app, key) {
   const x = active();
   if (x && keyOf(x) === key) return runPage(app, x);
   const f = findFolder(key), name = f?.name;
-  if (!f) { app.innerHTML = `<a href="${listUrl(key)}" class="back">← แฟ้มโจทย์</a><h1>📝 สอบ</h1><p class="card">ไม่พบแฟ้มนี้</p>`; return; }
+  if (!f) { app.innerHTML = `<a href="${listUrl(key)}" class="back">← แฟ้มโจทย์</a><h1>📝 Practice</h1><p class="card">ไม่พบแฟ้มนี้</p>`; return; }
   const past = results().filter(r => keyOf(r) === key), n = f.ids.length;
-  app.innerHTML = `<a href="${listUrl(key)}" class="back">← แฟ้มโจทย์</a><h1>📝 สอบ: ${esc(name)}</h1>
-    ${x ? `<p class="card warn">มีการสอบแฟ้ม "${esc(nameOf(x))}" ค้างอยู่ — ต้องส่งก่อนจึงเริ่มชุดใหม่ได้<br><br><a class="btn primary" href="${examUrl(x)}">ไปที่การสอบนั้น</a></p>`
+  app.innerHTML = `<a href="${listUrl(key)}" class="back">← แฟ้มโจทย์</a><h1>📝 Practice: ${esc(name)}</h1>
+    ${x ? `<p class="card warn">มี Practice แฟ้ม "${esc(nameOf(x))}" ค้างอยู่ — ต้องส่งก่อนจึงเริ่มชุดใหม่ได้<br><br><a class="btn primary" href="${examUrl(x)}">ไปที่ Practice นั้น</a></p>`
     : !n ? '<p class="card">แฟ้มนี้ยังไม่มีโจทย์</p>' : `
     <div class="card form exam-set"><p><b>${n} ข้อ</b> · 1 ข้อต่อหน้า</p>
-      <b>เวลาสอบ</b>
-      <div class="pal-chips" role="group" aria-label="เวลาสอบ">${PRESETS.map(m => `<button data-m="${m}">${long(m)}</button>`).join('')}<button data-m="own">✏️ กำหนดเอง</button></div>
+      <b>เวลาทำ</b>
+      <div class="pal-chips" role="group" aria-label="เวลาทำ">${PRESETS.map(m => `<button data-m="${m}">${long(m)}</button>`).join('')}<button data-m="own">✏️ กำหนดเอง</button></div>
       <div class="own-time" id="x-own"><input id="x-h" type="number" min="0" max="10" step="1" inputmode="numeric" aria-label="ชั่วโมง"> ชั่วโมง
         <input id="x-min" type="number" min="0" max="600" step="1" inputmode="numeric" aria-label="นาที"> นาที</div>
       <p class="muted" id="x-info"></p>
       <ul class="muted"><li>เริ่มแล้ว<b>พักไม่ได้</b> ปิดหน้าเว็บเวลาก็ยังเดิน (กลับมาทำต่อได้ถ้ายังไม่หมดเวลา)</li>
         <li>ไปข้อถัดไปหรือย้อนกลับได้ตลอด คำตอบบันทึกให้อัตโนมัติ · เว้นว่างได้ ส่งกระดาษเปล่าก็ได้</li>
         <li>ดูเฉลยได้หลังส่งเท่านั้น · หมดเวลาแล้วระบบส่งให้เอง</li></ul>
-      <button id="x-go" class="primary">▶ เริ่มสอบ</button></div>`}
-    ${past.length ? `<h2>ผลสอบที่ผ่านมา</h2><ul class="qlist">${past.map(r => `<li><a href="#/exam-result/${r.start}"><span>${when(r.start)}</span>
+      <button id="x-go" class="primary">▶ เริ่ม Practice</button></div>`}
+    ${past.length ? `<h2>Practice ที่ผ่านมา</h2><ul class="qlist">${past.map(r => `<li><a href="#/exam-result/${r.start}"><span>${when(r.start)}</span>
       <small>ตอบ ${r.ids.filter(i => answered(r, i)).length}/${r.ids.length} ข้อ · ใช้เวลา ${clock(r.used)}</small></a></li>`).join('')}</ul>` : ''}`;
   if (x || !n) return;
   const inH = app.querySelector('#x-h'), inM = app.querySelector('#x-min'), go = app.querySelector('#x-go');
@@ -162,7 +164,7 @@ function runPage(app, x) {
 // ---------- ผลสอบ: เลือกข้อเพื่อดูเฉลย ----------
 export function examResultPage(app, path) {
   const [start, k] = path.split('/').map(Number), r = results().find(a => a.start === start);
-  if (!r) { app.innerHTML = '<a href="#/folders" class="back">← แฟ้มโจทย์</a><h1>📝 ผลสอบ</h1><p class="card">ไม่พบผลสอบนี้ในเบราว์เซอร์เครื่องนี้</p>'; return; }
+  if (!r) { app.innerHTML = '<a href="#/folders" class="back">← แฟ้มโจทย์</a><h1>📝 ผล Practice</h1><p class="card">ไม่พบผลนี้ในเบราว์เซอร์เครื่องนี้</p>'; return; }
   if (k) return reviewPage(app, r, k - 1);
   const qs = allQuestions(), n = r.ids.filter(id => answered(r, id)).length;
   app.innerHTML = `<a href="${listUrl(keyOf(r))}" class="back">← แฟ้มโจทย์</a><h1>${r.reason === 'time' ? '⏰ หมดเวลา' : '✅ ส่งคำตอบแล้ว'} — ${esc(nameOf(r))}</h1>
@@ -171,13 +173,13 @@ export function examResultPage(app, path) {
     <ul class="qlist">${r.ids.map((id, i) => `<li><a href="#/exam-result/${r.start}/${i + 1}"><span><b>${i + 1}.</b> ${esc(title(r, id))} ${qs[id] ? tagsHTML(qs[id]) : ''}
         <small class="in-f">${answered(r, id) ? '✍️ ตอบแล้ว' : '▫️ ไม่ได้ตอบ'} · ${clock(r.spent[id] || 0)}${r.evaluated.includes(id) ? ' · 🕸️ ประเมินแล้ว' : ''}</small></span>
         <small>${qs[id] ? solBadge(qs[id]) : 'โจทย์ถูกลบแล้ว'}</small></a></li>`).join('')}</ul>
-    <div class="actions"><a class="btn" href="${examUrl(r)}">📝 สอบแฟ้มนี้อีกครั้ง</a></div>`;
+    <div class="actions"><a class="btn" href="${examUrl(r)}">📝 ทำแฟ้มนี้อีกครั้ง</a></div>`;
 }
 
 function reviewPage(app, r, k) {
   const id = r.ids[k], q = allQuestions()[id], back = `#/exam-result/${r.start}`;
   const nav = (i, text) => (r.ids[i] ? `<a class="btn" href="${back}/${i + 1}">${text}</a>` : '<span></span>');
-  app.innerHTML = `<a href="${back}" class="back">← ผลสอบ</a><h1><small class="muted">ข้อ ${k + 1} / ${r.ids.length}</small> ${esc(title(r, id))}</h1>
+  app.innerHTML = `<a href="${back}" class="back">← ผล Practice</a><h1><small class="muted">ข้อ ${k + 1} / ${r.ids.length}</small> ${esc(title(r, id))}</h1>
     ${q ? `<div class="card question">${q.question ? `<div class="q-text">${esc(q.question)}</div>` : ''}${imagesHTML(q.images)}</div>` : '<p class="card">โจทย์ข้อนี้ถูกลบไปแล้ว</p>'}
     <h2>✍️ คำตอบของฉัน</h2><div class="card preview" id="x-mine"></div>
     ${q ? '<h2>🎬 เฉลย</h2><div id="slides"></div><h2>🕸️ ประเมินตัวเอง</h2><div id="eval"></div>' : ''}

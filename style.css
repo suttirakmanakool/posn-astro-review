@@ -677,3 +677,10 @@ body.collapsed #view-bar { padding-left: calc(var(--side-mini) + 24px); } #view-
 .post { margin: 12px 0; } .post.pinned { border-color: var(--sun); } .post-form textarea { margin-top: 8px; }
 .new-post { color: var(--sun); font-size: .9rem; white-space: nowrap; }
 #sidebar nav a.dot { position: relative; } #sidebar nav a.dot::after { content: ''; position: absolute; left: 28px; top: 8px; width: 10px; height: 10px; border-radius: 50%; background: #ff5d5d; }
+/* ---------- Test ของห้องเรียน ---------- */
+.t-q { margin: 26px 0; padding-bottom: 18px; border-bottom: 1px solid var(--line); } .t-q[hidden], .per-q[hidden] { display: none; } .t-q h2 { margin-top: 0; } .t-q textarea { margin-top: 12px; } .t-q .preview[hidden] { display: none; }
+.t-qs { display: grid; gap: 2px; margin-bottom: 14px; max-height: 320px; overflow: auto; } .t-qs .chk, .form label.chk { display: flex; font-weight: 400; margin: 4px 0; } .form label.chk input { width: auto; margin: 0; }
+.thumbs-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; } .thumbs-row img { height: 190px; } .thumbs-row .rm { padding: 3px 9px; font-size: .85rem; }
+.t-q input[type=file] { display: none; } .pic-add { margin-top: 10px; } .pics .note-img img { max-height: 70vh; }
+.score { margin-top: 14px; } .sc-row { display: flex; justify-content: space-between; align-items: center; gap: 8px 12px; flex-wrap: wrap; padding: 4px 0; } .sc-row .seg button { padding: 6px 13px; font-variant-numeric: tabular-nums; } .sc-all { color: var(--muted); border-bottom: 1px dashed var(--line); padding-bottom: 8px; margin-bottom: 4px; }
+.seg button:disabled { opacity: .7; } .big-score { font-size: 1.8rem; color: var(--good); } .work h3, .card h3 { margin: 18px 0 8px; font-size: 1.05rem; } .eval .radar svg { overflow: visible; }

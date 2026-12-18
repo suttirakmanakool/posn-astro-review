@@ -187,7 +187,7 @@ export function foldersPage(app, mine = false) {
   const none = mine ? 'ยังไม่มีแฟ้มของฉัน — กด ＋ สร้างแฟ้ม แล้วเลือกโจทย์จากคลังมาใส่ เช่น "ข้อที่ต้องกลับมาทำ"' : `ยังไม่มีแฟ้มมาตรฐาน${make ? ' — กด ＋ สร้างแฟ้ม' : ''}`;
   app.innerHTML = `<div class="page-head"><h1>📁 แฟ้มโจทย์</h1>${make ? '<span class="row-btns"><button id="f-new" class="primary">＋ สร้างแฟ้ม</button></span>' : ''}</div>
     <div class="goal-tabs seg" role="group" aria-label="ชนิดแฟ้ม"><a href="#/folders" class="${mine ? '' : 'on'}" ${mine ? '' : 'aria-current="page"'}>📁 มาตรฐาน</a><a href="#/folders/mine" class="${mine ? 'on' : ''}" ${mine ? 'aria-current="page"' : ''}>🔒 ของฉัน</a></div>
-    <p class="muted">${mine ? 'แฟ้มส่วนตัว เห็นเฉพาะบัญชีนี้ ไม่แชร์กับใคร' : 'แฟ้มที่ครูสร้าง ทุกคนเห็นเหมือนกัน'} · กดเลือกข้อเพื่อฝึกทำทีละข้อ (เวลาเริ่มจับทันที) หรือกด 📝 สอบทั้งแฟ้ม เพื่อทำทุกข้อแบบจำกัดเวลา</p>
+    <p class="muted">${mine ? 'แฟ้มส่วนตัว เห็นเฉพาะบัญชีนี้ ไม่แชร์กับใคร' : 'แฟ้มที่ครูสร้าง ทุกคนเห็นเหมือนกัน'} · กดเลือกข้อเพื่อฝึกทำทีละข้อ (เวลาเริ่มจับทันที) หรือกด 📝 Practice เพื่อทำทุกข้อแบบจำกัดเวลา</p>
     ${mine && me.folderError ? `<p class="card warn">แฟ้มอยู่ในเครื่องนี้ แต่ยังไม่ได้ซิงก์: ${esc(me.folderError)}</p>` : ''}${fs.map(f => `
     <details class="folder" data-key="${esc(f.key)}" open>
       <summary>${starBtn('f', f.key, f.name)} ${icon(f)} ${esc(f.name)} <small>${f.items.length} ข้อ${f.ownerName ? ` · ครู ${esc(f.ownerName)}` : ''}</small></summary>
@@ -196,7 +196,7 @@ export function foldersPage(app, mine = false) {
         return `<li><a href="#/q/${enc(id)}"><span>${isStar('q', id) ? '<span class="star-mark">★</span> ' : ''}${q.images?.length ? '🖼️ ' : ''}${esc(q.title)} ${tagsHTML(q)}</span>
           <small>${hasSolution(q) ? '' : 'ยังไม่มีเฉลย · '}${at.length ? `ทำแล้ว ${at.length} ครั้ง ${last.seconds == null ? '' : ` · ล่าสุด ${fmt(last.seconds)}`}` : 'ยังไม่ทำ'}</small></a></li>`;
       }).join('') || '<li class="muted">ยังไม่มีโจทย์ในแฟ้มนี้</li>'}</ul>
-      <div class="folder-tools">${f.items.length ? `<a class="btn primary" href="#/exam/${enc(f.key)}">📝 สอบทั้งแฟ้ม</a>` : ''}${canEdit(f) ? `<button data-add="${esc(f.key)}">＋ เพิ่มโจทย์จากคลัง</button><a class="btn" href="#/folder/${enc(f.key)}">✏️ แก้ไขแฟ้ม</a>` : ''}</div>
+      <div class="folder-tools">${f.items.length ? `<a class="btn primary" href="#/exam/${enc(f.key)}">📝 Practice</a>` : ''}${canEdit(f) ? `<button data-add="${esc(f.key)}">＋ เพิ่มโจทย์จากคลัง</button><a class="btn" href="#/folder/${enc(f.key)}">✏️ แก้ไขแฟ้ม</a>` : ''}</div>
     </details>`).join('') || `<p class="card">${none}</p>`}`;
   const again = () => {
     const shut = [...app.querySelectorAll('details.folder:not([open])')].map(d => d.dataset.key), y = scrollY; foldersPage(app, mine);

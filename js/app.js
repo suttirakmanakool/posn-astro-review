@@ -10,6 +10,7 @@ import { examPage, examResultPage, examLocked, lockedPage, watchExam } from './e
 import { goalPage, notesPage, noteEditPage, progressPage, onePage } from './goal.js';
 import { me, startCloud, viewRole, setView, isStaff, unread, ROLES } from './cloud.js';
 import { gatePage, accountPage, classroomPage, joinPage, roomPage, adminPage } from './classroom.js';
+import { testPage } from './test.js';
 import { questionsHub, bankPage, foldersPage, folderEditPage } from './bank.js';
 import { guidePage } from './guide.js';
 import { codePage } from './code.js';
@@ -64,6 +65,7 @@ const ROUTES = [
   [/^#\/lesson-edit\/(.+)$/, id => id in allLessons() ? editorPage(app, id, 'lessons') : notFound(), 'teach'],
   [/^#\/classroom$/,  () => classroomPage(app),             'classroom'],
   [/^#\/classroom\/(.+)$/, p => roomPage(app, p),        'classroom'],
+  [/^#\/test\/(.+)$/, p => testPage(app, p),          'classroom'],
   [/^#\/join\/(.+)$/, code => joinPage(app, code),      'classroom'],
   [/^#\/account$/,    () => accountPage(app),               'account'],
   [/^#\/admin$/,      () => adminPage(app),                 'account'],
@@ -106,7 +108,7 @@ function viewBar() {
   bar.innerHTML = `<span>👁 มุมมอง</span><span class="seg" role="group" aria-label="สลับมุมมอง">${Object.entries(ROLES).reverse().map(([r, t]) => `<button data-v="${r}" class="${r === v ? 'on' : ''}" aria-pressed="${r === v}">${t}</button>`).join('')}</span>`;
   bar.querySelectorAll('button').forEach(b => b.onclick = async () => {
     if (b.dataset.v === viewRole()) return;
-    if (/^#\/(q|one|exam|edit|add|scene|code|deck-edit|lesson-add|lesson-edit)\//.test(location.hash + '/') && !(await ask('สลับมุมมอง? งานในหน้านี้ที่ยังไม่บันทึกจะหาย', { ok: 'สลับ' }))) return;
+    if (/^#\/(q|one|exam|test|edit|add|scene|code|deck-edit|lesson-add|lesson-edit)\//.test(location.hash + '/') && !(await ask('สลับมุมมอง? งานในหน้านี้ที่ยังไม่บันทึกจะหาย', { ok: 'สลับ' }))) return;
     setView(b.dataset.v);
   });
 }
@@ -142,7 +144,7 @@ if (hasServer()) liveReload();
 // แก้ไฟล์ใน VS Code → หน้าเว็บอัปเดตเอง
 function liveReload() {
   // หน้าที่กำลังพิมพ์/แก้อยู่ ไม่รีเฟรชทับ
-  const busy = () => /^#\/(q|one|exam|edit|add|scene|code|deck-edit|lesson-add|lesson-edit|goal\/note)\b/.test(location.hash);
+  const busy = () => /^#\/(q|one|exam|test|edit|add|scene|code|deck-edit|lesson-add|lesson-edit|goal\/note)\b/.test(location.hash);
   const es = new EventSource('api/events'); let seen = false;
   // หลุดจาก server แล้วต่อใหม่ (ปิดเปิด server / คอมหลับ) → ไฟล์อาจถูกลบหรือเพิ่มไประหว่างนั้น โหลดรายการใหม่ทั้งหมด
   es.onopen = async () => {
@@ -184,7 +186,7 @@ function homePage() {
       'เพิ่มโจทย์ · คลังโจทย์ ค้นหาด้วยแท็ก ดูเฉลยเป็นสไลด์'],
     ['#/teach', '🧑‍🏫', 'การสอน', `${Object.keys(topics()).length} หัวข้อ · ${Object.keys(allLessons()).length} บท`,
       isDev() ? 'สไลด์เนื้อหา · เพิ่ม/แก้ไขบทเรียน' : 'เนื้อหาแบบสไลด์ทีละขั้น'],
-    ['#/classroom', '🏫', 'ห้องเรียนของฉัน', me.rooms.some(unread) ? `📢 ประกาศใหม่ ${me.rooms.filter(unread).length} ห้อง` : me.rooms.length ? `เรียนอยู่ ${me.rooms.length} ห้อง` : isStaff() ? 'สร้างห้อง ดูผลนักเรียน' : 'เข้าห้องด้วยรหัสจากครู', 'ประกาศจากครู'],
+    ['#/classroom', '🏫', 'ห้องเรียนของฉัน', me.rooms.some(unread) ? `🔔 มีของใหม่ ${me.rooms.filter(unread).length} ห้อง` : me.rooms.length ? `เรียนอยู่ ${me.rooms.length} ห้อง` : isStaff() ? 'สร้างห้อง ดูผลนักเรียน' : 'เข้าห้องด้วยรหัสจากครู', 'ประกาศและ Test จากครู'],
     ['#/eval', '🕸️', 'ประเมิน', `ทำไปแล้ว ${nAttempts} ครั้ง`, 'กราฟใยแมงมุมจุดแข็ง–จุดอ่อน'],
   ];
   app.innerHTML = `

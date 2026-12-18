@@ -101,7 +101,7 @@ async function shrink(file) {
   return new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
 }
 /** แตะรูป = เปิดเต็มจอ */
-function zoom(src) {
+export function zoom(src) {
   const d = document.createElement('dialog'); d.className = 'zoom';
   d.innerHTML = `<button aria-label="ปิด">✕ ปิด</button><img src="${src}" alt="รูปขนาดเต็ม">`;
   d.onclick = () => d.close(); d.onclose = () => d.remove();

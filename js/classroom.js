@@ -3,19 +3,20 @@ import { me, isStaff, viewRole, ROLES, CODE, explain, loadCloud, loadProfile, co
 import { allQuestions, hasServer } from './data.js';
 import { esc, renderMath, toast, ask, fmt } from './util.js';
 import { AXES, radarSVG } from './radar.js';
+import { testsBox } from './test.js';
 
 const enc = encodeURIComponent;
-const when = t => (t ? new Date(t).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) : '-');
+export const when = t => (t ? new Date(t).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) : '-');
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 const dur = s => (s == null ? 'ไม่จับเวลา' : fmt(Math.round(s)));
-const loading = '<p class="muted">กำลังโหลด...</p>';
-const oops = e => `<p class="card warn">${esc(explain(e))}</p>`;
+export const loading = '<p class="muted">กำลังโหลด...</p>';
+export const oops = e => `<p class="card warn">${esc(explain(e))}</p>`;
 /** กดปุ่มแล้วทำงานทีละครั้ง · ผิดพลาดแจ้งเป็นข้อความ */
-const act = (btn, fn) => { if (btn) btn.onclick = async () => { if (btn.disabled) return; btn.disabled = true; try { await fn(); } catch (e) { console.error(e); const m = explain(e); if (m) toast(m, 'err'); } finally { btn.disabled = false; } }; };
-const SEES = 'ครูของห้อง (รวมครูร่วมที่เพิ่มทีหลัง) จะเห็น: ชื่อ ข้อที่ทำ วันเวลา คำตอบ คำใบ้ที่ใช้ คะแนนที่ประเมินตัวเอง และผลสอบ (รวมที่ทำก่อนเข้าห้อง)\nแอดมินของเว็บเห็นเหมือนครู และเห็นอีเมลด้วย\nไม่มีใครเห็น: โน้ตใน Goal แบบร่าง และแฟ้มของฉัน';
+export const act = (btn, fn) => { if (btn) btn.onclick = async () => { if (btn.disabled) return; btn.disabled = true; try { await fn(); } catch (e) { console.error(e); const m = explain(e); if (m) toast(m, 'err'); } finally { btn.disabled = false; } }; };
+const SEES = 'ครูของห้อง (รวมครูร่วมที่เพิ่มทีหลัง) จะเห็น: ชื่อ ข้อที่ทำ วันเวลา คำตอบ คำใบ้ที่ใช้ คะแนนที่ประเมินตัวเอง ผล Practice (รวมที่ทำก่อนเข้าห้อง) และคำตอบ รูป คะแนนใน Test ของห้อง\nแอดมินของเว็บเห็นเหมือนครู และเห็นอีเมลด้วย\nไม่มีใครเห็น: โน้ตใน Goal แบบร่าง และแฟ้มของฉัน';
 
 /** ต้อง login ก่อน → แสดงการ์ดแทนหน้า แล้วคืน true */
-function gate(app, title) {
+export function gate(app, title) {
   if (me.user && me.role && me.online) return false;
   app.innerHTML = `<h1>${title}</h1>${me.busy ? loading
     : me.error ? `<p class="card warn">${esc(me.error)}</p><button id="again">🔄 ลองใหม่</button>`
@@ -34,7 +35,7 @@ export function gatePage(app) {
     app.innerHTML = logo + '<div id="gate"></div>'; loginPage(app.querySelector('#gate')); return true;
   }
   if (me.guest) {
-    const g = me.guest, what = [g.tries && `ผลการทำโจทย์ ${g.tries} ครั้ง`, g.drafts && `แบบร่าง ${g.drafts} ชิ้น`, g.notes && `โน้ต Goal ${g.notes} ใบ`, g.folders && `แฟ้มของฉัน ${g.folders} แฟ้ม`].filter(Boolean).join(' · ') || 'ผลสอบ';
+    const g = me.guest, what = [g.tries && `ผลการทำโจทย์ ${g.tries} ครั้ง`, g.drafts && `แบบร่าง ${g.drafts} ชิ้น`, g.notes && `โน้ต Goal ${g.notes} ใบ`, g.folders && `แฟ้มของฉัน ${g.folders} แฟ้ม`].filter(Boolean).join(' · ') || 'ผล Practice';
     app.innerHTML = `${logo}<h1>พบข้อมูลเดิมในเครื่องนี้</h1><div class="card one-card"><div><b>${what}</b><p class="muted">ทำไว้ก่อนเข้าสู่ระบบ — เป็นของ ${esc(me.user.email)} ไหม?</p></div><span class="row-btns"><button id="g-yes" class="primary">ใช่ เอาเข้าบัญชีนี้</button><button id="g-no">ไม่ใช่ของฉัน</button></span></div><p class="muted">ถ้ายังไม่แน่ใจ เลือก "ไม่ใช่" ก่อนได้ ข้อมูลไม่ถูกลบ และเรียกคืนได้ที่หน้าบัญชี</p>`;
     act(app.querySelector('#g-yes'), async () => { await takeGuest(true); toast('เอาเข้าบัญชีแล้ว ✓'); });
     act(app.querySelector('#g-no'), () => takeGuest(false));
@@ -58,8 +59,8 @@ export function accountPage(app) {
       <label>ชื่อที่ครูเห็น <small>เช่น ชื่อจริง ชั้น เลขที่</small><input id="a-name" maxlength="80" value="${esc(me.name)}"></label>
       <div class="row-btns add-row"><button id="a-save" class="primary" ${me.role ? '' : 'disabled'}>💾 บันทึกชื่อ</button></div></div>
     <div class="card" style="margin-top:14px"><p id="a-sync" role="status"></p><div class="row-btns add-row"><button id="a-now">🔄 ซิงก์ตอนนี้</button>${viewRole() === 'admin' ? '<a class="btn" href="#/admin">🛡️ จัดการผู้ใช้</a>' : ''}<button id="a-old">📦 หาข้อมูลเดิมในเครื่องนี้</button><button id="a-out">🚪 ออกจากระบบ</button></div>
-      <p class="muted">ผลการทำโจทย์ ผลสอบ ปฏิทิน และแฟ้มของฉัน ตามไปทุกเครื่องที่ใช้บัญชีนี้ · แบบร่าง โน้ตใน Goal และดาว เห็นเฉพาะบัญชีนี้ แต่อยู่ในเครื่องที่ทำไว้ (ย้ายเครื่องด้วยปุ่มส่งออก/สำรอง)<br>ใช้เครื่องส่วนรวม? อย่าลืมออกจากระบบ</p></div>
-    <details class="card" style="margin-top:14px"><summary>ลบบัญชีและข้อมูลบนคลาวด์</summary><p class="muted">ลบชื่อ อีเมล ผลการทำโจทย์ และการเข้าห้องทั้งหมดออกจากฐานข้อมูล รวมถึงแบบร่างและโน้ตของบัญชีนี้ในเครื่องนี้${isStaff() ? '<br>ห้องที่มีครูร่วม: ยกให้ครูร่วมดูแลต่อ นักเรียนและประกาศอยู่ครบ · ห้องที่ไม่มีครูร่วม: ถูกลบ<br>โจทย์และแฟ้มมาตรฐาน: อยู่เหมือนเดิม แต่เอาชื่อคุณออก (หลังจากนั้นแอดมินเป็นคนแก้แฟ้ม)' : ''}</p><button id="a-del" class="danger">🗑 ลบบัญชีของฉัน</button></details>`;
+      <p class="muted">ผลการทำโจทย์ ผล Practice ปฏิทิน และแฟ้มของฉัน ตามไปทุกเครื่องที่ใช้บัญชีนี้ · แบบร่าง โน้ตใน Goal และดาว เห็นเฉพาะบัญชีนี้ แต่อยู่ในเครื่องที่ทำไว้ (ย้ายเครื่องด้วยปุ่มส่งออก/สำรอง)<br>ใช้เครื่องส่วนรวม? อย่าลืมออกจากระบบ</p></div>
+    <details class="card" style="margin-top:14px"><summary>ลบบัญชีและข้อมูลบนคลาวด์</summary><p class="muted">ลบชื่อ อีเมล ผลการทำโจทย์ คำตอบ รูป และคะแนนใน Test และการเข้าห้องทั้งหมดออกจากฐานข้อมูล รวมถึงแบบร่างและโน้ตของบัญชีนี้ในเครื่องนี้${isStaff() ? '<br>ห้องที่มีครูร่วม: ยกให้ครูร่วมดูแลต่อ นักเรียนและประกาศอยู่ครบ · ห้องที่ไม่มีครูร่วม: ถูกลบ<br>โจทย์และแฟ้มมาตรฐาน: อยู่เหมือนเดิม แต่เอาชื่อคุณออก (หลังจากนั้นแอดมินเป็นคนแก้แฟ้ม)' : ''}</p><button id="a-del" class="danger">🗑 ลบบัญชีของฉัน</button></details>`;
   const $ = s => app.querySelector(s);
   const status = () => { const e = $('#a-sync'); if (e) e.textContent = me.syncError ? '⚠ ยังไม่ได้ซิงก์: ' + me.syncError : me.synced ? `☁️ ซิงก์แล้ว ${when(me.synced)}` : '☁️ กำลังซิงก์...'; };
   status(); window.addEventListener('cloud-sync', status);
@@ -113,7 +114,7 @@ export function classroomPage(app) {
       <form id="c-new" class="card join-row"><label>สร้างห้องใหม่<input id="c-name" maxlength="80" placeholder="เช่น ดาราศาสตร์ ม.4 เทอม 2"></label><button class="primary">＋ สร้างห้อง</button></form>` : ''}
     ${viewRole() === 'admin' ? `<h2>🛡️ ห้องของครูทุกคน</h2><div id="c-all">${loading}</div>` : ''}
     <h2>🎒 ห้องที่ฉันเรียน</h2>
-    <ul class="qlist">${me.rooms.filter(r => r.owner !== me.user.uid && !(isStaff() && coTeach(r))).map(r => `<li><a href="#/classroom/${esc(r.id)}"><span>${esc(r.name)} ${unread(r) ? '<span class="new-post">📢 ประกาศใหม่</span>' : ''}</span><small>${r.staff && !coTeach(r) ? '⏳ รอรับเป็นครูร่วม · ' : ''}ครู ${esc(r.ownerName)}</small></a></li>`).join('') || '<li class="card muted">ยังไม่ได้เข้าห้องไหน — ขอรหัส 8 ตัวจากครู</li>'}</ul>
+    <ul class="qlist">${me.rooms.filter(r => r.owner !== me.user.uid && !(isStaff() && coTeach(r))).map(r => `<li><a href="#/classroom/${esc(r.id)}"><span>${esc(r.name)} ${unread(r) ? '<span class="new-post">🔔 มีของใหม่</span>' : ''}</span><small>${r.staff && !coTeach(r) ? '⏳ รอรับเป็นครูร่วม · ' : ''}ครู ${esc(r.ownerName)}</small></a></li>`).join('') || '<li class="card muted">ยังไม่ได้เข้าห้องไหน — ขอรหัส 8 ตัวจากครู</li>'}</ul>
     <form id="c-join" class="card join-row"><label>เข้าห้องด้วยรหัส<input id="c-code" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="เช่น AB2CD3EF"></label><button class="primary">เข้าห้อง</button></form>`;
   const $ = s => app.querySelector(s);
   $('#c-join').onsubmit = e => {
@@ -192,10 +193,10 @@ async function postsBox(box, r, own) {
 
 /** ห้องในมุมของนักเรียน */
 function memberRoom(box, r) {
-  box.innerHTML = `<h1>🏫 ${esc(r.name)}</h1><p class="muted">ครู ${esc([r.ownerName, ...Object.values(r.teachers)].join(', '))}</p>${me.rooms.find(x => x.id === r.id)?.staff ? '<p class="card">⏳ ส่งคำขอเป็นครูร่วมแล้ว — รอเจ้าของห้องเปิดหน้าห้องนี้แล้วกดรับ</p>' : ''}<div id="r-posts"></div><div class="actions"><button id="r-leave">🚪 ออกจากห้อง</button></div>`;
-  postsBox(box.querySelector('#r-posts'), r, false);
+  box.innerHTML = `<h1>🏫 ${esc(r.name)}</h1><p class="muted">ครู ${esc([r.ownerName, ...Object.values(r.teachers)].join(', '))}</p>${me.rooms.find(x => x.id === r.id)?.staff ? '<p class="card">⏳ ส่งคำขอเป็นครูร่วมแล้ว — รอเจ้าของห้องเปิดหน้าห้องนี้แล้วกดรับ</p>' : ''}<div id="r-tests"></div><div id="r-posts"></div><div class="actions"><button id="r-leave">🚪 ออกจากห้อง</button></div>`;
+  testsBox(box.querySelector('#r-tests'), r, false); postsBox(box.querySelector('#r-posts'), r, false);
   act(box.querySelector('#r-leave'), async () => {
-    if (await ask(`ออกจากห้อง "${r.name}"? ครูจะไม่เห็นผลของคุณอีก`, { ok: 'ออกจากห้อง' })) { await leaveRoom(r.id); if (me.syncError) toast('ออกแล้ว แต่ยังซิงก์ไม่สำเร็จ: ' + me.syncError, 'err'); location.hash = '#/classroom'; }
+    if (await ask(`ออกจากห้อง "${r.name}"? ครูจะไม่เห็นผลการทำโจทย์ของคุณอีก (งานที่ส่งใน Test แล้ว ครูยังเก็บไว้)`, { ok: 'ออกจากห้อง' })) { await leaveRoom(r.id); if (me.syncError) toast('ออกแล้ว แต่ยังซิงก์ไม่สำเร็จ: ' + me.syncError, 'err'); location.hash = '#/classroom'; }
   });
 }
 
@@ -227,7 +228,7 @@ export function roomPage(app, path) {
     box.innerHTML = `<h1>🏫 ${esc(r.name)}</h1>${own ? '' : `<p class="muted">ห้องของครู ${esc(r.ownerName)} — ${teach ? 'คุณเป็นครูร่วม' : 'แอดมินดูได้อย่างเดียว'}</p>`}
       <div class="card one-card"><div><span class="muted">รหัสเข้าห้อง</span><br><b class="room-code">${esc(id)}</b></div><span class="row-btns"><button id="r-copy" class="primary">🔗 คัดลอกลิงก์เข้าห้อง</button><button id="r-new">🔄 โหลดใหม่</button></span></div>
       ${local ? '<p class="muted">ลิงก์จากเครื่องนี้ใช้ได้เฉพาะในเครื่อง — ส่งให้นักเรียนจากเว็บจริง หรือบอกรหัสแทน</p>' : ''}
-      <div id="r-posts"></div>
+      <div id="r-tests"></div><div id="r-posts"></div>
       <h2>🧑‍🏫 ครูในห้อง</h2><ul class="qlist"><li><div class="card room"><span>${esc(r.ownerName)} <small>เจ้าของห้อง</small></span></div></li>${co.map(([u, n]) => `<li><div class="card room"><span>${esc(n)} <small>ครูร่วม</small></span>${own ? `<button data-co="${esc(u)}">เอาออก</button>` : ''}</div></li>`).join('')}${asking.map((m, k) => `<li><div class="card room"><span>${esc(m.name)} <small>ขอเป็นครูร่วม</small></span>${own ? `<span class="row-btns"><button data-yes="${k}" class="primary">✓ รับ</button><button data-no="${k}">ไม่รับ</button></span>` : ''}</div></li>`).join('')}</ul>
       ${own ? '<p class="muted">เพิ่มครูร่วม: ส่งรหัสหรือลิงก์ห้องให้ครูอีกคน ให้เลือก "ขอเป็นครูร่วม" แล้วกดรับที่นี่ · ถ้าคุณลบบัญชี ห้องจะอยู่ต่อกับครูร่วม</p>' : ''}
       <h2>นักเรียน ${list.length} คน</h2>
@@ -236,7 +237,7 @@ export function roomPage(app, path) {
         return `<tr><td><a href="#/classroom/${id}/${enc(m.uid)}">${esc(m.name)}</a></td><td>${data[k] ? s.n + ' ข้อ' : 'ยังไม่มีข้อมูล'}</td><td>${s.avg == null ? '-' : s.avg.toFixed(1) + ' / 5'}</td><td>${when(s.last)}</td><td>${own ? `<button data-rm="${k}" aria-label="เอา ${esc(m.name)} ออกจากห้อง">✕</button>` : ''}</td></tr>`;
       }).join('')}</tbody></table></div><p class="muted">"ประเมินตัวเอง" คือคะแนนที่นักเรียนให้ตัวเอง ใช้ดูว่าใครต้องการความช่วยเหลือ ไม่ควรใช้ตัดเกรด</p>` : '<p class="card muted">ยังไม่มีใครเข้าห้อง — ส่งรหัสหรือลิงก์ให้นักเรียน</p>'}
       ${own ? '<div class="actions"><button id="r-del" class="danger">🗑 ลบห้องนี้</button></div>' : me.classes.includes(id) ? '<div class="actions"><button id="r-quit">🚪 ออกจากห้อง</button></div>' : ''}`;
-    const $ = s => box.querySelector(s); postsBox($('#r-posts'), r, teach);
+    const $ = s => box.querySelector(s); testsBox($('#r-tests'), r, teach); postsBox($('#r-posts'), r, teach);
     act($('#r-quit'), async () => { if (await ask(`ออกจากห้อง "${r.name}"?${teach ? ' คุณจะไม่เห็นผลของนักเรียนในห้องนี้อีก' : ''}`, { ok: 'ออกจากห้อง' })) { await leaveRoom(id); location.hash = '#/classroom'; } });
     const drop = uid => editTeachers(id, t => { delete t[uid]; }).then(() => removeMember(id, uid));
     box.querySelectorAll('[data-yes]').forEach(b => act(b, async () => { const m = asking[b.dataset.yes]; if (await ask(`รับ "${m.name}" เป็นครูร่วม? จะเห็นผลการทำของนักเรียนทุกคนในห้อง และเขียนประกาศได้`, { ok: 'รับ' })) { await editTeachers(id, t => { t[m.uid] = m.name; }); toast('เพิ่มครูร่วมแล้ว ✓'); accountRefresh(); } }));
@@ -245,7 +246,7 @@ export function roomPage(app, path) {
     act($('#r-copy'), async () => { try { await navigator.clipboard.writeText(url); toast('คัดลอกลิงก์แล้ว ✓'); } catch { await ask('คัดลอกลิงก์นี้:\n' + url, { ok: 'ปิด' }); } });
     $('#r-new').onclick = accountRefresh;
     box.querySelectorAll('[data-rm]').forEach(b => act(b, async () => { const m = list[b.dataset.rm]; if (await ask(`เอา "${m.name}" ออกจากห้อง? ผลการทำของนักเรียนไม่หาย`, { ok: 'เอาออก', danger: true })) { await removeMember(id, m.uid); accountRefresh(); } }));
-    act($('#r-del'), async () => { if (await ask(`ลบห้อง "${r.name}"? นักเรียน ${list.length} คนจะออกจากห้องทั้งหมด กู้คืนไม่ได้ (ผลการทำของนักเรียนไม่หาย)`, { ok: '🗑 ลบห้อง', danger: true })) { await deleteRoom(id); location.hash = '#/classroom'; } });
+    act($('#r-del'), async () => { if (await ask(`ลบห้อง "${r.name}"? นักเรียน ${list.length} คนจะออกจากห้องทั้งหมด ประกาศ Test คำตอบ และคะแนนในห้องจะหายไป กู้คืนไม่ได้ (ผลการทำของนักเรียนไม่หาย)`, { ok: '🗑 ลบห้อง', danger: true })) { await deleteRoom(id); location.hash = '#/classroom'; } });
   })().catch(e => { console.error(e); if (!dead) box.innerHTML = oops(e); });
   return () => { dead = true; };
 }
@@ -258,11 +259,11 @@ function studentView(app, back, m, d) {
   const all = [...d.attempts].flatMap(([id, l]) => l.map(a => ({ id, a }))).sort((x, y) => y.a.date.localeCompare(x.a.date));
   const rated = new Set(all.map(x => x.id)), only = [...new Map(d.acts.filter(a => !rated.has(a.id)).map(a => [a.id, a])).values()].reverse();
   app.innerHTML = `${back}<h1>🎒 ${esc(m.name)}</h1>
-    <div class="stats"><div class="card"><b>${s.n}</b>ข้อที่ทำ</div><div class="card"><b>${d.exams.length}</b>ครั้งที่สอบ</div><div class="card"><b>${when(s.last)}</b>ทำล่าสุด</div></div>
+    <div class="stats"><div class="card"><b>${s.n}</b>ข้อที่ทำ</div><div class="card"><b>${d.exams.length}</b>ครั้งที่ Practice</div><div class="card"><b>${when(s.last)}</b>ทำล่าสุด</div></div>
     ${s.latest.length ? `<h2>🕸️ ประเมินตัวเอง (ครั้งล่าสุดของแต่ละข้อ)</h2><div class="radar solo">${radarSVG(AXES.map((_, i) => mean(s.latest.map(x => x[i]))))}</div>` : ''}
     <h2>✍️ โจทย์ที่ทำ</h2>${all.slice(0, 100).map(({ id, a }) => `<details class="card work"><summary><b>${name(id)}</b> <small class="muted">${when(a.date)} · ${dur(a.seconds)}${a.hints ? ` · 💡 ${a.hints} คำใบ้` : ''}${a.scores ? ` · ${mean(a.scores).toFixed(1)} / 5` : ''}</small></summary>${ans(a.answer)}</details>`).join('') || '<p class="card muted">ยังไม่มีข้อที่บันทึกผล</p>'}
     ${only.length ? `<p class="muted">ส่งแล้วแต่ไม่ได้บันทึกผล: ${only.slice(0, 50).map(a => `${name(a.id)} (${when(a.t)})`).join(' · ')}</p>` : ''}
-    ${d.exams.length ? `<h2>📝 ผลสอบ</h2>${d.exams.map(x => `<details class="card work"><summary><b>${esc(x.folder)}</b> <small class="muted">${when(x.start)} · ตอบ ${x.ids.filter(i => x.answers[i]?.trim()).length}/${x.ids.length} ข้อ · ${dur(x.used)}${x.reason === 'time' ? ' · หมดเวลา' : ''}</small></summary>${x.ids.map((i, k) => `<p><b>${k + 1}. ${name(i, x.titles[i])}</b></p>${ans(x.answers[i])}`).join('')}</details>`).join('')}` : ''}
+    ${d.exams.length ? `<h2>📝 ผล Practice</h2>${d.exams.map(x => `<details class="card work"><summary><b>${esc(x.folder)}</b> <small class="muted">${when(x.start)} · ตอบ ${x.ids.filter(i => x.answers[i]?.trim()).length}/${x.ids.length} ข้อ · ${dur(x.used)}${x.reason === 'time' ? ' · หมดเวลา' : ''}</small></summary>${x.ids.map((i, k) => `<p><b>${k + 1}. ${name(i, x.titles[i])}</b></p>${ans(x.answers[i])}`).join('')}</details>`).join('')}` : ''}
     <p class="muted">ข้อมูลล่าสุดที่นักเรียนซิงก์: ${when(d.updated)}</p>`;
   app.querySelectorAll('details.work').forEach(x => x.addEventListener('toggle', () => x.querySelectorAll('.ans').forEach(renderMath), { once: true }));
 }
