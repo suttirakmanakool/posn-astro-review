@@ -697,3 +697,4 @@ body.collapsed #view-bar { padding-left: calc(var(--side-mini) + 24px); } #view-
 .bug-ok { border-color: #3c9a68; } .bug-note { width: 100%; margin: 10px 0 0; } .post .row-btns { margin-top: 10px; }
 .bug-info { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .82rem; color: var(--muted); }
 #b-file { display: none !important; } #b-tools { margin-top: 14px; justify-content: flex-start; } #b-tools[hidden] { display: none; }
+.bug-reply { display: block; margin: 12px 0; padding-left: 12px; border-left: 3px solid var(--accent); } .bug-reply .note-text { margin: 4px 0 0; }
