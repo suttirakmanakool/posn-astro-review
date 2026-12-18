@@ -1,13 +1,14 @@
 // 🎨 ตัวช่วยสร้างฉากภาพเคลื่อนไหวแบบไม่ต้องเขียนโค้ด
 // เลือกบล็อกทีละอัน → ได้โค้ดเป็นไฟล์ scenes/<ชื่อ>.js · สลับไปแก้เป็นโค้ดแล้วสลับกลับมาได้
 // รายการบล็อกและการแปลงโค้ด↔บล็อกอยู่ใน blocks.js · ไฟล์นี้คือหน้าตาและการใช้งาน
-import { api, isDev } from './data.js';
+import { api, isDev, allDecks, loadDecks } from './data.js';
 import { draftBar, draftKey, takeOpenDraft } from './drafts.js';
 import { esc, tex, toast, ask } from './util.js';
 import { playScene, stopScene, sceneList, bumpScenes } from './scenes.js';
 import { codeEditor, importCode } from './codeedit.js';
 import { animOpts } from './anim.js';
 import { uploadImage } from './editor.js';
+import { slideshow } from './practice.js';
 import { CATS, COLORS, CMDS, TEMPLATES, fromTemplate, dimOf, choices, newBlock, nextId, termsAt, termKeys, splitTerms, parseExpr, problem, generate, parseCode, hydrate, isBuilderCode } from './blocks.js';
 
 // ---------------------------------------------------------------- หน้ารายการฉาก
@@ -17,9 +18,13 @@ export function scenesPage(app) {
     const list = await sceneList();
     const texts = await Promise.all(list.map(sc => fetch(`scenes/${sc.name}.js`, { cache: 'no-store' }).then(r => r.text()).catch(() => '')));
     app.innerHTML = `
-      <a href="#/solutions" class="back">← เฉลย</a>
-      <div class="page-head"><h1>🎨 ฉากภาพเคลื่อนไหว</h1>
-        <a href="#/scene/new" class="btn primary">＋ สร้างฉาก (ไม่ต้องเขียนโค้ด)</a></div>
+      <a href="#/questions" class="back">← โจทย์</a>
+      <div class="page-head"><h1>🎨 ฉากภาพเคลื่อนไหว / ชุดสไลด์</h1>
+        <a href="#/scene/new" class="btn primary">＋ สร้างฉาก / ชุดสไลด์</a></div>
+      ${Object.keys(allDecks()).length ? `<h2>🎞 ชุดสไลด์ <small>หลายหน้าต่อกัน — ใส่เป็นเฉลยทั้งชุดได้ในหน้าแก้โจทย์</small></h2>
+      <ul class="qlist">${Object.entries(allDecks()).map(([n, d]) => `<li><a href="#/deck/${encodeURIComponent(n)}"><span>📽 <b>${esc(n)}</b> ${d.title && d.title !== n ? esc(d.title) : ''}</span><small>${d.steps?.length || 0} หน้า</small></a>
+        <a class="btn edit" href="#/deck-edit/${encodeURIComponent(n)}" title="แก้ชุดสไลด์" aria-label="แก้ชุดสไลด์ ${esc(n)}">🎨</a>${isDev() ? `<button class="btn edit" data-rmdeck="${esc(n)}" title="ลบชุดสไลด์" aria-label="ลบชุดสไลด์ ${esc(n)}">🗑</button>` : ''}</li>`).join('')}</ul>
+      <h2>🎬 ฉากทีละหน้า</h2>` : ''}
       <p class="muted">กดชื่อฉากเพื่อดูตัวอย่าง · ปุ่มทางขวา: 🎨 = แก้แบบบล็อก (ไม่ต้องเขียนโค้ด) · 🧩 = แก้เป็นโค้ด — ทุกฉากเปิดได้ทั้งสองแบบ</p>
       <div class="row-btns" style="margin-bottom:10px"><a href="#/code/new" class="btn">🧩 เขียนฉากใหม่ด้วยโค้ด</a></div>
       <div class="slides"><div class="stage"><svg id="sc-prev"></svg></div></div>
@@ -30,6 +35,11 @@ export function scenesPage(app) {
           <a class="btn edit" href="#/scene/${encodeURIComponent(sc.name)}" title="แก้แบบบล็อก (ไม่ต้องเขียนโค้ด)">🎨</a>
           <a class="btn edit" href="#/code/scenes/${esc(sc.name)}.js" title="แก้โค้ดในเว็บ">🧩</a></li>`;
       }).join('')}</ul>`;
+    app.querySelectorAll('[data-rmdeck]').forEach(b => b.onclick = async () => {
+      const n = b.dataset.rmdeck;
+      if (!(await ask(`ลบชุดสไลด์ "${n}"?\nฉากแต่ละหน้ายังอยู่ในรายการฉาก และโจทย์ที่ใส่ไปแล้วไม่เปลี่ยน`, { ok: '🗑 ลบ', danger: true }))) return;
+      try { await api('deck?name=' + encodeURIComponent(n), { method: 'DELETE' }); await loadDecks(); toast('ลบชุดสไลด์แล้ว'); stopScene(); scenesPage(app); } catch (e) { toast(e.message, 'err'); }
+    });
     const svg = app.querySelector('#sc-prev');
     app.querySelectorAll('[data-play]').forEach(b => b.onclick = () => playScene(b.dataset.play, svg));
     if (list[0]) playScene(list[0].name, svg);
@@ -38,16 +48,49 @@ export function scenesPage(app) {
 }
 
 // ---------------------------------------------------------------- หน้าตัวช่วยสร้างฉาก
-export function builderPage(app, name) {
-  let stop = () => {};
-  const start = init => { stop(); stop = builderInner(app, name, init, start) || (() => {}); };
+// งาน 1 ชิ้น (deck) มีได้หลายหน้า: หน้าเดียว = ฉากธรรมดา (scenes/<ชื่อ>.js) · หลายหน้า = ชุดสไลด์ (decks/<ชื่อ>.js + ฉากของแต่ละหน้า)
+// page = { code (null = ยังว่าง), scene: ชื่อไฟล์ฉากที่มีอยู่แล้ว, tab, hist, hi }
+export function builderPage(app, name, isDeck = false) {
+  let stop = () => {}, dead = false;
+  const deck = { name: name || '', isNew: !name, isDeck, pages: [], cur: 0, dirty: false, key: draftKey('builder', isDeck ? 'deck:' + name : name), loaded: false };
+  deck.open = k => { if (dead) return; stop(); deck.cur = Math.max(0, Math.min(k, deck.pages.length - 1)); stop = builderInner(app, deck) || (() => {}); };
+  // เปิดแบบร่าง (รุ่นเก่าเก็บหน้าเดียว: code หรือ model)
+  deck.load = data => {
+    deck.pages = data.pages ? data.pages.map(p => ({ ...p })) : [{ code: data.code ?? (data.model ? generate(hydrate(data.model)) : null), tab: data.tab, scene: isDeck ? null : name }];
+    if (deck.isNew) deck.name = data.name || '';
+    deck.loaded = true; deck.dirty = true; deck.open(data.cur || 0);
+  };
   const opened = takeOpenDraft('builder');
   let from = null; // โค้ดที่ส่งมาจากหน้าเขียนโค้ด (ปุ่ม 🎨 สลับเป็นบล็อก)
   try { from = JSON.parse(sessionStorage.getItem('to-blocks')); } catch { /* ไม่มี */ }
   sessionStorage.removeItem('to-blocks');
-  if (from && (from.isNew ? !!name : from.name !== name)) from = null;
-  start(opened ? { key: opened.key, ...opened.d.data } : from ? { name: from.name, code: from.code, handoff: true, dirty: from.dirty } : null);
-  return () => stop();
+  if (from && (isDeck || (from.isNew ? !!name : from.name !== name))) from = null;
+  const read = sc => fetch(`scenes/${encodeURIComponent(sc)}.js`, { cache: 'no-store' }).then(r => (r.ok ? r.text() : null)).catch(() => null);
+  (async () => {
+    if (opened) { deck.key = opened.key; deck.load(opened.d.data); return; }
+    if (from) { deck.name = from.name || ''; deck.dirty = !!from.dirty; deck.pages = [{ code: from.code, scene: name }]; }
+    else if (isDeck) {
+      deck.pages = await Promise.all(allDecks()[name].steps.map(async s => ({ code: s.scene ? await read(s.scene) : null, scene: s.scene || null, step: s })));
+      const lost = deck.pages.filter(p => p.scene && p.code == null); // ไฟล์ฉากถูกลบไปแล้ว → เป็นหน้าว่าง
+      if (lost.length) { toast(`ไม่พบไฟล์ฉาก: ${lost.map(p => p.scene).join(', ')} — เปิดเป็นหน้าว่าง`, 'err'); lost.forEach(p => { p.scene = null; }); }
+    } else if (name) {
+      const code = await read(name);
+      if (code == null) { if (!dead) app.innerHTML = `<h1>ไม่พบฉาก ${esc(name)}</h1><a href="#/scenes">← ฉากทั้งหมด</a>`; return; }
+      deck.pages = [{ code, scene: name }];
+    } else deck.pages = [{ code: null, scene: null, tpl: true }];
+    deck.open(0);
+  })();
+  return () => { dead = true; stop(); };
+}
+
+/** ข้อความใต้ภาพของหน้า = desc ในโค้ด */
+const pageDesc = code => { const m = (code || '').match(/\bdesc:\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')/); if (!m) return ''; try { return m[1][0] === '"' ? JSON.parse(m[1]) : m[1].slice(1, -1).replace(/\\(.)/g, '$1'); } catch { return ''; } };
+
+/** 📽 ดูชุดสไลด์ */
+export function deckPage(app, name) {
+  const d = allDecks()[name];
+  app.innerHTML = `<a href="#/scenes" class="back">← ฉาก / ชุดสไลด์</a><div class="page-head"><h1>📽 ${esc(name)}</h1><a class="btn" href="#/deck-edit/${encodeURIComponent(name)}">🎨 แก้ชุดสไลด์</a></div><div id="slides"></div>`;
+  return slideshow(app.querySelector('#slides'), d);
 }
 
 const r2 = v => Math.round(v * 100) / 100;
@@ -58,10 +101,10 @@ const summary = (model, c) => {
   return q && c.v[q.k] ? c.v[q.k] : (c.v.name !== d.label && c.v.name) || (d.fields.some(a => a.k === 'sec') ? `${c.v.sec} วินาที` : '');
 };
 
-function builderInner(app, name, init, restart) {
-  const isNew = !name, dev = isDev();
+function builderInner(app, deck) {
+  const { name, isNew } = deck, dev = isDev(), page = deck.pages[deck.cur];
   let model = hydrate({}), tab = 'blocks', notice = '', bar;
-  let dirty = false, active = null, timer, runNo = 0, stage = null, ed = null, cat = null, speed = 1, libOpen = false, tplOpen = false;
+  let dirty = deck.dirty, active = null, timer, runNo = 0, stage = null, ed = null, cat = null, speed = 1, libOpen = false, tplOpen = false;
   let errAt = null; // { id, msg } บล็อกที่เล่นแล้วผิดพลาด
   const cardEds = [];
   const cleanups = [() => stopScene(), () => document.body.classList.remove('wide'), () => clearTimeout(timer), () => { runNo = -1; animOpts.speed = 1; }, () => ed?.destroy(), () => cardEds.forEach(e => e.destroy())];
@@ -97,30 +140,18 @@ function builderInner(app, name, init, restart) {
   // ---------- โหลด ----------
   (async () => {
     await null; // รอให้ฟังก์ชันด้านล่างพร้อมก่อน
-    let code = init?.code;
-    if (!init && !isNew) {
-      code = await fetch(`scenes/${name}.js`, { cache: 'no-store' }).then(r => (r.ok ? r.text() : null)).catch(() => null);
-      if (code == null) { app.innerHTML = `<h1>ไม่พบฉาก ${esc(name)}</h1><a href="#/scenes">← ฉากทั้งหมด</a>`; return; }
-    }
+    const code = page.code;
     if (code != null) {
+      if (page.tab === 'code') tab = 'code';
       try {
         const r = parseCode(code); model = r.model;
         const own = model.cmds.filter(c => c.type === 'custom').length;
-        if (!isBuilderCode(code)) notice = `ฉากนี้เขียนด้วยโค้ด — แบ่งเป็นบล็อก 🧩 ให้ ${own} ส่วน (ทำงานเหมือนเดิม) · เพิ่มบล็อกอื่นต่อท้ายหรือแทรกตรงกลางได้${init ? '' : ' · ไฟล์จริงยังไม่เปลี่ยนจนกว่าจะกดบันทึก'}`;
+        if (!isBuilderCode(code)) notice = `ฉากนี้เขียนด้วยโค้ด — แบ่งเป็นบล็อก 🧩 ให้ ${own} ส่วน (ทำงานเหมือนเดิม) · เพิ่มบล็อกอื่นต่อท้ายหรือแทรกตรงกลางได้${dirty ? '' : ' · ไฟล์จริงยังไม่เปลี่ยนจนกว่าจะกดบันทึก'}`;
         else if (r.stats.custom || r.stats.changed) notice = backMsg(r.stats);
-      } catch (e) {
-        if (init?.tab !== 'code') {
-          app.innerHTML = `<a href="#/scenes" class="back">← ฉากทั้งหมด</a><h1>🧩 ${esc(name || init?.name || 'โค้ดใหม่')}</h1><p class="card">เปิดเป็นบล็อกไม่ได้: ${esc(e.message)}<br><br>
-            <button class="btn primary" id="b-to-code">🧩 กลับไปแก้เป็นโค้ด</button></p>`;
-          app.querySelector('#b-to-code').onclick = () => { if (init?.handoff) history.back(); else location.hash = isNew ? '#/code/new' : `#/code/scenes/${name}.js`; };
-          return;
-        }
-      }
-      if (init) { dirty = init.handoff ? !!init.dirty : true; if (init.tab === 'code') tab = 'code'; }
-    } else if (init?.model) { model = hydrate(init.model); dirty = true; }
-    else { model = fromTemplate(TEMPLATES[0]); tplOpen = true; }
-    hist.push(snap()); hi = 0;
-    render(init?.tab === 'code' ? init.code : null);
+      } catch (e) { tab = 'code'; notice = 'โค้ดหน้านี้ยังเปิดเป็นบล็อกไม่ได้ จึงเปิดเป็นโค้ดให้: ' + e.message; }
+    } else { model = fromTemplate(TEMPLATES[page.three ? TEMPLATES.findIndex(t => t.mode === '3d') : 0]); tplOpen = !!page.tpl; }
+    if (page.hist) { hist.push(...page.hist); hi = page.hi; remember(); } else { hist.push(snap()); hi = 0; }
+    render(tab === 'code' ? code : null);
   })();
   const backMsg = s => `อ่านโค้ดกลับเป็นบล็อกแล้ว — เหมือนเดิม ${s.kept}${s.changed ? ` · อัปเดตค่าตามโค้ด ${s.changed}` : ''}${s.custom ? ` · ส่วนที่เขียนเองเก็บเป็นบล็อก 🧩 ${s.custom}` : ''}`;
 
@@ -129,7 +160,7 @@ function builderInner(app, name, init, restart) {
   function render(code) {
     document.body.classList.add('wide');
     app.innerHTML = `
-      <div class="b-top"><h1>🎨 ${isNew ? 'สร้างฉากใหม่' : 'แก้ฉาก ' + esc(name)}</h1><a href="#/scenes" class="back">← ฉากทั้งหมด</a></div>
+      <div class="b-top"><h1>🎨 ${isNew ? 'สร้างฉากใหม่' : (deck.isDeck ? 'แก้ชุดสไลด์ ' : 'แก้ฉาก ') + esc(name)}</h1><a href="#/scenes" class="back">← ฉากทั้งหมด</a></div>
       <div id="b-draft"></div>
       ${dev ? '' : '<p class="card draft-note">📱 ตอนนี้ไม่ได้ต่อกับคอม (ไม่ได้รัน server.js) — สร้างและลองเล่นได้ตามปกติ แต่<b>บันทึกลงไฟล์ไม่ได้</b> · กด <b>📝 บันทึกแบบร่าง</b> เก็บไว้ แล้วไปเปิดบนคอมเพื่อบันทึกลงไฟล์</p>'}
       <p class="card draft-note" id="b-notice" ${notice ? '' : 'hidden'}></p>
@@ -139,6 +170,7 @@ function builderInner(app, name, init, restart) {
         <span class="blocks-only"><button id="b-undo" title="ย้อนกลับ (Ctrl+Z)">↶ ย้อนกลับ</button> <button id="b-redo" title="ทำซ้ำ (Ctrl+Y)">↷</button></span>
         <button id="b-tpl-btn" class="blocks-only">📋 ฉากตัวอย่าง</button>
       </div>
+      <div class="b-pages" id="b-pages" role="group" aria-label="หน้าในชุดสไลด์"></div>
       <div id="b-tpl" class="card" hidden></div>
       <div class="builder">
           <div class="b-lib blocks-only" id="b-lib">
@@ -171,18 +203,18 @@ function builderInner(app, name, init, restart) {
       </div>
       <div class="actions sticky b-save">
         <input id="b-name" class="mono" ${isNew ? '' : 'disabled'} placeholder="ชื่อฉาก (อังกฤษ) เช่น lightCurve" aria-label="ชื่อฉาก ภาษาอังกฤษ ไม่มีเว้นวรรค" title="ภาษาอังกฤษ ไม่มีเว้นวรรค">
-        <input id="b-desc" placeholder="คำอธิบาย — ฉากนี้แสดงอะไร" aria-label="คำอธิบายฉาก">
-        ${dev ? '<button id="b-save" class="primary" title="บันทึกแล้วไปเลือกใช้ในหน้าแก้โจทย์ได้เลย (Ctrl+S)">💾 บันทึกฉาก</button>' : ''}
+        <input id="b-desc" placeholder="${multi() ? `ข้อความใต้ภาพของหน้า ${deck.cur + 1} (ใส่ $สมการ$ ได้)` : 'คำอธิบาย — ฉากนี้แสดงอะไร'}" aria-label="คำอธิบายของหน้านี้">
+        ${dev ? `<button id="b-save" class="primary" title="บันทึกแล้วไปเลือกใช้ในหน้าแก้โจทย์ได้เลย (Ctrl+S)">💾 ${multi() ? `บันทึกทั้งชุด (${deck.pages.length} หน้า)` : 'บันทึกฉาก'}</button>` : ''}
         <button id="b-draft-btn" class="${dev ? '' : 'primary'}">📝 บันทึกแบบร่าง</button></div>`;
 
     setNotice(notice);
-    $('#b-name').value = isNew ? init?.name || '' : name;
-    bar = draftBar($('#b-draft'), { key: init?.key || draftKey('builder', name), type: 'builder', onOpen: data => restart({ key: bar.key, ...data }) });
-    if (init?.key) bar.markLoaded();
+    $('#b-name').value = deck.name; $('#b-name').oninput = e => { deck.name = e.target.value.trim(); };
+    bar = draftBar($('#b-draft'), { key: deck.key, type: 'builder', onOpen: data => deck.load(data) });
+    if (deck.loaded || deck.pages.length > 1 && dirty) bar.markLoaded();
     $('#b-draft-btn').onclick = saveDraft;
     if (dev) $('#b-save').onclick = save;
     $('#b-desc').value = model.desc;
-    $('#b-desc').oninput = e => { model.desc = e.target.value; dirty = true; };
+    $('#b-desc').oninput = e => { model.desc = e.target.value; dirty = true; pagesUI(); };
     $('#b-showgrid').onchange = e => $('#b-grid').style.display = e.target.checked && model.mode === '2d' ? '' : 'none';
     $('#b-play').onclick = () => run();
     $('#b-play1').onclick = () => run(active);
@@ -197,11 +229,51 @@ function builderInner(app, name, init, restart) {
     $('#b-q').onkeydown = e => { if (e.key === 'Enter') $('#b-items [data-add]')?.click(); if (e.key === 'Escape') { e.target.value = ''; renderLib(); closeLib(); } };
     drawGrid(); stageInput(); undoBtns();
     if (tab === 'code') openCode(code ?? generate(model));
-    modeUI(); tplUI(); tabUI(); renderList();
+    modeUI(); tplUI(); tabUI(); renderList(); pagesUI();
     run();
   }
   const setNotice = t => { const n = $('#b-notice'); if (!n) return; n.hidden = !t; n.textContent = t ? 'ℹ️ ' + t : ''; };
   const closeLib = () => { libOpen = false; $('#b-lib').classList.remove('open'); };
+
+  // ---------- หลายหน้า (ชุดสไลด์) ----------
+  const multi = () => deck.isDeck || deck.pages.length > 1;
+  /** เก็บหน้าที่แก้อยู่ก่อนสลับหน้า/บันทึก */
+  function keep() { Object.assign(page, { code: curCode(), tab, hist: [...hist], hi, tpl: false }); deck.dirty = dirty; }
+  const go = k => { keep(); deck.open(k); };
+  const change = (fn, k) => { keep(); fn(); deck.dirty = true; deck.open(k); };
+  function pagesUI() {
+    const box = $('#b-pages'), k = deck.cur, n = deck.pages.length; if (!box) return;
+    box.innerHTML = `${deck.pages.map((p, i) => { const t = i === k ? (tab === 'code' && ed ? pageDesc(ed.value) : model.desc) : pageDesc(p.code); return `<button class="pg ${i === k ? 'on' : ''}" data-pg="${i}" ${i === k ? 'aria-current="page"' : ''} title="${esc(t)}">หน้า ${i + 1}${t ? ' · ' + esc(t) : ''}</button>`; }).join('')}
+      <button data-p="add" class="primary" title="เพิ่มหน้าว่างต่อจากหน้านี้">＋ เพิ่มหน้า</button>
+      <button data-p="dup" title="คัดลอกหน้านี้ไปทำต่อ — ของที่เหมือนเดิมจะอยู่ต่อข้ามหน้า">⧉ ต่อจากหน้านี้</button>
+      ${n > 1 ? `<i class="sp"></i><button data-p="left" ${k ? '' : 'disabled'} title="เลื่อนหน้านี้ไปก่อนหน้า" aria-label="เลื่อนหน้านี้ไปก่อนหน้า">◀</button><button data-p="right" ${k < n - 1 ? '' : 'disabled'} title="เลื่อนหน้านี้ไปถัดไป" aria-label="เลื่อนหน้านี้ไปถัดไป">▶</button>
+      <button data-p="rm" class="danger">🗑 ลบหน้านี้</button><i class="sp"></i><button data-p="show">📽 นำเสนอ</button>` : ''}`;
+    box.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => { if (+b.dataset.pg !== k) go(+b.dataset.pg); });
+    const swap = j => change(() => { [deck.pages[k], deck.pages[j]] = [deck.pages[j], deck.pages[k]]; }, j);
+    const acts = {
+      add: () => change(() => deck.pages.splice(k + 1, 0, { code: null, scene: null, three: model.mode === '3d' }), k + 1),
+      dup: () => change(() => deck.pages.splice(k + 1, 0, { code: page.code, tab, scene: null }), k + 1),
+      left: () => swap(k - 1), right: () => swap(k + 1),
+      rm: async () => { if (await ask(`ลบหน้า ${k + 1} ออกจากชุดสไลด์?`, { ok: '🗑 ลบหน้า', danger: true })) change(() => deck.pages.splice(k, 1), Math.max(0, k - 1)); },
+      show: present,
+    };
+    box.querySelectorAll('[data-p]').forEach(b => b.onclick = acts[b.dataset.p]);
+  }
+  const loadPages = () => Promise.all(deck.pages.map(p => importCode(p.code ?? generate(fromTemplate(TEMPLATES[0])), 'scenes/x.js').then(m => ({ fn: m.default, desc: m.info?.desc || '' }), e => ({ err: e.message, desc: pageDesc(p.code) }))));
+  /** เล่นทุกหน้าต่อกันแบบตอนนำเสนอจริง */
+  async function present() {
+    keep(); clearTimeout(timer);
+    const mods = await loadPages(), my = ++runNo;
+    if (!$('#b-svg')) return;
+    playing(null); animOpts.speed = 1;
+    const d = document.createElement('dialog'); d.className = 'present';
+    d.innerHTML = '<div class="pr-head"><b>📽 นำเสนอ</b><button>✕ ปิด</button></div><div></div>';
+    document.body.appendChild(d); d.showModal();
+    const stop = slideshow(d.lastElementChild, { steps: mods.map((m, i) => ({ ...deck.pages[i].step, text: m.desc, scene: m.fn || (() => { throw new Error('โค้ดหน้านี้ผิด: ' + (m.err || 'ไม่มี export default')); }) })) });
+    let open = true;
+    const end = () => { if (!open) return; open = false; stop(); d.remove(); if (my === runNo) run(); };
+    d.querySelector('button').onclick = () => d.close(); d.onclose = end; cleanups.push(() => { runNo = -1; end(); });
+  }
 
   // ---------- สลับ 2 มิติ / 3 มิติ ----------
   function setMode(m) {
@@ -589,21 +661,41 @@ function builderInner(app, name, init, restart) {
   // ---------- บันทึก ----------
   const curCode = () => (tab === 'code' ? ed.value : generate(model));
   function saveDraft() {
-    const nm = isNew ? $('#b-name').value.trim() : name;
-    bar.save(name, nm || model.desc || 'ฉากใหม่', { name: nm, tab, code: curCode() });
+    keep();
+    const strip = ({ hist, hi, ...p }) => p; // ประวัติย้อนกลับไม่ต้องเก็บลงแบบร่าง
+    bar.save(deck.isDeck ? 'deck:' + name : name, (deck.name || model.desc || 'ฉากใหม่') + (deck.pages.length > 1 ? ` (${deck.pages.length} หน้า)` : ''), { name: deck.name, pages: deck.pages.map(strip), cur: deck.cur });
+    deck.loaded = true;
   }
+  let saving = false;
   async function save() {
-    const nm = isNew ? $('#b-name').value.trim() : name;
-    if (!/^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(nm)) { toast('ตั้งชื่อฉากเป็นภาษาอังกฤษ ไม่มีเว้นวรรค เช่น lightCurve', 'err'); $('#b-name').focus(); return; }
-    if (tab === 'blocks' && !model.desc.trim()) { toast('ใส่คำอธิบายสั้นๆ ก่อน (จะได้จำได้ว่าฉากนี้คืออะไร)', 'err'); $('#b-desc').focus(); return; }
-    const code = curCode();
+    if (saving) return;
+    const nm = deck.name, many = multi();
+    if (!/^[A-Za-z][A-Za-z0-9_]{0,35}$/.test(nm)) { toast('ตั้งชื่อเป็นภาษาอังกฤษ ไม่มีเว้นวรรค ไม่เกิน 36 ตัว เช่น lightCurve', 'err'); $('#b-name').focus(); return; }
+    if (!many && tab === 'blocks' && !model.desc.trim()) { toast('ใส่คำอธิบายสั้นๆ ก่อน (จะได้จำได้ว่าฉากนี้คืออะไร)', 'err'); $('#b-desc').focus(); return; }
+    keep(); saving = true;
     try {
-      await importCode(code, 'scenes/x.js').catch(async e => { if (!(await ask(`โค้ดยังมีที่ผิด (${e.message}) ฉากนี้จะเล่นไม่ได้ — บันทึกไว้ก่อนไหม?`, { ok: '💾 บันทึก' }))) throw new Error('ยังไม่ได้บันทึก'); });
-      await api(`scene-save?name=${encodeURIComponent(nm)}${isNew ? '&new=1' : ''}`, { method: 'POST', body: code });
-      dirty = false; bar.clear(); bumpScenes();
-      toast(`บันทึกลง scenes/${nm}.js แล้ว ✓`);
-      if (isNew) location.hash = '#/scene/' + nm;
-    } catch (e) { toast(e.message, 'err'); }
+      const mods = await loadPages(), bad = mods.findIndex(m => m.err);
+      if (bad >= 0 && !(await ask(`โค้ด${many ? `หน้า ${bad + 1} ` : ''}ยังมีที่ผิด (${mods[bad].err}) ฉากนี้จะเล่นไม่ได้ — บันทึกไว้ก่อนไหม?`, { ok: '💾 บันทึก' }))) return;
+      const put = (n, code, fresh) => api(`scene-save?name=${encodeURIComponent(n)}${fresh ? '&new=1' : ''}`, { method: 'POST', body: code });
+      if (!many) await put(nm, page.code, isNew);
+      else {
+        if (!deck.isDeck && nm in allDecks()) throw new Error(`มีชุดสไลด์ชื่อ ${nm} แล้ว — ${isNew ? 'ตั้งชื่ออื่น' : 'เปิดแก้จากรายการชุดสไลด์แทน'}`);
+        const have = new Set((await fetch('scenes/index.json', { cache: 'no-store' }).then(r => r.json())).map(x => x.toLowerCase())); // Windows ไม่แยกตัวเล็ก/ใหญ่
+        for (const [i, p] of deck.pages.entries()) {
+          p.code ??= generate(fromTemplate(TEMPLATES[0]));
+          let n = p.scene;
+          if (!n) { let x = i + 1; do n = `${nm}_${x++}`; while (have.has(n.toLowerCase())); }
+          await put(n, p.code, !p.scene); p.scene = n; have.add(n.toLowerCase());
+        }
+        const steps = deck.pages.map((p, i) => ({ ...p.step, text: mods[i].desc, scene: p.scene }));
+        await api(`deck?name=${encodeURIComponent(nm)}${deck.isDeck ? '' : '&new=1'}`, { method: 'POST', body: JSON.stringify({ title: mods.map(m => m.desc).find(Boolean) || nm, steps }) });
+        await loadDecks();
+      }
+      dirty = deck.dirty = false; deck.loaded = false; bar.clear(); bumpScenes();
+      toast(many ? `บันทึกชุดสไลด์ ${nm} (${deck.pages.length} หน้า) แล้ว ✓ — ใส่เป็นเฉลยได้ในหน้าแก้โจทย์` : `บันทึกลง scenes/${nm}.js แล้ว ✓`);
+      const to = (many ? '#/deck-edit/' : '#/scene/') + nm;
+      if (location.hash !== to) location.hash = to;
+    } catch (e) { toast(e.message, 'err'); } finally { saving = false; }
   }
 
   return () => cleanups.forEach(fn => fn());

@@ -6,9 +6,9 @@ const KEY = 'drafts';
 
 // ชนิดแบบร่าง → ไอคอน ชื่อ และหน้าที่ใช้เปิด
 export const DRAFT_TYPES = {
-  questions: { icon: '🎬', name: 'โจทย์ + เฉลย', page: id => (id ? '#/edit/' + encodeURIComponent(id) : '#/add') },
+  questions: { icon: '❓', name: 'โจทย์ + เฉลย', page: id => (id ? '#/edit/' + encodeURIComponent(id) : '#/add') },
   lessons:   { icon: '🧑‍🏫', name: 'บทเรียน', page: id => (id ? '#/lesson-edit/' + encodeURIComponent(id) : '#/lesson-add') },
-  builder:   { icon: '🎨', name: 'ฉาก (ตัวช่วย)', page: id => '#/scene/' + (id ? encodeURIComponent(id) : 'new') },
+  builder:   { icon: '🎨', name: 'ฉาก / ชุดสไลด์', page: id => (id?.startsWith('deck:') ? '#/deck-edit/' + encodeURIComponent(id.slice(5)) : '#/scene/' + (id ? encodeURIComponent(id) : 'new')) },
   code:      { icon: '🧩', name: 'โค้ด', page: id => '#/code/' + (id || 'new') },
 };
 
@@ -88,8 +88,8 @@ export function draftsPage(app) {
       <div class="page-head"><h1>📝 แบบร่าง</h1>
         <span class="row-btns"><button id="d-export" ${all.length ? '' : 'disabled'}>📤 ส่งออกเป็นไฟล์</button><button id="d-import">📥 นำเข้าไฟล์</button></span></div>
       <div class="card create-row"><b>✍️ เริ่มงานใหม่</b>
-        <span class="row-btns"><a class="btn" href="#/add">🎬 โจทย์ + เฉลย</a><a class="btn" href="#/lesson-add">🧑‍🏫 บทเรียน</a>
-        <a class="btn" href="#/scene/new">🎨 ฉาก (ไม่ต้องเขียนโค้ด)</a><a class="btn" href="#/code/new">🧩 ฉาก (เขียนโค้ด)</a>
+        <span class="row-btns"><a class="btn" href="#/add">❓ โจทย์ + เฉลย</a><a class="btn" href="#/lesson-add">🧑‍🏫 บทเรียน</a>
+        <a class="btn" href="#/scene/new">🎨 ฉาก / ชุดสไลด์หลายหน้า</a><a class="btn" href="#/code/new">🧩 ฉาก (เขียนโค้ด)</a>
         <a class="btn" href="#/scenes">📂 ฉากทั้งหมด</a></span></div>
       <p class="muted">งานที่กด "📝 บันทึกแบบร่าง" ไว้ · เก็บในเบราว์เซอร์ของเครื่องนี้เท่านั้น
         · ย้ายไปเครื่องอื่น (เช่น มือถือ → คอม): กด 📤 ส่งออก แล้วนำไฟล์ไปกด 📥 นำเข้า ในเครื่องนั้น
@@ -99,7 +99,7 @@ export function draftsPage(app) {
         return `<li><button class="qbtn" data-open="${esc(key)}"><span>${t.icon} ${esc(d.title)}</span>
           <small>${t.name}${isNewKey(key) ? ' · ของใหม่' : ` · แก้ ${esc(d.id)}`} · ${when(d.savedAt)}</small></button>
           <button class="btn edit" data-rm="${esc(key)}" title="ลบแบบร่าง">🗑</button></li>`;
-      }).join('')}</ul>` : '<p class="card">ยังไม่มีแบบร่าง — ในหน้าเพิ่ม/แก้เฉลย บทเรียน หรือฉาก กด "📝 บันทึกแบบร่าง" เพื่อเก็บงานที่ยังไม่เสร็จ</p>'}
+      }).join('')}</ul>` : '<p class="card">ยังไม่มีแบบร่าง — ในหน้าเพิ่ม/แก้โจทย์ บทเรียน หรือฉาก กด "📝 บันทึกแบบร่าง" เพื่อเก็บงานที่ยังไม่เสร็จ</p>'}
       <input type="file" id="d-file" accept=".json,application/json" hidden>`;
     app.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openDraft(b.dataset.open));
     app.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (await ask('ลบแบบร่างนี้? (กู้คืนไม่ได้)', { ok: '🗑 ลบ', danger: true })) { drafts.remove(b.dataset.rm); render(); } });

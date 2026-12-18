@@ -1,14 +1,15 @@
 // หน้าเพิ่ม/แก้ไขโจทย์+เฉลย และบทเรียน (ใช้ได้ตอนรัน server.js)
 // กดบันทึก → server เขียนไฟล์ questions/<ชื่อไฟล์>.js (หรือ lessons/...) และรูปลง <โฟลเดอร์>/images/ ให้เลย
-import { allQuestions, folders, loadQuestions, allLessons, topics, loadLessons, api, isDev } from './data.js';
+import { allQuestions, foldersOf, updateBank, loadQuestions, allLessons, topics, loadLessons, allDecks, api, isDev } from './data.js';
+import { folderPicker, tagInput } from './bank.js';
 import { draftBar, draftKey, takeOpenDraft } from './drafts.js';
 
 // ข้อความ/ที่อยู่ ที่ต่างกันระหว่าง "โจทย์" กับ "บทเรียน"
 const KINDS = {
   questions: {
-    all: allQuestions, groups: folders, reload: loadQuestions, groupKey: 'folder', bodyKey: 'question',
-    list: '#/solutions', listName: 'เฉลยทั้งหมด', view: '#/sol/', edit: '#/edit/', noun: 'โจทย์',
-    groupLabel: 'แฟ้ม', groupPh: 'เช่น กลศาสตร์ท้องฟ้า', titleLabel: 'ชื่อโจทย์', titlePh: 'เช่น คาบของดาวเคราะห์น้อย',
+    all: allQuestions, reload: loadQuestions, bodyKey: 'question', bank: true, // แฟ้มเก็บแยก (questions/folders.json)
+    list: '#/bank', listName: 'คลังโจทย์', view: '#/sol/', edit: '#/edit/', noun: 'โจทย์',
+    titleLabel: 'ชื่อโจทย์', titlePh: 'เช่น คาบของดาวเคราะห์น้อย',
     bodyLabel: 'โจทย์ (ข้อความ)', bodyHint: 'ใส่สมการใน $...$ ได้ · ถ้ามีรูปโจทย์แล้วจะเว้นว่างก็ได้', imgLabel: 'รูปโจทย์',
     stepsTitle: '🎬 สไลด์เฉลย', idPh: 'เช่น 2566-r1-q5', bodyRequired: true,
   },
@@ -93,10 +94,10 @@ function editorInner(app, id, kind, init, restart) {
     return;
   }
 
-  const q = init ? { [K.groupKey]: init.group, title: init.title, [K.bodyKey]: init.body, images: init.images, steps: init.steps }
+  const q = init ? { ...(K.bank ? { tags: init.tags } : { [K.groupKey]: init.group }), title: init.title, [K.bodyKey]: init.body, images: init.images, steps: init.steps }
     : src ? JSON.parse(JSON.stringify(src)) : { title: '', images: [], steps: [{ text: '' }] };
   let images = [...(q.images || [])];
-  let steps = q.steps.map(s => ({ text: s.text || '', math: s.math || '', image: s.image || '', scene: s.scene || '',
+  let steps = (q.steps?.length ? q.steps : [{}]).map(s => ({ text: s.text || '', math: s.math || '', image: s.image || '', scene: s.scene || '',
     params: typeof s.params === 'string' ? s.params : paramsText(s.params) }));
   let scenes = [];
 
@@ -111,12 +112,12 @@ function editorInner(app, id, kind, init, restart) {
 
     <div class="card form">
       <div class="two">
-        <label>${K.groupLabel} <small>พิมพ์ชื่อใหม่ = สร้าง${K.groupLabel}ใหม่</small>
-          <input id="f-folder" list="folder-list" placeholder="${K.groupPh}"></label>
+        ${K.bank ? '<div><div class="lbl">แฟ้ม</div><div id="f-folders"></div></div>' : `<label>${K.groupLabel} <small>พิมพ์ชื่อใหม่ = สร้าง${K.groupLabel}ใหม่</small>
+          <input id="f-folder" list="folder-list" placeholder="${K.groupPh}"></label>`}
         <label>ชื่อไฟล์ <small>${id ? 'เปลี่ยนไม่ได้' : 'a-z 0-9 - (เว้นว่าง = ตั้งให้)'}</small>
           <input id="f-id" class="mono" placeholder="${K.idPh}" ${id ? 'disabled' : ''}></label>
       </div>
-      <datalist id="folder-list">${Object.keys(K.groups()).map(f => `<option value="${esc(f)}">`).join('')}</datalist>
+      ${K.bank ? '' : `<datalist id="folder-list">${Object.keys(K.groups()).map(f => `<option value="${esc(f)}">`).join('')}</datalist>`}
       <label>${K.titleLabel} <input id="f-title" placeholder="${K.titlePh}"></label>
       <label>${K.bodyLabel} <small>${K.bodyHint}</small>
         <textarea id="f-question" rows="3"></textarea></label>
@@ -126,23 +127,29 @@ function editorInner(app, id, kind, init, restart) {
         <button class="pick" type="button">＋ เพิ่มรูป</button>
         <input type="file" accept="image/*" multiple hidden>
       </div>
+      ${K.bank ? '<div class="lbl" style="margin-top:14px">แท็ก <small>ใช้ค้นหาและกรองในคลังโจทย์</small></div><div id="f-tags"></div>' : ''}
     </div>
 
     <h2>${K.stepsTitle}</h2>
     <p class="muted">แต่ละสไลด์มี: คำอธิบาย · สมการ · รูป และ/หรือ ภาพเคลื่อนไหว (🎨 ตัวช่วย หรือ 🧩 เขียนโค้ดในเว็บ)</p>
     <div id="steps"></div>
-    <button id="add-step">＋ เพิ่มสไลด์</button>
+    <div class="row-btns add-row"><button id="add-step">＋ เพิ่มสไลด์</button>
+      ${Object.keys(allDecks()).length ? `<select id="add-deck" aria-label="เพิ่มสไลด์จากชุดสไลด์"><option value="">🎞 ใส่ทั้งชุดสไลด์…</option>${Object.entries(allDecks()).map(([n, d]) => `<option value="${esc(n)}">${esc(n)}${d.title && d.title !== n ? ' · ' + esc(d.title) : ''} (${d.steps?.length || 0} หน้า)</option>`).join('')}</select>` : ''}</div>
 
     <div class="actions sticky">
       <button id="preview-btn">👁 ดูตัวอย่างสไลด์</button>
       ${dev ? '<button id="save" class="primary">💾 บันทึกลงไฟล์</button>' : ''}
+      ${dev && K.bank ? '<button id="save-q" title="เก็บโจทย์เข้าคลังก่อน แล้วค่อยกลับมาใส่เฉลยทีหลัง">💾 บันทึกแบบไม่ใส่เฉลย</button>' : ''}
       <button id="draft-btn" class="${dev ? '' : 'primary'}" title="เก็บงานที่ยังไม่เสร็จไว้ในเบราว์เซอร์นี้">📝 บันทึกแบบร่าง</button>
       ${id && dev ? `<button id="del" class="danger">🗑 ลบ${K.noun}นี้</button>` : ''}
     </div>
     <div id="preview"></div>`;
 
   const $ = s => app.querySelector(s);
-  $('#f-folder').value = q[K.groupKey] || ''; $('#f-title').value = q.title || ''; $('#f-question').value = q[K.bodyKey] || '';
+  if (!K.bank) $('#f-folder').value = q[K.groupKey] || '';
+  const folders = K.bank && folderPicker($('#f-folders'), init ? init.folders || [init.group].filter(Boolean) : id ? foldersOf(id) : []);
+  const tags = K.bank && tagInput($('#f-tags'), q.tags || []);
+  $('#f-title').value = q.title || ''; $('#f-question').value = q[K.bodyKey] || '';
   if (id) $('#f-id').value = id; else if (init?.fileId) $('#f-id').value = init.fileId;
 
   // ---------- แบบร่าง ----------
@@ -152,7 +159,7 @@ function editorInner(app, id, kind, init, restart) {
   });
   if (init) bar.markLoaded();
   const snapshot = () => ({
-    group: $('#f-folder').value, fileId: id ? '' : $('#f-id').value, title: $('#f-title').value,
+    ...(K.bank ? { folders: folders.value, tags: tags.value } : { group: $('#f-folder').value }), fileId: id ? '' : $('#f-id').value, title: $('#f-title').value,
     body: $('#f-question').value, images: [...images], steps: steps.map(s => ({ ...s })),
   });
   $('#draft-btn').onclick = () => bar.save(id, $('#f-title').value.trim(), snapshot());
@@ -272,16 +279,24 @@ function editorInner(app, id, kind, init, restart) {
     stepsBox.lastElementChild.querySelector('textarea').focus();
   };
 
+  // ใส่ทุกหน้าของชุดสไลด์ (จากตัวช่วยสร้างฉาก) ต่อท้าย
+  if ($('#add-deck')) $('#add-deck').onchange = e => {
+    const d = allDecks()[e.target.value]; e.target.value = '';
+    if (!d) return;
+    if (steps.length === 1 && blank(steps[0])) steps = [];
+    steps.push(...d.steps.map(s => ({ text: s.text || '', math: s.math || '', image: s.image || '', scene: s.scene || '', params: paramsText(s.params) })));
+    renderSteps(); toast(`เพิ่ม ${d.steps.length} สไลด์แล้ว ✓`);
+  };
+
   // ---------- รวมข้อมูลจากฟอร์ม ----------
-  function build() {
-    const out = {
-      [K.groupKey]: $('#f-folder').value.trim(),
-      title: $('#f-title').value.trim(),
-    };
+  const blank = s => !s.text.trim() && !s.math.trim() && !s.image && !s.scene;
+  function build(noSolution = false) {
+    const out = { ...(K.bank ? {} : { [K.groupKey]: $('#f-folder').value.trim() }), title: $('#f-title').value.trim() };
+    if (K.bank && tags.value.length) out.tags = tags.value;
     const body = $('#f-question').value.trim();
     if (body || K.bodyRequired) out[K.bodyKey] = body;
     if (images.length) out.images = images;
-    out.steps = steps.map((s, k) => {
+    out.steps = noSolution ? [] : steps.map((s, k) => {
       const o = { text: s.text.trim() };
       if (s.math.trim()) o.math = s.math.trim();
       if (s.image) o.image = s.image;
@@ -290,8 +305,9 @@ function editorInner(app, id, kind, init, restart) {
       catch { throw new Error(`สไลด์ ${k + 1}: "ค่าที่ส่งให้ฉาก" เขียนไม่ถูก (ตัวอย่าง { a: 4 })`); }
       return o;
     });
-    if (!out[K.groupKey] || !out.title) throw new Error(`กรอก ${K.groupLabel} และ ${K.titleLabel} ให้ครบ`);
+    if (!out.title || (!K.bank && !out[K.groupKey])) throw new Error(`กรอก${K.bank ? '' : ` ${K.groupLabel} และ`} ${K.titleLabel} ให้ครบ`);
     if (K.bodyRequired && !body && !images.length) throw new Error('ใส่ข้อความโจทย์ หรือ รูปโจทย์ อย่างน้อยหนึ่งอย่าง');
+    if (K.bank && !noSolution && steps.every(blank)) throw new Error('ยังไม่ได้ใส่เฉลย — ถ้าจะเก็บโจทย์ไว้ก่อน กด "บันทึกแบบไม่ใส่เฉลย"');
     if (out.steps.some(s => !s.text && !s.math && !s.image && !s.scene)) throw new Error('มีสไลด์ที่ว่างอยู่ — ใส่เนื้อหาหรือลบสไลด์นั้น');
     return out;
   }
@@ -305,26 +321,38 @@ function editorInner(app, id, kind, init, restart) {
     } catch (e) { toast(e.message, 'err'); }
   };
 
-  if (dev) $('#save').onclick = async () => {
+  async function save(noSolution = false) {
     try {
-      const data = build();
+      const data = build(noSolution), filled = steps.filter(s => !blank(s)).length;
+      if (noSolution && filled && !(await ask(`มีสไลด์เฉลยอยู่ ${filled} สไลด์ — บันทึกแบบไม่ใส่เฉลยจะไม่เก็บสไลด์พวกนี้`, { ok: 'ทิ้งเฉลย แล้วบันทึก', danger: true }))) return;
       const fileId = id || $('#f-id').value.trim() || suggestId(data.title);
       if (!ID_RE.test(fileId)) throw new Error('ชื่อไฟล์ใช้ได้เฉพาะ a-z 0-9 และ -');
       if (!id && fileId in K.all()) throw new Error(`มีไฟล์ ${kind}/${fileId}.js อยู่แล้ว — เปลี่ยนชื่อไฟล์`);
       await api(`question?kind=${kind}&id=` + fileId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+      if (K.bank) {
+        const want = folders.value;
+        await updateBank(b => {
+          for (const n of want) if (!b.folders.some(f => f.name === n)) b.folders.push({ name: n, questions: [] });
+          for (const f of b.folders) { const i = f.questions.indexOf(fileId); if (want.includes(f.name) ? i < 0 : i >= 0) want.includes(f.name) ? f.questions.push(fileId) : f.questions.splice(i, 1); }
+        });
+      }
       await K.reload();
       bar.clear(); // บันทึกลงไฟล์แล้ว แบบร่างไม่จำเป็นอีก
-      toast(`บันทึกลง ${kind}/${fileId}.js แล้ว ✓`);
+      toast(noSolution ? 'เก็บโจทย์เข้าคลังแล้ว (ยังไม่มีเฉลย) ✓' : `บันทึกลง ${kind}/${fileId}.js แล้ว ✓`);
       if (!id) location.hash = K.edit + fileId;
+      else if (noSolution) { steps = [{ text: '', math: '', image: '', scene: '', params: '' }]; renderSteps(); }
     } catch (e) { toast(e.message, 'err'); }
-  };
+  }
+  if (dev) $('#save').onclick = () => save();
+  if ($('#save-q')) $('#save-q').onclick = () => save(true);
 
   if (id && dev) {
     $('#del').onclick = async () => {
       if (!(await ask(`ลบ${K.noun} "${q.title}" และรูปของ${K.noun}นี้ออกจากโปรเจกต์?`, { ok: '🗑 ลบ', danger: true }))) return;
-      const imgs = [...(q.images || []), ...q.steps.map(s => s.image).filter(Boolean)];
+      const imgs = [...(q.images || []), ...(q.steps || []).map(s => s.image).filter(Boolean)];
       try {
         await api(`question?kind=${kind}&id=` + id, { method: 'DELETE', body: JSON.stringify({ images: imgs }) });
+        if (K.bank) await updateBank(b => { b.stars = b.stars.filter(x => x !== id); for (const f of b.folders) f.questions = f.questions.filter(x => x !== id); });
         await K.reload(); toast('ลบแล้ว'); location.hash = K.list;
       } catch (e) { toast(e.message, 'err'); }
     };

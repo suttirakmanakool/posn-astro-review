@@ -53,7 +53,7 @@ const kindDir = q => (q.get('kind') === 'lessons' ? 'lessons' : 'questions');
 // <โฟลเดอร์>/index.json = รายชื่อไฟล์ .js (ยกเว้นที่ขึ้นต้นด้วย _)
 // GitHub Pages อ่านรายชื่อโฟลเดอร์เองไม่ได้ จึงต้องมีไฟล์นี้ (สร้างอัตโนมัติ)
 async function rebuildIndexes() {
-  for (const dir of ['questions', 'lessons', 'scenes']) {
+  for (const dir of ['questions', 'lessons', 'scenes', 'decks']) {
     await fsp.mkdir(abs(dir), { recursive: true });
     const names = (await fsp.readdir(abs(dir)))
       .filter(f => f.endsWith('.js') && !f.startsWith('_')).map(f => f.slice(0, -3)).sort();
@@ -78,7 +78,7 @@ fs.watch(ROOT, { recursive: true }, (_ev, f) => {
   clearTimeout(timers.get(f));
   timers.set(f, setTimeout(async () => {
     timers.delete(f);
-    if (/^(questions|lessons|scenes)\/[^/]+\.js$/.test(f)) await rebuildIndexes().catch(() => {});
+    if (/^(questions|lessons|scenes|decks)\/[^/]+\.js$/.test(f)) await rebuildIndexes().catch(() => {});
     for (const c of clients) c.write(`data: ${f}\n\n`);
   }, 120));
 });
@@ -109,7 +109,7 @@ async function api(req, res, url) {
     const id = q.get('id') || '', dir = kindDir(q);
     if (!ID_RE.test(id)) throw new HttpError(400, 'ชื่อไฟล์ใช้ได้เฉพาะ a-z 0-9 และ - (ขึ้นต้นด้วยตัวอักษรหรือตัวเลข)');
     const data = JSON.parse(await readBody(req, 2e6));
-    const text = `// แก้ได้ทั้งในหน้าเว็บ (${dir === 'lessons' ? 'การสอน' : 'เฉลย'} → ✏️) และใน VS Code\n`
+    const text = `// แก้ได้ทั้งในหน้าเว็บ (${dir === 'lessons' ? 'การสอน' : 'โจทย์ → คลังโจทย์'} → ✏️) และใน VS Code\n`
       + `export default ${JSON.stringify(data, null, 2)};\n`;
     await fsp.writeFile(abs(`${dir}/${id}.js`), text);
     await rebuildIndexes();
@@ -122,6 +122,30 @@ async function api(req, res, url) {
     const { images = [] } = JSON.parse((await readBody(req, 1e5)) || '{}');
     await fsp.unlink(abs(`${dir}/${id}.js`)).catch(() => {});
     for (const img of images) if (/^(questions|lessons)\/images\/[^/\\]+$/.test(img)) await fsp.unlink(abs(img)).catch(() => {});
+    await rebuildIndexes();
+    return json(res, { ok: true });
+  }
+
+  // แฟ้มโจทย์ + ดาว (questions/folders.json)
+  if (m === 'POST' && p === '/api/folders') {
+    const b = JSON.parse(await readBody(req, 1e6)), strs = a => Array.isArray(a) && a.every(x => typeof x === 'string');
+    if (!Array.isArray(b.folders) || !strs(b.stars) || !b.folders.every(f => f && typeof f.name === 'string' && f.name.trim() && strs(f.questions))
+      || new Set(b.folders.map(f => f.name)).size !== b.folders.length) throw new HttpError(400, 'ข้อมูลแฟ้มไม่ถูกต้อง');
+    const out = { folders: b.folders.map(f => ({ name: f.name, ...(f.star ? { star: true } : {}), questions: [...new Set(f.questions)] })), stars: [...new Set(b.stars)] };
+    await fsp.writeFile(abs('questions/folders.json'), JSON.stringify(out, null, 2) + '\n');
+    return json(res, { ok: true });
+  }
+
+  // ชุดสไลด์ (decks/<ชื่อ>.js): { title, steps: [{ text, scene }] } · ?new=1 = ห้ามทับไฟล์เดิม
+  if (p === '/api/deck' && (m === 'POST' || m === 'DELETE')) {
+    const name = q.get('name') || '', file = abs(`decks/${name}.js`);
+    if (!SCENE_RE.test(name)) throw new HttpError(400, 'ชื่อชุดสไลด์ใช้ได้เฉพาะ A-Z a-z 0-9 _ (ขึ้นต้นด้วยตัวอักษร)');
+    if (m === 'DELETE') await fsp.unlink(file).catch(() => {});
+    else {
+      if (q.get('new') && await exists(file)) throw new HttpError(409, 'มีชุดสไลด์ชื่อนี้แล้ว — ตั้งชื่ออื่น');
+      const data = JSON.parse(await readBody(req, 1e6));
+      await fsp.writeFile(file, `// ชุดสไลด์ — แก้ในหน้าเว็บ (ฉากภาพเคลื่อนไหว → ชุดสไลด์ → 🎨)\nexport default ${JSON.stringify(data, null, 2)};\n`);
+    }
     await rebuildIndexes();
     return json(res, { ok: true });
   }

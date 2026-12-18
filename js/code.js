@@ -68,7 +68,7 @@ function page(app, rel, init, restart) {
 
   function render(code) {
     document.body.classList.add('wide');
-    const back = isScene ? ['#/scenes', 'ฉากทั้งหมด'] : dir === 'lessons' ? ['#/teach', 'การสอน'] : ['#/solutions', 'เฉลย'];
+    const back = isScene ? ['#/scenes', 'ฉากทั้งหมด'] : dir === 'lessons' ? ['#/teach', 'การสอน'] : ['#/bank', 'คลังโจทย์'];
     app.innerHTML = `
       <a href="${back[0]}" class="back">← ${back[1]}</a>
       <div class="page-head"><h1>🧩 ${isNew ? 'เขียนฉากใหม่' : esc(rel)}</h1>

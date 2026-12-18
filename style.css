@@ -67,7 +67,7 @@ details.folder summary small { color: var(--muted); font-weight: 400; margin-lef
 .btn.primary { background: #2b5fa8; border-color: #3a75c8; }
 .btn:hover { border-color: var(--accent); }
 .qlist li { display: flex; gap: 8px; }
-.qlist li > a:first-child { flex: 1; }
+.qlist li > a:not(.btn) { flex: 1; min-width: 0; }
 .btn.edit { display: flex; align-items: center; padding: 0 16px; border-radius: 12px; }
 h1 { margin: 4px 0 14px; font-size: 1.6rem; }
 h2 { margin: 36px 0 12px; font-size: 1.2rem; }
@@ -562,3 +562,51 @@ pre.hl .hl-line:hover { background: #2a2d2e; }
   .page-head:has(.g-find) { flex-direction: column; align-items: stretch; }
   .g-find { white-space: normal; width: 100%; }
 }
+
+/* ---------- คลังโจทย์ / แฟ้ม ---------- */
+#sidebar .sub { display: grid; gap: 4px; margin-left: 14px; border-left: 2px solid var(--line); padding-left: 6px; }
+#sidebar .sub[hidden] { display: none; }
+#sidebar .sub a { padding: 6px 10px; font-size: .95rem; }
+body.collapsed #sidebar .sub { margin-left: 0; padding-left: 0; border-left: 0; }
+.hub { grid-template-columns: 1fr 1fr; }
+button.star, .star-mark { opacity: 1; }
+.star { border: 0; background: none; padding: 0 6px; font-size: 1.4rem; line-height: 1; color: var(--muted); flex: none; }
+.star.on, .star-mark { color: var(--sun); }
+.folder .star { vertical-align: middle; }
+.folder-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.folder-tools > * { padding: 5px 14px; font-size: .95rem; }
+.tags i { font-style: normal; font-size: .8rem; color: var(--accent); background: #22305e; border-radius: 20px; padding: 1px 9px; margin-right: 4px; white-space: nowrap; }
+.badge { white-space: nowrap; } .badge.ok { color: var(--good); } .badge.no { color: var(--sun); }
+.in-f { display: block; }
+.bank-filter { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.bank-filter select { width: auto; max-width: 100%; margin: 0; } .bank-filter button.on { background: #22305e; border-color: var(--sun); color: var(--sun); }
+#k-n button { padding: 1px 10px; font-size: .9rem; }
+.chips-in { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; background: #11152b; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; margin-top: 4px; }
+.chips-in:focus-within { outline: 2px solid #3a75c8; }
+.chips-in.plain { background: none; border: 0; padding: 4px 0; }
+.chips-in input:not([type=range]) { flex: 1; min-width: 150px; width: auto; border: 0; background: none; margin: 0; padding: 2px 6px; outline: 0; }
+.chip { display: inline-flex; align-items: center; gap: 4px; background: #22305e; border-radius: 20px; padding: 1px 4px 1px 12px; font-size: .92rem; }
+.chip button { border: 0; background: none; padding: 2px 7px; font-size: .8rem; }
+.tag-sug { align-items: center; margin-top: 6px; padding: 0; }
+.add-row { justify-content: flex-start; } .add-row select { width: auto; margin: 0; max-width: 100%; }
+.inline-form { display: flex; gap: 8px; align-items: center; } .inline-form button { flex: none; }
+dialog.ask label { display: block; font-weight: 600; margin-bottom: 14px; }
+dialog.pick-dlg { width: min(640px, calc(100vw - 24px)); }
+dialog.pick-dlg[open] { display: flex; flex-direction: column; gap: 10px; max-height: 86vh; }
+.pick-list { overflow: auto; flex: 1; min-height: 120px; }
+dialog.ask .pick-row { display: flex; gap: 12px; align-items: flex-start; font-weight: 400; padding: 8px 6px; margin: 0; border-bottom: 1px solid var(--line); cursor: pointer; }
+.pick-row input:not([type=range]) { width: 18px; height: 18px; margin: 5px 0 0; flex: none; accent-color: var(--accent); }
+.pick-row small { display: block; color: var(--muted); }
+@media (max-width: 700px) {
+  .page-head { flex-wrap: wrap; } .hub { grid-template-columns: 1fr; }
+  .qlist a:not(.btn) { flex-wrap: wrap; padding: 12px; } .qlist li > button:not(.star, .qbtn) { padding: 4px 9px; }
+}
+/* ---------- หลายหน้า (ชุดสไลด์) ในตัวช่วยสร้างฉาก ---------- */
+.b-pages { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 10px; }
+.b-pages button { padding: 5px 12px; font-size: .92rem; }
+.b-pages .pg { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.b-pages .pg.on { background: #22305e; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.b-pages .sp { width: 1px; height: 24px; background: var(--line); margin: 0 4px; }
+dialog.present { width: min(1000px, calc(100vw - 24px), max(340px, calc((96vh - 330px) * 16 / 9))); max-width: none; max-height: 96vh; padding: 12px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 16px; }
+dialog.present::backdrop { background: rgba(5, 8, 20, .85); }
+dialog.present .pr-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }

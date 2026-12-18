@@ -1,5 +1,5 @@
 // หน้าทำโจทย์ (จับเวลา + ตอบ) · หน้าดูเฉลย · สไลด์นำเสนอ · ประเมินตัวเองหลังทำ
-import { allQuestions, store, isDev } from './data.js';
+import { allQuestions, foldersOf, hasSolution, store, isDev } from './data.js';
 import { esc, tex, renderMath, fmt } from './util.js';
 import { playScene, stopScene } from './scenes.js';
 import { AXES, radarSVG } from './radar.js';
@@ -8,16 +8,16 @@ const imagesHTML = imgs => imgs?.length
   ? `<div class="q-images">${imgs.map(src => `<a href="${esc(src)}" target="_blank"><img src="${esc(src)}" alt="รูปโจทย์" loading="lazy"></a>`).join('')}</div>`
   : '';
 
-const header = (q, back, backText) => `
+const header = (id, q, back, backText) => `
   <a href="${back}" class="back">← ${backText}</a>
-  <p class="crumb">📁 ${esc(q.folder)}</p>
+  <p class="crumb">${foldersOf(id).length ? `📁 ${esc(foldersOf(id).join(', '))}` : ''} ${(q.tags || []).map(t => `#${esc(t)}`).join(' ')}</p>
   <h1>${esc(q.title)}</h1>
   <div class="card question">${q.question ? `<div class="q-text">${esc(q.question)}</div>` : ''}${imagesHTML(q.images)}</div>`;
 
 // ---------- หน้าทำโจทย์ ----------
 export function practicePage(app, id) {
   const q = allQuestions()[id];
-  app.innerHTML = header(q, '#/folders', 'แฟ้มโจทย์') + `
+  app.innerHTML = header(id, q, '#/folders', 'แฟ้มโจทย์') + `
     <div class="timer"><span class="clock">⏱ <b id="clock">00:00</b></span>
       <button id="pause">⏸ พัก</button></div>
     <section>
@@ -25,7 +25,7 @@ export function practicePage(app, id) {
         <small>พิมพ์สมการใน $...$ เช่น $T^2 = a^3$ (บันทึกร่างอัตโนมัติ)</small></label>
       <textarea id="ans" rows="9" placeholder="เริ่มจาก... ใช้กฎ... แทนค่า..."></textarea>
       <div class="card preview" id="preview"></div>
-      <button id="submit" class="primary">✅ ส่งคำตอบ & ดูเฉลย</button>
+      <button id="submit" class="primary">✅ ส่งคำตอบ${hasSolution(q) ? ' & ดูเฉลย' : ''}</button>
     </section>
     <section id="after"></section>`;
   renderMath(app.querySelector('.question'));
@@ -49,23 +49,26 @@ export function practicePage(app, id) {
     const after = app.querySelector('#after');
     after.innerHTML = `<h2>🎬 เฉลยทีละขั้น</h2><div id="slides"></div>
                        <h2>🕸️ ประเมินตัวเอง</h2><div id="eval"></div>`;
-    extra.push(slideshow(after.querySelector('#slides'), q));
+    if (hasSolution(q)) extra.push(slideshow(after.querySelector('#slides'), q)); else after.querySelector('#slides').innerHTML = noSolution(id);
     selfEvaluation(after.querySelector('#eval'), id, () => ({ seconds, answer: ans.value }));
     after.scrollIntoView({ behavior: 'smooth' });
   };
   return () => { clearInterval(iv); extra.forEach(f => f()); };
 }
 
+const noSolution = id => `<p class="card">⬜ ข้อนี้ยังไม่มีเฉลย${isDev() ? ` — <a href="#/edit/${encodeURIComponent(id)}">เพิ่มเฉลย</a>` : ''}</p>`;
+
 // ---------- หน้าดูเฉลยอย่างเดียว ----------
 export function solutionPage(app, id) {
   const q = allQuestions()[id];
-  app.innerHTML = header(q, '#/solutions', 'เฉลยทั้งหมด') + `
+  app.innerHTML = header(id, q, '#/bank', 'คลังโจทย์') + `
     <div class="row-links">
       <a href="#/q/${encodeURIComponent(id)}">📝 ลองทำข้อนี้</a>
       ${isDev() ? `<a href="#/edit/${encodeURIComponent(id)}">✏️ แก้ไขโจทย์/เฉลย</a>` : ''}
     </div>
     <div id="slides"></div>`;
   renderMath(app.querySelector('.question'));
+  if (!hasSolution(q)) { app.querySelector('#slides').innerHTML = noSolution(id); return; }
   return slideshow(app.querySelector('#slides'), q);
 }
 

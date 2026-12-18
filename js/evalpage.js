@@ -1,5 +1,5 @@
 // หน้าประเมินภาพรวม: ใยแมงมุมเฉลี่ยทั้งหมด + รายแฟ้ม + ประวัติการทำ
-import { allQuestions, store } from './data.js';
+import { allQuestions, foldersOf, store } from './data.js';
 import { esc, fmt } from './util.js';
 import { AXES, radarSVG } from './radar.js';
 
@@ -24,7 +24,7 @@ export function evalPage(app) {
   const overall = avgScores(Object.values(latest));
   const weakest = overall.indexOf(Math.min(...overall));
   const byFolder = {};
-  for (const [id, s] of Object.entries(latest)) (byFolder[qs[id].folder] ??= []).push(s);
+  for (const [id, s] of Object.entries(latest)) for (const f of foldersOf(id).length ? foldersOf(id) : ['ยังไม่อยู่ในแฟ้ม']) (byFolder[f] ??= []).push(s);
   history.sort((x, y) => y.a.date.localeCompare(x.a.date));
 
   app.innerHTML = `

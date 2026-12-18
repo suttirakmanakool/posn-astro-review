@@ -17,7 +17,7 @@
     (function () {
       var v = '?v=' + Date.now(), map = {};
       ['app', 'data', 'util', 'scenes', 'anim', 'anim3d', 'guidemore', 'practice', 'radar', 'editor', 'evalpage',
-       'builder', 'blocks', 'guide', 'highlight', 'lessons', 'drafts', 'codeedit', 'code', 'palette', 'completions'].forEach(function (n) { map['./js/' + n + '.js'] = './js/' + n + '.js' + v; });
+       'bank', 'builder', 'blocks', 'guide', 'highlight', 'lessons', 'drafts', 'codeedit', 'code', 'palette', 'completions'].forEach(function (n) { map['./js/' + n + '.js'] = './js/' + n + '.js' + v; });
       map['./scenes/_orbit.js'] = './scenes/_orbit.js' + v;
       var im = document.createElement('script');
       im.type = 'importmap';
@@ -42,7 +42,11 @@
     <nav>
       <a href="#/"          data-nav="home"      title="หน้าแรก"><span class="ic">🏠</span><span class="tx">หน้าแรก</span></a>
       <a href="#/folders"   data-nav="folders"   title="แฟ้มโจทย์"><span class="ic">📁</span><span class="tx">แฟ้มโจทย์</span></a>
-      <a href="#/solutions" data-nav="solutions" title="เฉลย"><span class="ic">🎬</span><span class="tx">เฉลย</span></a>
+      <a href="#/questions" data-nav="questions" title="โจทย์"><span class="ic">❓</span><span class="tx">โจทย์</span></a>
+      <div class="sub" data-of="questions" hidden>
+        <a href="#/add"  data-sub="add"  title="เพิ่มโจทย์"><span class="ic">➕</span><span class="tx">เพิ่มโจทย์</span></a>
+        <a href="#/bank" data-sub="bank" title="คลังโจทย์"><span class="ic">🗃️</span><span class="tx">คลังโจทย์</span></a>
+      </div>
       <a href="#/teach"     data-nav="teach"     title="การสอน"><span class="ic">🧑‍🏫</span><span class="tx">การสอน</span></a>
       <a href="#/eval"      data-nav="eval"      title="ประเมิน"><span class="ic">🕸️</span><span class="tx">ประเมิน</span></a>
       <a href="#/drafts"    data-nav="drafts"    title="แบบร่าง / เขียนโค้ด"><span class="ic">📝</span><span class="tx">แบบร่าง / เขียนโค้ด</span></a>

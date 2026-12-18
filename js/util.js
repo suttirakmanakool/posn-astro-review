@@ -30,6 +30,22 @@ export function ask(msg, { ok = 'ตกลง', cancel = 'ยกเลิก', d
   });
 }
 
+/** กล่องถามข้อความ → คืนข้อความ หรือ null ถ้ายกเลิก */
+export function askText(msg, { value = '', placeholder = '', ok = 'ตกลง' } = {}) {
+  return new Promise(done => {
+    const d = document.createElement('dialog');
+    d.className = 'ask';
+    d.innerHTML = '<form method="dialog"><label><span></span><input autocomplete="off"></label><div class="row-btns"><button type="button">ยกเลิก</button><button class="primary"></button></div></form>';
+    const inp = d.querySelector('input'), [no, yes] = d.querySelectorAll('button');
+    d.querySelector('span').textContent = msg; inp.value = value; inp.placeholder = placeholder; yes.textContent = ok;
+    let out = null;
+    d.querySelector('form').onsubmit = () => { out = inp.value; };
+    no.onclick = () => d.close();
+    d.onclose = () => { d.remove(); done(out); };
+    document.body.appendChild(d); d.showModal(); inp.focus(); inp.select();
+  });
+}
+
 export function toast(msg, kind = 'ok') {
   const t = document.createElement('div');
   t.className = 'toast ' + kind; t.textContent = msg;

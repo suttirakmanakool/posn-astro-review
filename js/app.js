@@ -1,12 +1,12 @@
 // ตัวควบคุมหลัก: แถบเมนู + เปลี่ยนหน้าตาม #ลิงก์ + รีโหลดอัตโนมัติตอนพัฒนา
-import { init, loadQuestions, loadLessons, allQuestions, allLessons, topics, folders, store, isDev } from './data.js';
+import { init, loadQuestions, loadLessons, loadDecks, reloadBank, allQuestions, allLessons, allDecks, topics, folderList, hasSolution, store, isDev } from './data.js';
 import { teachPage, lessonPage } from './lessons.js';
-import { esc, fmt } from './util.js';
 import { bumpScenes } from './scenes.js';
 import { practicePage, solutionPage } from './practice.js';
 import { editorPage } from './editor.js';
 import { evalPage } from './evalpage.js';
-import { scenesPage, builderPage } from './builder.js';
+import { scenesPage, builderPage, deckPage } from './builder.js';
+import { questionsHub, bankPage, foldersPage, folderEditPage } from './bank.js';
 import { guidePage } from './guide.js';
 import { codePage } from './code.js';
 import { draftsPage } from './drafts.js';
@@ -28,15 +28,20 @@ const has = id => id in allQuestions();
 // หน้าสร้าง/แก้ไข เปิดได้ทุกที่ (รวมมือถือ) — ไม่มี server = บันทึกได้แค่แบบร่าง
 const ROUTES = [
   [/^#?\/?$/,         () => homePage(),                     'home'],
-  [/^#\/folders$/,    () => foldersPage(),                  'folders'],
+  [/^#\/folders$/,    () => foldersPage(app),               'folders'],
+  [/^#\/folder\/(.+)$/, name => folderEditPage(app, name), 'folders'],
+  [/^#\/questions$/,  () => questionsHub(app),              'questions'],
+  [/^#\/bank$/,       () => bankPage(app),                  'questions', 'bank'],
   [/^#\/q\/(.+)$/,    id => has(id) ? practicePage(app, id) : notFound(), 'folders'],
-  [/^#\/solutions$/,  () => solutionsPage(),                'solutions'],
-  [/^#\/sol\/(.+)$/,  id => has(id) ? solutionPage(app, id) : notFound(), 'solutions'],
-  [/^#\/add$/,        () => editorPage(app),                'solutions'],
-  [/^#\/edit\/(.+)$/, id => has(id) ? editorPage(app, id) : notFound(), 'solutions'],
-  [/^#\/scenes$/,     () => scenesPage(app),                'solutions'],
-  [/^#\/scene\/new$/, () => builderPage(app),               'solutions'],
-  [/^#\/scene\/(.+)$/, name => builderPage(app, name),      'solutions'],
+  [/^#\/solutions$/,  () => bankPage(app),                  'questions', 'bank'], // ลิงก์เก่า
+  [/^#\/sol\/(.+)$/,  id => has(id) ? solutionPage(app, id) : notFound(), 'questions', 'bank'],
+  [/^#\/add$/,        () => editorPage(app),                'questions', 'add'],
+  [/^#\/edit\/(.+)$/, id => has(id) ? editorPage(app, id) : notFound(), 'questions', 'bank'],
+  [/^#\/scenes$/,     () => scenesPage(app),                'questions'],
+  [/^#\/deck\/(.+)$/, name => name in allDecks() ? deckPage(app, name) : notFound(), 'questions'],
+  [/^#\/deck-edit\/(.+)$/, name => name in allDecks() ? builderPage(app, name, true) : notFound(), 'questions'],
+  [/^#\/scene\/new$/, () => builderPage(app),               'questions'],
+  [/^#\/scene\/(.+)$/, name => builderPage(app, name),      'questions'],
   [/^#\/code\/new$/,  () => codePage(app),                  'drafts'],
   [/^#\/code\/(.+)$/, rel => codePage(app, rel),            'drafts'],
   [/^#\/teach$/,      () => teachPage(app),                 'teach'],
@@ -52,10 +57,11 @@ let cleanup = () => {};
 function route({ keepScroll = false } = {}) {
   cleanup();
   const y = scrollY;
-  for (const [re, page, nav] of ROUTES) {
+  for (const [re, page, nav, sub] of ROUTES) {
     const m = location.hash.match(re);
     if (!m) continue;
-    document.querySelectorAll('#sidebar nav a').forEach(a => a.classList.toggle('active', a.dataset.nav === nav));
+    document.querySelectorAll('#sidebar nav a').forEach(a => a.classList.toggle('active', a.dataset.nav ? a.dataset.nav === nav : a.dataset.sub === sub));
+    document.querySelectorAll('#sidebar .sub').forEach(d => { d.hidden = d.dataset.of !== nav; });
     cleanup = page(m[1] && decodeURIComponent(m[1])) || (() => {});
     window.scrollTo(0, keepScroll ? y : 0);
     return;
@@ -85,6 +91,10 @@ function liveReload() {
       await (file.startsWith('lessons/') ? loadLessons() : loadQuestions());
       // ไม่รีเฟรชหน้าที่กำลังพิมพ์อยู่ (ทำโจทย์ / แก้ไข)
       if (!/^#\/(q|edit|add|scene|code|lesson-add|lesson-edit)\b/.test(location.hash)) route({ keepScroll: true });
+    } else if (file === 'questions/folders.json') {
+      if (await reloadBank() && /^#\/(folders|bank|solutions|questions)?$/.test(location.hash)) route({ keepScroll: true });
+    } else if (/^decks\/[^/]+\.js$/.test(file)) {
+      await loadDecks();
     } else if (file.endsWith('.css')) {
       document.querySelectorAll('link[rel=stylesheet][href^="style"]').forEach(l => l.href = 'style.css?v=' + Date.now());
     } else if (file.startsWith('js/') || file === 'index.html') {
@@ -95,12 +105,12 @@ function liveReload() {
 
 // ---------- หน้าแรก: หมวดหมู่ ----------
 function homePage() {
-  const qs = allQuestions(), nFolders = Object.keys(folders()).length;
+  const qs = allQuestions(), nQ = Object.keys(qs).length, nSol = Object.values(qs).filter(hasSolution).length;
   const nAttempts = Object.keys(qs).reduce((n, id) => n + store.attempts(id).length, 0);
   const cards = [
-    ['#/folders', '📁', 'แฟ้มโจทย์', `${nFolders} แฟ้ม · ${Object.keys(qs).length} ข้อ`, 'ฝึกทำพร้อมจับเวลา พิมพ์วิธีทำได้'],
-    ['#/solutions', '🎬', 'เฉลย', 'สไลด์นำเสนอทีละขั้น',
-      isDev() ? 'ดูเฉลย · เพิ่ม/แก้ไขโจทย์และเฉลย' : 'พร้อมภาพเคลื่อนไหวประกอบ'],
+    ['#/folders', '📁', 'แฟ้มโจทย์', `${folderList().length} แฟ้ม`, 'ฝึกทำพร้อมจับเวลา พิมพ์วิธีทำได้'],
+    ['#/questions', '❓', 'โจทย์', `${nQ} ข้อ · มีเฉลย ${nSol}`,
+      'เพิ่มโจทย์ · คลังโจทย์ ค้นหาด้วยแท็ก ดูเฉลยเป็นสไลด์'],
     ['#/teach', '🧑‍🏫', 'การสอน', `${Object.keys(topics()).length} หัวข้อ · ${Object.keys(allLessons()).length} บท`,
       isDev() ? 'สไลด์เนื้อหา · เพิ่ม/แก้ไขบทเรียน' : 'เนื้อหาแบบสไลด์ทีละขั้น'],
     ['#/eval', '🕸️', 'ประเมิน', `ทำไปแล้ว ${nAttempts} ครั้ง`, 'กราฟใยแมงมุมจุดแข็ง–จุดอ่อน'],
@@ -118,40 +128,4 @@ function homePage() {
         <small>${desc}</small>
       </a>`).join('')}
     </div>`;
-}
-
-// ---------- รายการแบบจัดตามแฟ้ม (ใช้ทั้งแฟ้มโจทย์และเฉลย) ----------
-function folderList(title, intro, linkFor, extraFor, { toolbar = '', actionFor = () => '' } = {}) {
-  const fs = folders();
-  app.innerHTML = `<div class="page-head"><h1>${title}</h1>${toolbar}</div><p class="muted">${intro}</p>` + (Object.keys(fs).length
-    ? Object.entries(fs).map(([folder, items]) => `
-      <details class="folder" open>
-        <summary>📁 ${esc(folder)} <small>${items.length} ข้อ</small></summary>
-        <ul class="qlist">${items.map(([id, q]) => `
-          <li><a href="${linkFor(id)}"><span>${q.images?.length ? '🖼️ ' : ''}${esc(q.title)}</span><small>${extraFor(id, q)}</small></a>${actionFor(id)}</li>`).join('')}
-        </ul>
-      </details>`).join('')
-    : `<p class="card">ยังไม่มีโจทย์ ${isDev() ? '— <a href="#/add">เพิ่มโจทย์แรก</a>' : ''}</p>`);
-}
-
-function foldersPage() {
-  folderList('📁 แฟ้มโจทย์', 'กดเลือกข้อเพื่อเริ่มทำ เวลาจะเริ่มจับทันที',
-    id => `#/q/${encodeURIComponent(id)}`,
-    id => {
-      const at = store.attempts(id), last = at.at(-1);
-      return at.length ? `ทำแล้ว ${at.length} ครั้ง · ล่าสุด ${fmt(last.seconds)}` : 'ยังไม่ทำ';
-    });
-}
-
-// เฉลย + เพิ่ม/แก้ไขโจทย์ (ปุ่มแก้ไขขึ้นเฉพาะโหมดนักพัฒนา)
-function solutionsPage() {
-  const dev = isDev();
-  folderList('🎬 เฉลย', 'ดูวิธีทำทีละขั้นได้ทันที โดยไม่ต้องทำโจทย์ก่อน'
-      + (dev ? ' · กด ✏️ เพื่อแก้ไขโจทย์และเฉลย' : ''),
-    id => `#/sol/${encodeURIComponent(id)}`,
-    (id, q) => `${q.steps?.length || 0} สไลด์`,
-    dev ? {
-      toolbar: '<span class="row-btns"><a href="#/scenes" class="btn">🎨 ฉากภาพเคลื่อนไหว</a><a href="#/add" class="btn primary">＋ เพิ่มโจทย์</a></span>',
-      actionFor: id => `<a href="#/edit/${encodeURIComponent(id)}" class="btn edit" title="แก้ไขโจทย์และเฉลย">✏️</a>`,
-    } : {});
 }
