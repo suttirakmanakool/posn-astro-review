@@ -1,6 +1,6 @@
-// 👤 บัญชี · 🏫 ห้องเรียนของฉัน · 🛡️ จัดการผู้ใช้ (แอดมิน) — ข้อมูลทั้งหมดผ่าน cloud.js
-import { me, isStaff, ROLES, CODE, explain, loadCloud, loadProfile, login, logout, sync, guestCount, takeGuest, findRoom, joinRoom, leaveRoom, rename, myRooms, makeRoom, members, removeMember, deleteRoom, studentData, listUsers, setRole, deleteMe } from './cloud.js';
-import { allQuestions } from './data.js';
+// 🔐 หน้าเข้าสู่ระบบ · 👤 บัญชี · 🏫 ห้องเรียนของฉัน · 🛡️ จัดการผู้ใช้ (แอดมิน) — ข้อมูลทั้งหมดผ่าน cloud.js
+import { me, isStaff, viewRole, ROLES, CODE, explain, loadCloud, loadProfile, connect, useLocal, examOn, login, logout, sync, checkGuest, takeGuest, allRooms, getUser, findRoom, joinRoom, leaveRoom, rename, myRooms, makeRoom, members, removeMember, deleteRoom, studentData, listUsers, setRole, deleteMe } from './cloud.js';
+import { allQuestions, hasServer } from './data.js';
 import { esc, renderMath, toast, ask, fmt } from './util.js';
 import { AXES, radarSVG } from './radar.js';
 
@@ -12,15 +12,38 @@ const loading = '<p class="muted">กำลังโหลด...</p>';
 const oops = e => `<p class="card warn">${esc(explain(e))}</p>`;
 /** กดปุ่มแล้วทำงานทีละครั้ง · ผิดพลาดแจ้งเป็นข้อความ */
 const act = (btn, fn) => { if (btn) btn.onclick = async () => { if (btn.disabled) return; btn.disabled = true; try { await fn(); } catch (e) { console.error(e); const m = explain(e); if (m) toast(m, 'err'); } finally { btn.disabled = false; } }; };
-const SEES = 'ครูของห้องจะเห็น: ชื่อ ข้อที่ทำ วันเวลา คำตอบ คำใบ้ที่ใช้ คะแนนที่ประเมินตัวเอง และผลสอบ (รวมที่ทำก่อนเข้าห้อง)\nครูไม่เห็น: อีเมล และโน้ตใน Goal';
+const SEES = 'ครูของห้องจะเห็น: ชื่อ ข้อที่ทำ วันเวลา คำตอบ คำใบ้ที่ใช้ คะแนนที่ประเมินตัวเอง และผลสอบ (รวมที่ทำก่อนเข้าห้อง)\nแอดมินของเว็บเห็นเหมือนครู และเห็นอีเมลด้วย\nไม่มีใครเห็น: โน้ตใน Goal และแบบร่างของคุณ';
 
 /** ต้อง login ก่อน → แสดงการ์ดแทนหน้า แล้วคืน true */
 function gate(app, title) {
-  if (me.user && me.role) return false;
-  app.innerHTML = `<h1>${title}</h1>${me.busy || (me.user && !me.error) ? loading
+  if (me.user && me.role && me.online) return false;
+  app.innerHTML = `<h1>${title}</h1>${me.busy ? loading
     : me.error ? `<p class="card warn">${esc(me.error)}</p><button id="again">🔄 ลองใหม่</button>`
     : '<div class="card"><p>ต้องเข้าสู่ระบบก่อน ครูจึงจะรู้ว่าใครเป็นใคร</p><a class="btn primary" href="#/account">👤 เข้าสู่ระบบด้วย Gmail</a></div>'}`;
-  const b = app.querySelector('#again'); if (b) b.onclick = () => (me.user ? loadProfile() : location.reload());
+  const b = app.querySelector('#again'); if (b) b.onclick = connect;
+  return true;
+}
+
+// ---------- 🔐 ก่อนเข้าเว็บ ----------
+/** ยังเข้าเว็บไม่ได้ → แสดงหน้านี้แทน แล้วคืน true */
+export function gatePage(app) {
+  if (me.local) return false;
+  const logo = '<p class="gate-logo">🔭 ทวน สอวน. ดาราศาสตร์</p>';
+  if (!me.user) {
+    if (me.busy && !me.error) { app.innerHTML = logo + loading; return true; }
+    app.innerHTML = logo + '<div id="gate"></div>'; loginPage(app.querySelector('#gate')); return true;
+  }
+  if (me.guest) {
+    const g = me.guest, what = [g.tries && `ผลการทำโจทย์ ${g.tries} ครั้ง`, g.drafts && `แบบร่าง ${g.drafts} ชิ้น`, g.notes && `โน้ต Goal ${g.notes} ใบ`].filter(Boolean).join(' · ') || 'ผลสอบ';
+    app.innerHTML = `${logo}<h1>พบข้อมูลเดิมในเครื่องนี้</h1><div class="card one-card"><div><b>${what}</b><p class="muted">ทำไว้ก่อนเข้าสู่ระบบ — เป็นของ ${esc(me.user.email)} ไหม?</p></div><span class="row-btns"><button id="g-yes" class="primary">ใช่ เอาเข้าบัญชีนี้</button><button id="g-no">ไม่ใช่ของฉัน</button></span></div><p class="muted">ถ้ายังไม่แน่ใจ เลือก "ไม่ใช่" ก่อนได้ ข้อมูลไม่ถูกลบ และเรียกคืนได้ที่หน้าบัญชี</p>`;
+    act(app.querySelector('#g-yes'), async () => { await takeGuest(true); toast('เอาเข้าบัญชีแล้ว ✓'); });
+    act(app.querySelector('#g-no'), () => takeGuest(false));
+    return true;
+  }
+  if (me.role) return false;
+  app.innerHTML = logo + (me.error ? `<div class="card warn"><b>เข้าสู่ระบบแล้ว แต่โหลดข้อมูลผู้ใช้ไม่ได้</b><p>${esc(me.error)}</p></div><div class="row-btns add-row" style="margin-top:14px"><button id="again" class="primary">🔄 ลองใหม่</button><button id="g-out">🚪 ออกจากระบบ</button>${hasServer() ? '<button id="g-local">💻 ใช้แบบไม่เข้าสู่ระบบ</button>' : ''}</div>` : loading);
+  act(app.querySelector('#again'), connect); act(app.querySelector('#g-out'), logout);
+  act(app.querySelector('#g-local'), async () => { await logout(); useLocal(); });
   return true;
 }
 
@@ -28,30 +51,28 @@ function gate(app, title) {
 export function accountPage(app) {
   if (!me.user && me.busy) { app.innerHTML = `<h1>👤 บัญชีของฉัน</h1>${loading}`; return; }
   if (!me.user) return loginPage(app);
-  const g = guestCount();
+  const need = fn => async () => { if (!me.online) throw new Error(me.busy ? 'กำลังต่อ Firebase รอสักครู่' : 'ต่อ Firebase ไม่ได้ — กดลองใหม่ก่อน'); return fn(); };
   app.innerHTML = `<h1>👤 บัญชีของฉัน</h1>
     ${me.error ? `<p class="card warn">${esc(me.error)}</p><button id="again">🔄 ลองใหม่</button>` : !me.role ? loading : ''}
-    ${g ? `<div class="card one-card"><div><b>พบผลการทำ ${g} ครั้งในเครื่องนี้</b><p class="muted">ทำไว้ก่อนเข้าสู่ระบบ — เป็นของคุณไหม?</p></div><span class="row-btns"><button id="g-yes" class="primary">ใช่ เอาเข้าบัญชีนี้</button><button id="g-no">ไม่ใช่ของฉัน</button></span></div>` : ''}
     <div class="card form"><p><span class="role">${ROLES[me.role] || '…'}</span> <span class="muted">${esc(me.user.email)}</span></p>
       <label>ชื่อที่ครูเห็น <small>เช่น ชื่อจริง ชั้น เลขที่</small><input id="a-name" maxlength="80" value="${esc(me.name)}"></label>
       <div class="row-btns add-row"><button id="a-save" class="primary" ${me.role ? '' : 'disabled'}>💾 บันทึกชื่อ</button></div></div>
-    <div class="card" style="margin-top:14px"><p id="a-sync" role="status"></p><div class="row-btns add-row"><button id="a-now">🔄 ซิงก์ตอนนี้</button>${me.role === 'admin' ? '<a class="btn" href="#/admin">🛡️ จัดการผู้ใช้</a>' : ''}<button id="a-out">🚪 ออกจากระบบ</button></div>
-      <p class="muted">ผลการทำโจทย์ ผลสอบ และปฏิทินตามไปทุกเครื่องที่ใช้บัญชีนี้ · โน้ตใน Goal และร่างคำตอบอยู่เฉพาะในเครื่อง<br>ใช้เครื่องส่วนรวม? อย่าลืมออกจากระบบ</p></div>
-    <details class="card" style="margin-top:14px"><summary>ลบบัญชีและข้อมูลบนคลาวด์</summary><p class="muted">ลบชื่อ อีเมล ผลการทำโจทย์ และการเข้าห้องทั้งหมดออกจากฐานข้อมูล${isStaff() ? ' รวมถึงห้องเรียนที่คุณสร้าง' : ''}</p><button id="a-del" class="danger">🗑 ลบบัญชีของฉัน</button></details>`;
+    <div class="card" style="margin-top:14px"><p id="a-sync" role="status"></p><div class="row-btns add-row"><button id="a-now">🔄 ซิงก์ตอนนี้</button>${viewRole() === 'admin' ? '<a class="btn" href="#/admin">🛡️ จัดการผู้ใช้</a>' : ''}<button id="a-old">📦 หาข้อมูลเดิมในเครื่องนี้</button><button id="a-out">🚪 ออกจากระบบ</button></div>
+      <p class="muted">ผลการทำโจทย์ ผลสอบ และปฏิทินตามไปทุกเครื่องที่ใช้บัญชีนี้ · แบบร่าง โน้ตใน Goal และดาว เห็นเฉพาะบัญชีนี้ แต่อยู่ในเครื่องที่ทำไว้ (ย้ายเครื่องด้วยปุ่มส่งออก/สำรอง)<br>ใช้เครื่องส่วนรวม? อย่าลืมออกจากระบบ</p></div>
+    <details class="card" style="margin-top:14px"><summary>ลบบัญชีและข้อมูลบนคลาวด์</summary><p class="muted">ลบชื่อ อีเมล ผลการทำโจทย์ และการเข้าห้องทั้งหมดออกจากฐานข้อมูล รวมถึงแบบร่างและโน้ตของบัญชีนี้ในเครื่องนี้${isStaff() ? ' รวมถึงห้องเรียนที่คุณสร้าง' : ''}</p><button id="a-del" class="danger">🗑 ลบบัญชีของฉัน</button></details>`;
   const $ = s => app.querySelector(s);
   const status = () => { const e = $('#a-sync'); if (e) e.textContent = me.syncError ? '⚠ ยังไม่ได้ซิงก์: ' + me.syncError : me.synced ? `☁️ ซิงก์แล้ว ${when(me.synced)}` : '☁️ กำลังซิงก์...'; };
   status(); window.addEventListener('cloud-sync', status);
-  if ($('#again')) $('#again').onclick = loadProfile;
-  act($('#g-yes'), async () => { takeGuest(true); toast('เอาเข้าบัญชีแล้ว ✓'); accountRefresh(); });
-  act($('#g-no'), async () => { takeGuest(false); accountRefresh(); });
-  act($('#a-save'), async () => { const n = $('#a-name').value.trim(); if (!n) { toast('ใส่ชื่อก่อน', 'err'); return; } await rename(n); toast('บันทึกชื่อแล้ว ✓'); accountRefresh(); });
-  act($('#a-now'), async () => { await sync(); status(); });
-  act($('#a-out'), async () => {
+  if ($('#again')) $('#again').onclick = connect;
+  act($('#a-old'), async () => { await checkGuest(true); if (me.guest) accountRefresh(); else toast('ไม่มีข้อมูลเดิมในเครื่องนี้', 'info'); });
+  act($('#a-save'), need(async () => { const n = $('#a-name').value.trim(); if (!n) { toast('ใส่ชื่อก่อน', 'err'); return; } await rename(n); toast('บันทึกชื่อแล้ว ✓'); accountRefresh(); }));
+  act($('#a-now'), need(async () => { await sync(); status(); }));
+  act($('#a-out'), need(async () => {
     await sync();
-    const warn = me.syncError ? `ยังซิงก์ไม่สำเร็จ (${me.syncError})\nผลล่าสุดจะพักไว้ในเครื่องนี้ และกลับมาเมื่อเข้าบัญชีนี้ในเครื่องนี้อีกครั้ง\n\n` : '';
+    const warn = (examOn() ? 'กำลังสอบอยู่ — ออกแล้วเวลาสอบยังเดินต่อ\n\n' : '') + (me.syncError ? `ยังซิงก์ไม่สำเร็จ (${me.syncError})\nผลล่าสุดจะพักไว้ในเครื่องนี้ และกลับมาเมื่อเข้าบัญชีนี้ในเครื่องนี้อีกครั้ง\n\n` : '');
     if (await ask(warn + 'ออกจากระบบ? หน้าเว็บจะเลิกแสดงผลของบัญชีนี้ในเครื่องนี้', { ok: '🚪 ออกจากระบบ' })) { await logout(); toast('ออกจากระบบแล้ว'); }
-  });
-  act($('#a-del'), async () => { if (await ask('ลบบัญชีและข้อมูลบนคลาวด์ทั้งหมด? กู้คืนไม่ได้\nGoogle จะให้ยืนยันบัญชีอีกครั้ง', { ok: '🗑 ลบถาวร', danger: true })) { await deleteMe(); toast('ลบบัญชีแล้ว'); } });
+  }));
+  act($('#a-del'), need(async () => { if (await ask('ลบบัญชีและข้อมูลบนคลาวด์ทั้งหมด? กู้คืนไม่ได้\nGoogle จะให้ยืนยันบัญชีอีกครั้ง', { ok: '🗑 ลบถาวร', danger: true })) { await deleteMe(); toast('ลบบัญชีแล้ว'); } }));
   return () => window.removeEventListener('cloud-sync', status);
 }
 const accountRefresh = () => window.dispatchEvent(new Event('cloud-user'));
@@ -60,10 +81,11 @@ function loginPage(app) {
   const inApp = /\bLine\/|FBAN|FBAV|Instagram/i.test(navigator.userAgent); // Google ไม่ให้ login ในเบราว์เซอร์ของแอปแชต
   app.innerHTML = `<h1>👤 เข้าสู่ระบบ</h1>
     ${inApp ? `<div class="card warn"><b>เปิดอยู่ในแอปแชต</b><p>Google ไม่อนุญาตให้ login จากในแอปนี้ — เปิดด้วย Chrome หรือ Safari ก่อน</p>${/\bLine\//i.test(navigator.userAgent) ? `<a class="btn primary" href="${location.pathname}?openExternalBrowser=1${location.hash}">เปิดในเบราว์เซอร์</a>` : '<p>กดเมนู ⋯ แล้วเลือก "เปิดในเบราว์เซอร์"</p>'}</div>` : ''}
-    <div class="card"><p><b>ไม่ login ก็ใช้เว็บได้ตามปกติ</b> แต่ถ้าเข้าสู่ระบบ:</p>
-      <ul><li>ผลการทำโจทย์ตามไปทุกเครื่อง</li><li>เข้าห้องเรียนของครูได้</li></ul>
+    <div class="card"><p><b>เข้าสู่ระบบเพื่อใช้งาน</b> — ครั้งแรกจะได้บัญชีนักเรียนทันที ถ้าเป็นครูให้แจ้งแอดมินเปลี่ยนประเภทให้</p>
       <button id="l-go" class="primary" disabled>กำลังเตรียม...</button> <p id="l-err" class="warn-text" role="alert" hidden></p>
-      <p class="muted">เราเก็บชื่อ อีเมล และผลการทำโจทย์ไว้ใน Firebase ของ Google (สิงคโปร์) แอดมินเห็นชื่อและอีเมล ครูเห็นผลก็ต่อเมื่อคุณเข้าห้องของครูคนนั้น ลบบัญชีเองได้ตลอดในหน้านี้ · อายุไม่ถึงเกณฑ์ที่ใช้บัญชี Google เองได้ ให้ผู้ปกครองอนุญาตก่อน</p></div>`;
+      <p class="muted">เราเก็บชื่อ อีเมล และผลการทำโจทย์ไว้ใน Firebase ของ Google (สิงคโปร์) แอดมินของเว็บเห็นข้อมูลเหล่านี้ ครูเห็นผล (ไม่เห็นอีเมล) ก็ต่อเมื่อคุณเข้าห้องของครูคนนั้น แบบร่างและโน้ตไม่มีใครเห็น ลบบัญชีเองได้ตลอดในหน้านี้ · อายุไม่ถึงเกณฑ์ที่ใช้บัญชี Google เองได้ ให้ผู้ปกครองอนุญาตก่อน</p></div>
+    ${hasServer() && !me.local ? '<p class="muted">เว็บนี้รันในคอมของคุณเอง: <button id="l-local">💻 ใช้แบบไม่เข้าสู่ระบบ</button> (แก้โจทย์ได้ แต่ไม่มีห้องเรียนและไม่ซิงก์ · ปุ่มนี้ไม่มีบนเว็บจริง)</p>' : ''}`;
+  const lc = app.querySelector('#l-local'); if (lc) lc.onclick = useLocal;
   const b = app.querySelector('#l-go'), err = app.querySelector('#l-err');
   const show = t => { err.textContent = t; err.hidden = !t; };
   // โหลด Firebase ให้เสร็จก่อนเปิดปุ่ม: ถ้าโหลดหลังกด เบราว์เซอร์จะบล็อกหน้าต่าง login
@@ -71,8 +93,7 @@ function loginPage(app) {
   const go = async () => {
     b.disabled = true; show('');
     try {
-      await login(); const c = sessionStorage.getItem('join');
-      if (c) { sessionStorage.removeItem('join'); location.hash = '#/join/' + c; }
+      await login();
     } catch (e) { console.error(e); show(explain(e)); }
     b.disabled = false;
   };
@@ -87,6 +108,7 @@ export function classroomPage(app) {
   app.innerHTML = `<h1>🏫 ห้องเรียนของฉัน</h1>
     ${isStaff() ? `<h2>🧑‍🏫 ห้องที่ฉันสอน</h2><div id="c-own">${loading}</div>
       <form id="c-new" class="card join-row"><label>สร้างห้องใหม่<input id="c-name" maxlength="80" placeholder="เช่น ดาราศาสตร์ ม.4 เทอม 2"></label><button class="primary">＋ สร้างห้อง</button></form>` : ''}
+    ${viewRole() === 'admin' ? `<h2>🛡️ ห้องของครูทุกคน</h2><div id="c-all">${loading}</div>` : ''}
     <h2>🎒 ห้องที่ฉันเรียน</h2>
     <ul class="qlist">${me.rooms.map(r => `<li><div class="card room"><span><b>${esc(r.name)}</b> <small>ครู ${esc(r.ownerName)}</small></span><button data-leave="${esc(r.id)}">ออกจากห้อง</button></div></li>`).join('') || '<li class="card muted">ยังไม่ได้เข้าห้องไหน — ขอรหัส 8 ตัวจากครู</li>'}</ul>
     <form id="c-join" class="card join-row"><label>เข้าห้องด้วยรหัส<input id="c-code" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="เช่น AB2CD3EF"></label><button class="primary">เข้าห้อง</button></form>`;
@@ -103,6 +125,10 @@ export function classroomPage(app) {
     myRooms().then(list => {
       if (!dead) $('#c-own').innerHTML = `<ul class="qlist">${list.map(r => `<li><a href="#/classroom/${r.id}"><span>${esc(r.name)}</span><small>รหัส ${esc(r.id)}</small></a></li>`).join('') || '<li class="card muted">ยังไม่มีห้อง</li>'}</ul>`;
     }, e => { if (!dead) $('#c-own').innerHTML = oops(e); });
+    if ($('#c-all')) allRooms().then(list => {
+      list = list.filter(r => r.owner !== me.user.uid);
+      if (!dead) $('#c-all').innerHTML = `<ul class="qlist">${list.map(r => `<li><a href="#/classroom/${r.id}"><span>${esc(r.name)}</span><small>ครู ${esc(r.ownerName)}</small></a></li>`).join('') || '<li class="card muted">ยังไม่มีห้องของครูคนอื่น</li>'}</ul>`;
+    }, e => { if (!dead) $('#c-all').innerHTML = oops(e); });
     const btn = $('#c-new button');
     $('#c-new').onsubmit = async e => {
       e.preventDefault(); const n = $('#c-name').value.trim(); if (!n) { toast('ตั้งชื่อห้องก่อน', 'err'); return; }
@@ -114,7 +140,7 @@ export function classroomPage(app) {
 }
 
 export function joinPage(app, code) {
-  code = code.toUpperCase(); if (me.user) sessionStorage.removeItem('join'); else if (CODE.test(code)) sessionStorage.setItem('join', code); // login แล้วพากลับมา
+  code = code.toUpperCase();
   if (gate(app, '🏫 เข้าห้องเรียน')) return;
   let dead = false; app.innerHTML = `<h1>🏫 เข้าห้องเรียน</h1><div id="j">${loading}</div>`;
   const box = app.querySelector('#j');
@@ -147,20 +173,21 @@ export function roomPage(app, path) {
   (async () => {
     const r = CODE.test(id) ? await findRoom(id) : null;
     if (dead) return;
-    if (!r || r.owner !== me.user.uid) { box.innerHTML = '<h1>ไม่พบห้องนี้</h1>'; return; }
+    const own = r?.owner === me.user.uid;
+    if (!r || !(own || viewRole() === 'admin')) { box.innerHTML = '<h1>ไม่พบห้องนี้</h1>'; return; }
     const list = await members(id);
-    if (uid) { const m = list.find(x => x.uid === uid), d = m && await studentData(uid); if (!dead) studentView(app, r, m, d); return; }
+    if (uid) { const m = list.find(x => x.uid === uid), d = m && await studentData(uid); if (!dead) studentView(app, `<a href="#/classroom/${r.id}" class="back">← ${esc(r.name)}</a>`, m, d); return; }
     const data = await Promise.all(list.map(m => studentData(m.uid))); if (dead) return;
     const link = `${location.origin}${location.pathname}#/join/${id}`, local = /^(localhost|127\.)/.test(location.hostname);
-    box.innerHTML = `<h1>🏫 ${esc(r.name)}</h1>
+    box.innerHTML = `<h1>🏫 ${esc(r.name)}</h1>${own ? '' : `<p class="muted">ห้องของครู ${esc(r.ownerName)} — แอดมินดูได้อย่างเดียว</p>`}
       <div class="card one-card"><div><span class="muted">รหัสเข้าห้อง</span><br><b class="room-code">${esc(id)}</b></div><span class="row-btns"><button id="r-copy" class="primary">🔗 คัดลอกลิงก์เข้าห้อง</button><button id="r-new">🔄 โหลดใหม่</button></span></div>
       ${local ? '<p class="muted">ลิงก์จากเครื่องนี้ใช้ได้เฉพาะในเครื่อง — ส่งให้นักเรียนจากเว็บจริง หรือบอกรหัสแทน</p>' : ''}
       <h2>นักเรียน ${list.length} คน</h2>
       ${list.length ? `<div class="table-wrap"><table class="history"><thead><tr><th>ชื่อ</th><th>ทำแล้ว</th><th>ประเมินตัวเอง</th><th>ทำล่าสุด</th><th></th></tr></thead><tbody>${list.map((m, k) => {
         const s = summary(data[k]);
-        return `<tr><td><a href="#/classroom/${id}/${enc(m.uid)}">${esc(m.name)}</a></td><td>${data[k] ? s.n + ' ข้อ' : 'ยังไม่มีข้อมูล'}</td><td>${s.avg == null ? '-' : s.avg.toFixed(1) + ' / 5'}</td><td>${when(s.last)}</td><td><button data-rm="${k}" aria-label="เอา ${esc(m.name)} ออกจากห้อง">✕</button></td></tr>`;
+        return `<tr><td><a href="#/classroom/${id}/${enc(m.uid)}">${esc(m.name)}</a></td><td>${data[k] ? s.n + ' ข้อ' : 'ยังไม่มีข้อมูล'}</td><td>${s.avg == null ? '-' : s.avg.toFixed(1) + ' / 5'}</td><td>${when(s.last)}</td><td>${own ? `<button data-rm="${k}" aria-label="เอา ${esc(m.name)} ออกจากห้อง">✕</button>` : ''}</td></tr>`;
       }).join('')}</tbody></table></div><p class="muted">"ประเมินตัวเอง" คือคะแนนที่นักเรียนให้ตัวเอง ใช้ดูว่าใครต้องการความช่วยเหลือ ไม่ควรใช้ตัดเกรด</p>` : '<p class="card muted">ยังไม่มีใครเข้าห้อง — ส่งรหัสหรือลิงก์ให้นักเรียน</p>'}
-      <div class="actions"><button id="r-del" class="danger">🗑 ลบห้องนี้</button></div>`;
+      ${own ? '<div class="actions"><button id="r-del" class="danger">🗑 ลบห้องนี้</button></div>' : ''}`;
     const $ = s => box.querySelector(s);
     act($('#r-copy'), async () => { try { await navigator.clipboard.writeText(link); toast('คัดลอกลิงก์แล้ว ✓'); } catch { await ask('คัดลอกลิงก์นี้:\n' + link, { ok: 'ปิด' }); } });
     $('#r-new').onclick = accountRefresh;
@@ -170,9 +197,8 @@ export function roomPage(app, path) {
   return () => { dead = true; };
 }
 
-function studentView(app, r, m, d) {
-  const back = `<a href="#/classroom/${r.id}" class="back">← ${esc(r.name)}</a>`;
-  if (!m) { app.innerHTML = back + '<h1>ไม่พบนักเรียนคนนี้ในห้อง</h1>'; return; }
+function studentView(app, back, m, d) {
+  if (!m) { app.innerHTML = back + '<h1>ไม่พบผู้ใช้คนนี้</h1>'; return; }
   if (!d) { app.innerHTML = `${back}<h1>🎒 ${esc(m.name)}</h1><p class="card">ยังไม่มีข้อมูล — จะขึ้นเมื่อนักเรียนเปิดเว็บและซิงก์</p>`; return; }
   const qs = allQuestions(), name = (id, t) => esc(qs[id]?.title ?? t ?? id), s = summary(d);
   const ans = a => (a?.trim() ? `<div class="card preview ans">${esc(a)}</div>` : '<p class="muted">ไม่มีคำตอบ</p>');
@@ -189,10 +215,15 @@ function studentView(app, r, m, d) {
 }
 
 // ---------- 🛡️ แอดมิน ----------
-export function adminPage(app) {
+export function adminPage(app, uid) {
   if (gate(app, '🛡️ จัดการผู้ใช้')) return;
-  if (me.role !== 'admin') { app.innerHTML = '<h1>🛡️ จัดการผู้ใช้</h1><p class="card">หน้านี้สำหรับแอดมินเท่านั้น</p>'; return; }
+  if (viewRole() !== 'admin') { app.innerHTML = '<h1>🛡️ จัดการผู้ใช้</h1><p class="card">หน้านี้สำหรับแอดมินเท่านั้น</p>'; return; }
   let dead = false;
+  if (uid) {
+    const back = '<a href="#/admin" class="back">← ผู้ใช้ทั้งหมด</a>'; app.innerHTML = back + loading;
+    Promise.all([getUser(uid), studentData(uid)]).then(([u, d]) => { if (!dead) studentView(app, back, u, d); }, e => { if (!dead) app.innerHTML = back + oops(e); });
+    return () => { dead = true; };
+  }
   app.innerHTML = `<a href="#/account" class="back">← บัญชีของฉัน</a><h1>🛡️ จัดการผู้ใช้</h1>
     <form id="u-find" class="card join-row"><label>ค้นหาด้วยอีเมล <small>เว้นว่าง = 200 คนล่าสุด</small><input id="u-mail" type="email" autocomplete="off"></label><button class="primary">🔍 ค้นหา</button></form><div id="u-list"></div>`;
   const $ = s => app.querySelector(s);
@@ -200,7 +231,7 @@ export function adminPage(app) {
     $('#u-list').innerHTML = loading; let list;
     try { list = await listUsers($('#u-mail').value.trim().toLowerCase()); } catch (e) { if (!dead) $('#u-list').innerHTML = oops(e); return; }
     if (dead) return;
-    $('#u-list').innerHTML = list.length ? `<div class="table-wrap"><table class="history"><thead><tr><th>ชื่อ</th><th>อีเมล</th><th>ประเภท</th></tr></thead><tbody>${list.map((u, k) => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${u.uid === me.user.uid ? ROLES[u.role] + ' (คุณ)' : `<select data-k="${k}" aria-label="ประเภทของ ${esc(u.name)}">${Object.entries(ROLES).map(([r, t]) => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${t}</option>`).join('')}</select>`}</td></tr>`).join('')}</tbody></table></div>` : '<p class="card muted">ไม่พบผู้ใช้ — ต้องเคยเข้าสู่ระบบในเว็บนี้อย่างน้อย 1 ครั้งก่อน</p>';
+    $('#u-list').innerHTML = list.length ? `<div class="table-wrap"><table class="history"><thead><tr><th>ชื่อ</th><th>อีเมล</th><th>ประเภท</th></tr></thead><tbody>${list.map((u, k) => `<tr><td><a href="#/admin/${enc(u.uid)}">${esc(u.name)}</a></td><td>${esc(u.email)}</td><td>${u.uid === me.user.uid ? ROLES[u.role] + ' (คุณ)' : `<select data-k="${k}" aria-label="ประเภทของ ${esc(u.name)}">${Object.entries(ROLES).map(([r, t]) => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${t}</option>`).join('')}</select>`}</td></tr>`).join('')}</tbody></table></div>` : '<p class="card muted">ไม่พบผู้ใช้ — ต้องเคยเข้าสู่ระบบในเว็บนี้อย่างน้อย 1 ครั้งก่อน</p>';
     $('#u-list').querySelectorAll('select').forEach(s => s.onchange = async () => {
       const u = list[s.dataset.k], to = s.value;
       const note = { admin: '\nแอดมินเห็นอีเมลทุกคน และเปลี่ยนประเภทของทุกคนได้ รวมถึงคุณ', teacher: '\nครูสร้างห้อง และดูผลของนักเรียนที่เข้าห้องตัวเองได้', student: '' }[to];

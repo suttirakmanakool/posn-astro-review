@@ -17,7 +17,7 @@
     (function () {
       var v = '?v=' + Date.now(), map = {};
       ['app', 'data', 'util', 'scenes', 'anim', 'anim3d', 'guidemore', 'practice', 'radar', 'editor', 'evalpage',
-       'bank', 'exam', 'goal', 'cloud', 'classroom', 'builder', 'blocks', 'guide', 'highlight', 'lessons', 'drafts', 'codeedit', 'code', 'palette', 'completions'].forEach(function (n) { map['./js/' + n + '.js'] = './js/' + n + '.js' + v; });
+       'bank', 'exam', 'goal', 'cloud', 'classroom', 'notes', 'builder', 'blocks', 'guide', 'highlight', 'lessons', 'drafts', 'codeedit', 'code', 'palette', 'completions'].forEach(function (n) { map['./js/' + n + '.js'] = './js/' + n + '.js' + v; });
       map['./scenes/_orbit.js'] = './scenes/_orbit.js' + v;
       var im = document.createElement('script');
       im.type = 'importmap';
@@ -28,7 +28,7 @@
     })();
   </script>
 </head>
-<body>
+<body class="gated">
   <script>
     // ตั้งสถานะเมนูพับก่อนวาดหน้า (กันเมนูกระตุกตอนโหลด)
     var s = localStorage.getItem('sidebar-collapsed');
@@ -57,6 +57,7 @@
     </nav>
   </aside>
   <div class="scrim" onclick="document.getElementById('toggle').click()"></div>
+  <div id="view-bar" hidden></div>
   <main id="app"></main>
   <script type="module">import './js/app.js';</script>
 </body>

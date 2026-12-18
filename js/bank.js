@@ -195,7 +195,7 @@ export function foldersPage(app) {
 export function folderEditPage(app, name) {
   const f = folderList().find(x => x.name === name);
   if (!f || !isDev()) {
-    app.innerHTML = `<a href="#/folders" class="back">← แฟ้มโจทย์</a><h1>📁 ${esc(name)}</h1><p class="card">${f ? 'แก้ไขแฟ้มได้เฉพาะบนคอมที่รัน server' : 'ไม่พบแฟ้มนี้ (อาจเปลี่ยนชื่อหรือลบไปแล้ว)'}</p>`;
+    app.innerHTML = `<a href="#/folders" class="back">← แฟ้มโจทย์</a><h1>📁 ${esc(name)}</h1><p class="card">${f ? 'แก้ไขแฟ้มได้เฉพาะครู/แอดมิน บนคอมที่รัน server' : 'ไม่พบแฟ้มนี้ (อาจเปลี่ยนชื่อหรือลบไปแล้ว)'}</p>`;
     return;
   }
   const again = () => { const y = scrollY; folderEditPage(app, name); scrollTo(0, y); };
@@ -214,7 +214,9 @@ export function folderEditPage(app, name) {
   $('#fe-add').onclick = guard(async () => { if (await addToFolder(name)) again(); });
   $('#fe-rename').onclick = guard(async () => {
     const to = $('#fe-name').value.trim(); if (!to || to === name) return;
+    const star = isStar('f', name);
     await edit((t, b) => { if (b.folders.some(x => x.name === to)) throw new Error('มีแฟ้มชื่อนี้แล้ว'); t.name = to; });
+    if (star !== isStar('f', to)) toggleStar('f', to);
     toast('เปลี่ยนชื่อแฟ้มแล้ว ✓'); location.replace('#/folder/' + enc(to));
   });
   $('#fe-name').onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) $('#fe-rename').click(); };

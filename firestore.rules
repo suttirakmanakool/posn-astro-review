@@ -33,9 +33,9 @@ service cloud.firestore {
       allow delete: if isMe(uid);
     }
 
-    // ผลการทำโจทย์: เจ้าของอ่าน/เขียนได้ · ครูอ่านได้เฉพาะคนที่เข้าห้องของตัวเอง (viewers)
+    // ผลการทำโจทย์: เจ้าของอ่าน/เขียนได้ · แอดมินอ่านได้ทุกคน · ครูอ่านได้เฉพาะคนที่เข้าห้องของตัวเอง (viewers)
     match /progress/{uid} {
-      allow get: if isMe(uid) || (isStaff() && request.auth.uid in resource.data.viewers);
+      allow get: if isMe(uid) || isAdmin() || (isStaff() && request.auth.uid in resource.data.viewers);
       allow create, update: if isMe(uid)
         && request.resource.data.keys().hasOnly(['json', 'viewers', 'updated'])
         && text(request.resource.data.json, 1000000)
@@ -49,7 +49,7 @@ service cloud.firestore {
     match /classes/{cid} {
       function owns() { return signed() && get(/databases/$(database)/documents/classes/$(cid)).data.owner == request.auth.uid; }
       allow get: if signed();
-      allow list: if isStaff() && resource.data.owner == request.auth.uid;
+      allow list: if isAdmin() || (isStaff() && resource.data.owner == request.auth.uid);
       allow create: if isStaff()
         && cid.matches('^[A-Z0-9]{8}$')
         && request.resource.data.keys().hasOnly(['name', 'owner', 'ownerName', 'created'])
@@ -60,8 +60,8 @@ service cloud.firestore {
       allow delete: if signed() && resource.data.owner == request.auth.uid;
 
       match /members/{uid} {
-        allow get: if isMe(uid) || owns();
-        allow list: if owns();
+        allow get: if isMe(uid) || owns() || isAdmin();
+        allow list: if owns() || isAdmin();
         allow create, update: if isMe(uid)
           && exists(/databases/$(database)/documents/classes/$(cid))
           && request.resource.data.keys().hasOnly(['name', 'joined'])

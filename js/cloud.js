@@ -1,7 +1,8 @@
 // ☁️ บัญชีผู้ใช้ (Login ด้วย Gmail) + ซิงก์ผลการทำโจทย์ ผ่าน Firebase
-// · ไม่ login ก็ใช้เว็บได้เหมือนเดิม และจะไม่โหลด Firebase เลย
+// · ต้อง login ก่อนเข้าเว็บ · ประเภทผู้ใช้กำหนดว่าเห็นปุ่มไหน (สิทธิ์ในฐานข้อมูลจริงบังคับด้วย firestore.rules)
 // · ค่าใน CONFIG เปิดเผยได้ (ไม่ใช่รหัสลับ) ตัวที่ป้องกันข้อมูลคือไฟล์ firestore.rules
 import { AXES } from './radar.js';
+import { notesOf } from './notes.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/12.8.0/';
 const CONFIG = {
@@ -15,8 +16,13 @@ const CONFIG = {
 export const ROLES = { student: '🎒 นักเรียน', teacher: '🧑‍🏫 ครู', admin: '🛡️ แอดมิน' };
 
 /** สถานะปัจจุบัน · user = null คือยังไม่ได้ login · role = null คือยังโหลดข้อมูลไม่เสร็จหรือผิดพลาด (ดู error) */
-export const me = { user: null, role: null, name: '', classes: [], rooms: [], busy: false, error: '', synced: 0, syncError: '' };
-export const isStaff = () => me.role === 'teacher' || me.role === 'admin';
+// online = คุยกับฐานข้อมูลได้แล้ว (ก่อนหน้านั้นใช้ประเภทผู้ใช้ที่จำไว้ในเครื่อง เปิดเว็บได้ทันทีแม้เน็ตหลุด)
+// local = เจ้าของคอมใช้แบบไม่ login (มีเฉพาะตอนรัน server ในเครื่อง) · guest = ข้อมูลที่ทำไว้ก่อน login ที่รอให้เลือก
+export const me = { user: null, role: null, name: '', classes: [], rooms: [], busy: false, online: false, local: false, guest: null, error: '', synced: 0, syncError: '' };
+/** ประเภทที่ใช้แสดงหน้าเว็บ: แอดมินสลับไปดูแบบครู/นักเรียนได้ */
+export const viewRole = () => (me.local ? 'teacher' : me.role === 'admin' ? (sessionStorage.getItem('view-as') || 'admin') : me.role);
+export function setView(role) { if (role === 'admin') sessionStorage.removeItem('view-as'); else sessionStorage.setItem('view-as', role); tell('cloud-user'); }
+export const isStaff = () => viewRole() === 'teacher' || viewRole() === 'admin';
 const tell = type => window.dispatchEvent(new Event(type)); // 'cloud-user' = เข้า/ออก/สิทธิ์เปลี่ยน · 'cloud-data' = ผลในเครื่องเปลี่ยน · 'cloud-sync' = สถานะซิงก์
 
 export function explain(e) {
@@ -33,9 +39,9 @@ export function explain(e) {
 
 // ---------- ผลในเครื่อง แยกตามเจ้าของ ----------
 // เครื่องเดียวใช้หลายคนได้: ผลของคนที่ไม่ได้ login อยู่ถูกเก็บพักไว้ใน 'stash:<uid>' ไม่ปนกัน
-const MINE = /^(attempts:|draft:|lesson-seen:)|^(acts|exams)$/;
-const owner = () => localStorage.getItem('cloud-owner') || 'guest';
-const examOn = () => !!localStorage.getItem('exam');
+const MINE = /^(attempts:|draft:|lesson-seen:)|^(acts|exams|exam|drafts|stars)$/;
+export const owner = () => localStorage.getItem('cloud-owner') || 'guest';
+export const examOn = () => !!localStorage.getItem('exam');
 const parse = (s, d) => { try { return JSON.parse(s) ?? d; } catch { return d; } };
 const myKeys = () => Object.keys(localStorage).filter(k => MINE.test(k));
 
@@ -51,19 +57,26 @@ function switchOwner(to) {
 // สองแท็บสลับพร้อมกันไม่ได้
 const locked = fn => (navigator.locks ? navigator.locks.request('posn-owner', fn) : fn());
 
-/** ผลที่ทำไว้ก่อน login (จำนวนครั้ง) ที่ยังไม่ได้เลือกว่าจะเอาเข้าบัญชีไหม */
-export function guestCount() {
-  if (!me.user || localStorage.getItem('guest-no:' + me.user.uid)) return 0;
+/** หาข้อมูลที่ทำไว้ก่อน login ในเครื่องนี้ → me.guest = { tries, drafts, notes } */
+export async function checkGuest(again = false) {
+  const uid = me.user.uid, key = 'guest-no:' + uid;
+  if (again) localStorage.removeItem(key); else if (localStorage.getItem(key)) return;
   const g = parse(localStorage.getItem('stash:guest'), {}), all = collect(k => g[k], Object.keys(g));
-  return all.acts.length || [...all.attempts.values()].reduce((n, a) => n + a.length, 0);
+  const notes = await Promise.race([notesOf('guest').count().catch(() => 0), new Promise(r => setTimeout(r, 1500, 0))]);
+  const tries = all.acts.length || [...all.attempts.values()].reduce((n, a) => n + a.length, 0), drafts = Object.keys(parse(g.drafts, {})).length;
+  if (me.user?.uid === uid) me.guest = tries || drafts || notes || all.exams.length ? { tries, drafts, notes } : null;
 }
-export function takeGuest(yes) {
-  if (!yes) { localStorage.setItem('guest-no:' + me.user.uid, '1'); return; }
-  const g = parse(localStorage.getItem('stash:guest'), {});
-  apply(merge(collect(), collect(k => g[k], Object.keys(g))));
-  for (const [k, v] of Object.entries(g)) if (/^(draft|lesson-seen):/.test(k) && !localStorage.getItem(k)) localStorage.setItem(k, v);
-  localStorage.removeItem('stash:guest');
-  tell('cloud-data'); sync();
+export async function takeGuest(yes) {
+  const uid = me.user.uid;
+  if (yes) {
+    const from = notesOf('guest'), to = notesOf(uid);
+    if (me.guest.notes) { for (const n of await from.getNotes()) if (!(await to.getNote(n.id))) await to.putNote(n); await from.clear(); }
+    const g = parse(localStorage.getItem('stash:guest'), {}); localStorage.removeItem('stash:guest');
+    apply(merge(collect(), collect(k => g[k], Object.keys(g))));
+    for (const k of ['drafts', 'stars']) if (g[k]) localStorage.setItem(k, JSON.stringify({ ...parse(g[k], {}), ...parse(localStorage.getItem(k), {}) }));
+    for (const [k, v] of Object.entries(g)) if (/^(draft|lesson-seen):|^exam$/.test(k) && !localStorage.getItem(k)) localStorage.setItem(k, v);
+  } else localStorage.setItem('guest-no:' + uid, '1');
+  me.guest = null; tell('cloud-user'); tell('cloud-data'); sync();
 }
 
 // ---------- รูปแบบข้อมูล (ตรวจทุกค่า เพราะข้อมูลมาจากเครื่องของคนอื่นได้) ----------
@@ -133,29 +146,48 @@ export const loadCloud = () => sdk ??= (async () => {
 })().catch(e => { sdk = null; throw e; });
 const ref = (...p) => F.doc(db, ...p);
 
-/** เปิดเว็บ: เคย login ไว้ในเครื่องนี้ → ต่อให้เอง */
-export async function startCloud() {
+const CACHE = uid => 'me:' + uid;
+/** เปิดเว็บ: เคย login ไว้ในเครื่องนี้ → เข้าได้ทันทีด้วยข้อมูลที่จำไว้ แล้วค่อยต่อ Firebase เบื้องหลัง */
+export async function startCloud(hasServer) {
   window.addEventListener('results-changed', () => { clearTimeout(timer); timer = setTimeout(sync, 2500); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && timer) sync(); });
-  if (owner() === 'guest') return;
-  me.busy = true; tell('cloud-user');
-  try { await loadCloud(); } catch (e) { me.error = explain(e); }
+  window.addEventListener('online', () => { if (me.user && !me.online) connect(); else if (me.syncError) sync(); });
+  const uid = owner();
+  if (uid === 'guest') { me.local = hasServer && sessionStorage.getItem('local-mode') === '1'; return; }
+  const c = parse(localStorage.getItem(CACHE(uid)), null);
+  if (c?.role in ROLES) {
+    Object.assign(me, { user: { uid, email: c.email, displayName: c.name }, role: c.role, name: str(c.name, 80), classes: arr(c.classes), rooms: arr(c.rooms) });
+    await checkGuest();
+  }
+  connect();
+}
+/** ต่อ (หรือต่อใหม่) หลังเปิดเว็บ */
+export async function connect() {
+  me.busy = true; me.error = ''; tell('cloud-user');
+  try { if (sdk) await loadProfile(); else await loadCloud(); } catch (e) { me.error = explain(e); }
   me.busy = false; tell('cloud-user');
 }
+/** เจ้าของคอมใช้แบบไม่ login (เฉพาะเครื่องที่รัน server) */
+export function useLocal() { sessionStorage.setItem('local-mode', '1'); me.local = true; tell('cloud-user'); }
 
 let closing = false;
 async function onUser(u) {
   if (closing) return;
   const before = me.user?.uid;
   if (!u) {
-    Object.assign(me, { user: null, role: null, name: '', classes: [], rooms: [], error: '', synced: 0, syncError: '' });
-    if (!examOn()) await locked(() => switchOwner('guest'));
-    if (before) tell('cloud-data'); tell('cloud-user'); return;
+    Object.assign(me, { user: null, role: null, name: '', classes: [], rooms: [], online: false, guest: null, error: '', synced: 0, syncError: '' });
+    sessionStorage.removeItem('view-as');
+    await locked(() => switchOwner('guest'));
+    tell('cloud-user'); if (before) tell('cloud-data'); return;
   }
-  if (owner() !== u.uid && examOn()) { me.error = 'กำลังสอบอยู่ — ส่งข้อสอบก่อนแล้วค่อยเปลี่ยนบัญชี'; tell('cloud-user'); return; }
   await locked(() => switchOwner(u.uid));
-  Object.assign(me, { user: u, role: null, name: u.displayName || '', classes: [], rooms: [], error: '', synced: 0 });
-  tell('cloud-data'); await loadProfile();
+  sessionStorage.removeItem('local-mode'); me.local = false; me.user = u;
+  if (before !== u.uid) {
+    sessionStorage.removeItem('view-as'); sessionStorage.removeItem('open-draft');
+    Object.assign(me, { role: null, name: u.displayName || '', classes: [], rooms: [], online: false, guest: null, error: '', synced: 0, syncError: '' });
+    await checkGuest(); tell('cloud-data');
+  }
+  await loadProfile();
 }
 export async function loadProfile() {
   const u = me.user; if (!u) return;
@@ -168,17 +200,17 @@ export async function loadProfile() {
     }
     const d = s.data();
     Object.assign(me, { role: d.role in ROLES ? d.role : 'student', name: str(d.name, 80), classes: arr(d.classes) });
-    await checkRooms(); tell('cloud-user'); sync();
+    await checkRooms();
+    localStorage.setItem(CACHE(u.uid), JSON.stringify({ email: u.email, role: me.role, name: me.name, classes: me.classes, rooms: me.rooms }));
+    me.online = true; tell('cloud-user'); sync();
   } catch (e) { console.error(e); me.error = explain(e); tell('cloud-user'); }
 }
 
 export async function login() {
-  if (examOn()) throw new Error('กำลังสอบอยู่ — ส่งข้อสอบก่อนแล้วค่อยเข้าสู่ระบบ');
   const p = new A.GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' }); // เครื่องส่วนรวม: ให้เลือกบัญชีทุกครั้ง
   await A.signInWithPopup(auth, p);
 }
 export async function logout() {
-  if (examOn()) throw new Error('กำลังสอบอยู่ — ส่งข้อสอบก่อนแล้วค่อยออกจากระบบ');
   await sync(); await A.signOut(auth);
 }
 
@@ -186,7 +218,7 @@ export async function logout() {
 let timer, running, again = false;
 export function sync() {
   clearTimeout(timer); timer = 0;
-  if (!me.user || !me.role || closing) return Promise.resolve();
+  if (!me.user || !me.role || !me.online || closing) return Promise.resolve();
   if (running) { again = true; return running; }
   running = (async () => {
     do { again = false; await syncOnce(); } while (again && !me.syncError);
@@ -243,6 +275,12 @@ export async function myRooms() {
   const s = await F.getDocs(F.query(F.collection(db, 'classes'), F.where('owner', '==', me.user.uid)));
   return s.docs.map(room).sort((a, b) => b.created - a.created);
 }
+/** แอดมิน: ทุกห้องในระบบ (200 ห้องล่าสุด) */
+export async function allRooms() {
+  const s = await F.getDocs(F.query(F.collection(db, 'classes'), F.orderBy('created', 'desc'), F.limit(200)));
+  return s.docs.map(room);
+}
+export async function getUser(uid) { const s = await F.getDoc(ref('users', uid)); return s.exists() ? { uid, name: str(s.data().name, 80) || 'ไม่มีชื่อ' } : null; }
 export async function makeRoom(name) {
   const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // ไม่มีตัวที่อ่านสับสน (0 O 1 I L)
   const id = [...crypto.getRandomValues(new Uint32Array(8))].map(n => abc[n % abc.length]).join('');
@@ -280,10 +318,11 @@ export async function deleteMe() {
   clearTimeout(timer); if (running) await running;
   closing = true;
   try {
-    if (isStaff()) for (const r of await myRooms()) await deleteRoom(r.id);
+    if (me.role !== 'student') for (const r of await myRooms()) await deleteRoom(r.id);
     for (const id of me.classes) await F.deleteDoc(ref('classes', id, 'members', u.uid));
     await F.deleteDoc(ref('progress', u.uid)); await F.deleteDoc(ref('users', u.uid));
-    await locked(() => { myKeys().forEach(k => localStorage.removeItem(k)); switchOwner('guest'); localStorage.removeItem('stash:' + u.uid); localStorage.removeItem('guest-no:' + u.uid); });
+    await locked(() => { myKeys().forEach(k => localStorage.removeItem(k)); switchOwner('guest'); localStorage.removeItem('stash:' + u.uid); localStorage.removeItem('guest-no:' + u.uid); localStorage.removeItem(CACHE(u.uid)); });
+    await notesOf(u.uid).clear().catch(() => {});
     await A.deleteUser(u);
   } finally { closing = false; await onUser(auth.currentUser); }
 }

@@ -1,5 +1,5 @@
 // ตัวควบคุมหลัก: แถบเมนู + เปลี่ยนหน้าตาม #ลิงก์ + รีโหลดอัตโนมัติตอนพัฒนา
-import { init, loadQuestions, loadLessons, loadDecks, reloadBank, allQuestions, allLessons, allDecks, topics, folderList, hasSolution, store, isDev } from './data.js';
+import { init, hasServer, setRights, loadQuestions, loadLessons, loadDecks, reloadBank, allQuestions, allLessons, allDecks, topics, folderList, hasSolution, store, isDev } from './data.js';
 import { teachPage, lessonPage } from './lessons.js';
 import { bumpScenes } from './scenes.js';
 import { practicePage, solutionPage } from './practice.js';
@@ -8,12 +8,13 @@ import { evalPage } from './evalpage.js';
 import { scenesPage, builderPage, deckPage } from './builder.js';
 import { examPage, examResultPage, examLocked, lockedPage, watchExam } from './exam.js';
 import { goalPage, notesPage, noteEditPage, progressPage, onePage } from './goal.js';
-import { me, startCloud } from './cloud.js';
-import { accountPage, classroomPage, joinPage, roomPage, adminPage } from './classroom.js';
+import { me, startCloud, viewRole, setView, isStaff, ROLES } from './cloud.js';
+import { gatePage, accountPage, classroomPage, joinPage, roomPage, adminPage } from './classroom.js';
 import { questionsHub, bankPage, foldersPage, folderEditPage } from './bank.js';
 import { guidePage } from './guide.js';
 import { codePage } from './code.js';
 import { draftsPage } from './drafts.js';
+import { ask } from './util.js';
 
 const app = document.getElementById('app');
 
@@ -65,15 +66,24 @@ const ROUTES = [
   [/^#\/join\/(.+)$/, code => joinPage(app, code),      'classroom'],
   [/^#\/account$/,    () => accountPage(app),               'account'],
   [/^#\/admin$/,      () => adminPage(app),                 'account'],
+  [/^#\/admin\/(.+)$/, uid => adminPage(app, uid),          'account'],
   [/^#\/eval$/,       () => evalPage(app),                  'eval'],
   [/^#\/drafts$/,     () => draftsPage(app),                'drafts'],
   [/^#\/guide$/,      () => guidePage(app),                 'guide'],
 ];
 
-let cleanup = () => {};
+// หน้าสร้าง/แก้ไข: นักเรียนเปิดไม่ได้ (ลิงก์ไปหน้าเหล่านี้ซ่อนใน style.css ส่วน body.student)
+const STAFF_ONLY = /^#\/(add|edit|folder|scenes|scene|deck|deck-edit|code|lesson-add|lesson-edit|drafts|guide)(\/|$)/;
+let cleanup = () => {}, shown = '';
+const state = () => [me.user?.uid, me.local, viewRole(), !!me.guest, !me.user && me.busy, !me.role && me.error].join('|');
 function route({ keepScroll = false } = {}) {
-  cleanup();
-  const y = scrollY;
+  cleanup(); cleanup = () => {};
+  const y = scrollY; shown = state();
+  setRights(isStaff(), me.role === 'admin' || me.local);
+  document.body.classList.toggle('student', !isStaff());
+  const gated = gatePage(app); document.body.classList.toggle('gated', gated); viewBar();
+  if (gated) return;
+  if (!isStaff() && STAFF_ONLY.test(location.hash)) { app.innerHTML = '<h1>🔒 สำหรับครู</h1><p class="card">บัญชีนักเรียนสร้างหรือแก้ไขเนื้อหาไม่ได้<br><br><a class="btn primary" href="#/">← กลับหน้าแรก</a></p>'; return; }
   if (examLocked(location.hash)) { cleanup = () => {}; lockedPage(app); window.scrollTo(0, 0); return; }
   for (const [re, page, nav, sub] of ROUTES) {
     const m = location.hash.match(re);
@@ -87,6 +97,19 @@ function route({ keepScroll = false } = {}) {
   cleanup = notFound() || (() => {});
 }
 
+// แอดมิน: สลับดูเว็บแบบครู/นักเรียน (เปลี่ยนแค่หน้าจอ บัญชียังเป็นแอดมิน)
+function viewBar() {
+  const bar = document.getElementById('view-bar'), v = viewRole();
+  bar.hidden = me.role !== 'admin' || document.body.classList.contains('gated'); if (bar.hidden) return;
+  bar.className = v === 'admin' ? '' : 'other';
+  bar.innerHTML = `<span>👁 มุมมอง</span><span class="seg" role="group" aria-label="สลับมุมมอง">${Object.entries(ROLES).reverse().map(([r, t]) => `<button data-v="${r}" class="${r === v ? 'on' : ''}" aria-pressed="${r === v}">${t}</button>`).join('')}</span>`;
+  bar.querySelectorAll('button').forEach(b => b.onclick = async () => {
+    if (b.dataset.v === viewRole()) return;
+    if (/^#\/(q|one|exam|edit|add|scene|code|deck-edit|lesson-add|lesson-edit)\//.test(location.hash + '/') && !(await ask('สลับมุมมอง? งานในหน้านี้ที่ยังไม่บันทึกจะหาย', { ok: 'สลับ' }))) return;
+    setView(b.dataset.v);
+  });
+}
+
 function notFound(msg = 'ไม่พบหน้านี้') {
   app.innerHTML = `<h1>🛰️ ${msg}</h1><p><a href="#/">กลับหน้าแรก</a></p>`;
 }
@@ -94,19 +117,24 @@ function notFound(msg = 'ไม่พบหน้านี้') {
 // ---------- เริ่มทำงาน ----------
 app.innerHTML = '<p class="muted">กำลังโหลด...</p>';
 await init();
+await startCloud(hasServer());
 window.addEventListener('hashchange', () => route());
 route();
 watchExam();
 // เข้า/ออกจากระบบ หรือผลจากเครื่องอื่นเข้ามา → วาดหน้าที่แสดงข้อมูลนั้นใหม่ (ไม่แตะหน้าที่กำลังทำโจทย์อยู่)
-const redraw = re => () => {
+function label() {
   const t = document.querySelector('[data-nav=account]'), name = me.user ? me.name || 'บัญชีของฉัน' : 'เข้าสู่ระบบ';
   t.querySelector('.tx').textContent = name; t.title = name;
-  if (re.test(location.hash)) route({ keepScroll: true });
+}
+const redraw = re => () => {
+  label();
+  if (state() !== shown) route();
+  else if (re.test(location.hash) && !document.body.classList.contains('gated')) route({ keepScroll: true });
 };
 window.addEventListener('cloud-user', redraw(/^#\/(account|admin|classroom|join)\b/));
 window.addEventListener('cloud-data', redraw(/^(#\/?)?$|^#\/(goal|goal\/progress|eval)$/));
-startCloud();
-if (isDev()) liveReload();
+label();
+if (hasServer()) liveReload();
 
 // แก้ไฟล์ใน VS Code → หน้าเว็บอัปเดตเอง
 function liveReload() {

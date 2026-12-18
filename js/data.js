@@ -3,7 +3,9 @@ let QUESTIONS = {};
 let LESSONS = {};
 let DECKS = {};                         // presentation (decks/<ชื่อ>.js) = หลายสไลด์ต่อกัน
 let BANK = { folders: [], stars: [] };  // questions/folders.json: แฟ้ม [{ name, star, questions: [id] }] + โจทย์ที่ติดดาว
-let DEV = false;
+let DEV = false;                        // มี server.js (แก้ไฟล์ได้)
+let EDIT = false, OWNER = false;        // ประเภทผู้ใช้ที่กำลังดูอยู่: แก้ไขได้ไหม · เป็นแอดมินไหม (app.js ตั้งให้)
+export const setRights = (edit, owner) => { EDIT = edit; OWNER = owner; };
 
 export async function init() {
   // มี server.js รันอยู่ = โหมดนักพัฒนา (เพิ่ม/แก้โจทย์ได้) · บน GitHub Pages = อ่านอย่างเดียว
@@ -60,7 +62,9 @@ export function updateBank(fn) {
 
 export const allQuestions = () => QUESTIONS;
 export const allLessons = () => LESSONS;
-export const isDev = () => DEV;
+/** แก้ไฟล์ได้: มี server และไม่ใช่มุมมองนักเรียน */
+export const isDev = () => DEV && EDIT;
+export const hasServer = () => DEV;
 
 // จัดกลุ่ม { ชื่อกลุ่ม: [[id, item], ...] } เรียงตามชื่อ (เลขนำหน้าเรียงแบบตัวเลข: 2 มาก่อน 10)
 function groupBy(items, key, none) {
@@ -82,20 +86,13 @@ export function allTags() {
   return Object.entries(n).sort(([a, x], [b, y]) => y - x || a.localeCompare(b, 'th', { numeric: true }));
 }
 
-// ดาว: บนคอม (มี server) เก็บลงไฟล์ · บนเว็บจริง/มือถือเก็บในเบราว์เซอร์เครื่องนั้น
+// ดาว: เป็นของส่วนตัว เก็บในเบราว์เซอร์แยกตามบัญชี (ดาวเดิมในไฟล์ folders.json เห็นเฉพาะแอดมิน)
 const localStars = () => read('stars', {});
 export function isStar(kind, key) {
-  const mine = DEV ? undefined : localStars()[kind + ':' + key];
-  return mine ?? (kind === 'q' ? BANK.stars.includes(key) : !!BANK.folders.find(f => f.name === key)?.star);
+  const mine = localStars()[kind + ':' + key];
+  return mine ?? (OWNER && (kind === 'q' ? BANK.stars.includes(key) : !!BANK.folders.find(f => f.name === key)?.star));
 }
-export async function toggleStar(kind, key) {
-  const on = !isStar(kind, key);
-  if (!DEV) { localStorage.setItem('stars', JSON.stringify({ ...localStars(), [kind + ':' + key]: on })); return; }
-  await updateBank(b => {
-    if (kind === 'q') b.stars = on ? [...new Set([...b.stars, key])] : b.stars.filter(x => x !== key);
-    else { const f = b.folders.find(x => x.name === key); if (f) { if (on) f.star = true; else delete f.star; } }
-  });
-}
+export function toggleStar(kind, key) { localStorage.setItem('stars', JSON.stringify({ ...localStars(), [kind + ':' + key]: !isStar(kind, key) })); }
 export const topics = () => groupBy(LESSONS, 'topic', 'ทั่วไป');
 
 // เรียก API ของ server.js

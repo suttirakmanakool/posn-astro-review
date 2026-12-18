@@ -1,10 +1,12 @@
 // 🎯 Goal: ที่รวมทุกอย่างที่ช่วยให้มีกำลังใจ — ขอแค่ข้อเดียว · ปฏิทิน · มาไกลแค่ไหน · โน้ตและเป้าหมาย (ใส่รูปได้)
 // หลักการ: ไม่นับวันต่อเนื่อง ไม่มีอันดับ ไม่ตำหนิวันที่ขาด
-// โน้ตและรูปเก็บในเบราว์เซอร์เครื่องนี้ (IndexedDB) ไม่ลงไฟล์โปรเจกต์ — repo เป็นสาธารณะ โน้ตส่วนตัวจะได้ไม่หลุดขึ้นเว็บ
+// โน้ตและรูปเก็บในเบราว์เซอร์เครื่องนี้ แยกตามบัญชี (notes.js) ไม่ลงไฟล์โปรเจกต์ — repo เป็นสาธารณะ โน้ตส่วนตัวจะได้ไม่หลุดขึ้นเว็บ
 import { allQuestions, hasSolution, store } from './data.js';
 import { esc, renderMath, toast, ask } from './util.js';
 import { examLocked } from './exam.js';
 import { AXES, radarSVG } from './radar.js';
+import { notesOf } from './notes.js';
+import { owner, isStaff } from './cloud.js';
 
 const enc = encodeURIComponent;
 const dayKey = t => new Date(t).toLocaleDateString('sv'); // 2026-12-18 ตามเวลาเครื่อง
@@ -17,7 +19,7 @@ export function onePage(app) {
   const last = sessionStorage.getItem('one-last'), acts = store.acts();
   const list = all.length > 1 ? all.filter(([id]) => id !== last) : all;
   if (!list.length) {
-    app.innerHTML = '<a href="#/goal" class="back">← Goal</a><h1>🌱 ขอแค่ข้อเดียว</h1><p class="card">ยังไม่มีโจทย์ให้ทำ — <a href="#/add">เพิ่มโจทย์สักข้อ</a> ก่อนนะ (แปะรูปโจทย์อย่างเดียวก็พอ)</p>';
+    app.innerHTML = '<a href="#/goal" class="back">← Goal</a><h1>🌱 ขอแค่ข้อเดียว</h1><p class="card">ยังไม่มีโจทย์ให้ทำ' + (isStaff() ? ' — <a href="#/add">เพิ่มโจทย์สักข้อ</a> ก่อนนะ (แปะรูปโจทย์อย่างเดียวก็พอ)</p>' : '</p>');
     return;
   }
   const rank = ([id, q]) => Math.max(acts.filter(a => a.id === id).length, store.attempts(id).length) * 2 + !hasSolution(q);
@@ -87,22 +89,6 @@ export function progressPage(app) {
       : '<p class="card muted">ทำข้อเดิมซ้ำและกด "บันทึกผล" ครบ 2 ครั้ง จะเห็นเส้นเทียบว่าเก่งขึ้นตรงไหน</p>'}`;
 }
 
-// ---------- 📓 โน้ต: ที่เก็บ (IndexedDB) ----------
-let dbp;
-const db = () => dbp ??= new Promise((ok, no) => {
-  const r = indexedDB.open('posn-goal', 1);
-  r.onupgradeneeded = () => r.result.createObjectStore('notes', { keyPath: 'id' });
-  r.onsuccess = () => ok(r.result); r.onerror = () => { dbp = null; no(new Error('เบราว์เซอร์นี้ไม่ยอมให้เก็บโน้ต (อาจเป็นโหมดไม่ระบุตัวตน)')); };
-});
-const tx = async (mode, fn) => {
-  const t = (await db()).transaction('notes', mode), r = fn(t.objectStore('notes'));
-  return new Promise((ok, no) => { t.oncomplete = () => ok(r.result); t.onerror = t.onabort = () => no(new Error(t.error?.name === 'QuotaExceededError' ? 'ที่เก็บในเบราว์เซอร์เต็ม — ลบรูปเก่าก่อน' : 'บันทึกโน้ตไม่ได้: ' + (t.error?.message || ''))); });
-};
-// โน้ต = { id, kind: 'goal'|'note', title, text, images: [Blob], pinned, done, created, updated }
-const getNotes = async () => (await tx('readonly', s => s.getAll())).sort((a, b) => !!a.done - !!b.done || !!b.pinned - !!a.pinned || b.updated - a.updated);
-const getNote = id => tx('readonly', s => s.get(id));
-const putNote = n => tx('readwrite', s => s.put(n));
-const delNote = id => tx('readwrite', s => s.delete(id));
 
 /** รูปใหญ่มากย่อเหลือด้านละไม่เกิน 2400px (ยังคมเวลาเปิดเต็มจอ) */
 async function shrink(file) {
@@ -124,6 +110,7 @@ function zoom(src) {
 
 /** แสดงโน้ตที่ตรงเงื่อนไข · คืนฟังก์ชันเก็บกวาด */
 function showNotes(box, filter, empty) {
+  const { getNotes, getNote, putNote } = notesOf(owner());
   const urls = []; let dead = false;
   const draw = async () => {
     let list; try { list = (await getNotes()).filter(filter); } catch (e) { if (!dead) box.innerHTML = `<p class="card warn">${esc(e.message)}</p>`; return; }
@@ -151,10 +138,11 @@ function showNotes(box, filter, empty) {
 }
 
 export function notesPage(app) {
+  const { getNotes, putNote } = notesOf(owner());
   app.innerHTML = `${tabs(1)}
     <div class="row-btns add-row"><a class="btn primary" href="#/goal/note/new-goal">🎯 เขียนเป้าหมาย</a><a class="btn primary" href="#/goal/note/new-note">📓 เขียนโน้ต</a></div>
     <div id="g-notes"></div>
-    <div class="card"><b>เก็บที่ไหน?</b> <span class="muted">ในเบราว์เซอร์เครื่องนี้เท่านั้น ไม่ขึ้น GitHub คนอื่นไม่เห็น · ย้ายเครื่องหรือกันหาย ให้สำรองเป็นไฟล์ไว้</span>
+    <div class="card"><b>เก็บที่ไหน?</b> <span class="muted">เฉพาะบัญชีนี้ในเบราว์เซอร์เครื่องนี้ ไม่ขึ้นคลาวด์ ครูและแอดมินไม่เห็น · ย้ายเครื่องหรือกันหาย ให้สำรองเป็นไฟล์ไว้</span>
       <div class="row-btns add-row" style="margin-top:10px"><button id="g-out">📤 สำรองเป็นไฟล์</button><button id="g-in">📥 นำเข้าไฟล์สำรอง</button><input type="file" id="g-file" accept=".json,application/json" hidden></div></div>`;
   const $ = s => app.querySelector(s);
   const stop = showNotes($('#g-notes'), () => true, '<p class="card">ยังไม่มีโน้ต — ลองเริ่มจากเหตุผลที่อยากเข้าค่าย หรือใส่รูปที่เห็นแล้วมีแรง เช่น ภาพดวงดาวที่ชอบ</p>');
@@ -186,6 +174,7 @@ export function notesPage(app) {
 
 // ---------- เขียนโน้ต (บันทึกให้เองตลอด) ----------
 export function noteEditPage(app, id) {
+  const { getNote, putNote, delNote } = notesOf(owner()); // ผูกกับบัญชีที่เปิดหน้านี้ แม้จะสลับบัญชีระหว่างพิมพ์
   const isNew = /^new-(goal|note)$/.test(id), urls = []; let dead = false, flush = () => {}, off = () => {};
   app.innerHTML = '<p class="muted">กำลังโหลด...</p>';
   (async () => {

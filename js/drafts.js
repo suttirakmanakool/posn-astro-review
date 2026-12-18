@@ -1,5 +1,5 @@
 // 📝 แบบร่าง: เก็บงานที่ยังไม่เสร็จไว้ในเบราว์เซอร์ของเครื่องนี้ (localStorage)
-// ใช้ได้ทั้งบนคอมและมือถือ (ไม่ต้องมี server) · ย้ายข้ามเครื่องด้วย ส่งออก/นำเข้า ในหน้า 📝 แบบร่าง
+// แยกตามบัญชี ไม่แชร์กัน (cloud.js สลับให้ตอนเข้า/ออกจากระบบ) · ใช้ได้ทั้งบนคอมและมือถือ (ไม่ต้องมี server) · ย้ายข้ามเครื่องด้วย ส่งออก/นำเข้า ในหน้า 📝 แบบร่าง
 import { esc, toast, ask } from './util.js';
 import { allQuestions, allLessons, allDecks } from './data.js';
 
@@ -95,7 +95,7 @@ export function draftsPage(app) {
         <span class="row-btns"><a class="btn" href="#/add">❓ โจทย์ + เฉลย</a><a class="btn" href="#/lesson-add">🧑‍🏫 บทเรียน</a>
         <a class="btn" href="#/scene/new">📽 presentation</a><a class="btn" href="#/code/new">🧩 presentation (เขียนโค้ด)</a>
         <a class="btn" href="#/scenes">📂 presentation ทั้งหมด</a></span></div>
-      <p class="muted">งานที่กด "📝 บันทึกแบบร่าง" ไว้ · เก็บในเบราว์เซอร์ของเครื่องนี้เท่านั้น
+      <p class="muted">งานที่กด "📝 บันทึกแบบร่าง" ไว้ · 🔒 เห็นเฉพาะบัญชีนี้ · เก็บในเบราว์เซอร์ของเครื่องนี้เท่านั้น
         · ย้ายไปเครื่องอื่น (เช่น มือถือ → คอม): กด 📤 ส่งออก แล้วนำไฟล์ไปกด 📥 นำเข้า ในเครื่องนั้น
         · บันทึกลงไฟล์จริงได้เฉพาะบนคอมที่รัน server (Ctrl+Shift+B)</p>
       ${all.length ? `<ul class="qlist">${all.map(([key, d]) => {
