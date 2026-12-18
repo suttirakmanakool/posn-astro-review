@@ -3,6 +3,7 @@
 import { esc, tex, toast } from './util.js';
 import { playScene, stopScene } from './scenes.js';
 import { highlight } from './highlight.js';
+import { animOpts } from './anim.js';
 
 const R = String.raw; // เขียนโค้ดตัวอย่างโดยไม่ต้อง escape \
 
@@ -108,9 +109,11 @@ await s.moveTo(a, 320, 100, 1);   // 3) แล้วค่อยเลื่อ�
       { fn: 's.circle(x, y, r, opt)', desc: 'วงกลมศูนย์กลาง (x, y) รัศมี r', params: [['x, y', 'จุดศูนย์กลาง'], ['r', 'รัศมี (พิกเซล)']],
         code: R`const a = s.circle(220, 180, 40, { fill: s.color.accent });
 const b = s.circle(420, 180, 40, { fill: 'none', stroke: s.color.sun, width: 3 });
-await s.all(s.grow(a), s.draw(b));` },
+await s.all(s.grow(a, 0.9), s.draw(b, 1.4));` },
       { fn: 's.dot(x, y, opt)', desc: 'จุดเล็ก (วงกลมรัศมี 4) ใช้มาร์กตำแหน่ง',
-        code: R`for (let i = 0; i < 8; i++) s.dot(80 + i * 70, 180 - i * 15);` },
+        code: R`const dots = [];
+for (let i = 0; i < 8; i++) dots.push(s.dot(80 + i * 70, 180 - i * 15));
+await s.stagger(dots, d => s.grow(d), 0.15);` },
       { fn: 's.ellipse(x, y, rx, ry, opt)', desc: 'วงรี รัศมีแนวนอน rx แนวตั้ง ry',
         code: R`const e = s.ellipse(320, 180, 220, 110, { stroke: s.color.line, dash: '6 6' });
 await s.draw(e, 1.5);` },
@@ -120,7 +123,7 @@ await s.draw(box);
 await s.write(s.text(320, 180, 'กล้องโทรทรรศน์'));` },
       { fn: 's.line(x1, y1, x2, y2, opt)', desc: 'เส้นตรงจาก (x1, y1) ไป (x2, y2)',
         code: R`const l = s.line(100, 300, 540, 60, { stroke: s.color.warn, width: 3 });
-await s.draw(l, 1);` },
+await s.draw(l, 1.5);` },
       { fn: 's.arrow(x1, y1, x2, y2, opt)', desc: 'ลูกศรชี้ไป (x2, y2) — ใช้แทนแรง ความเร็ว ทิศแสง',
         code: R`const earth = s.circle(160, 180, 16, { fill: s.color.accent });
 const light = s.arrow(480, 180, 190, 180, { stroke: s.color.sun, width: 3 });
@@ -173,7 +176,8 @@ s.circle(540, 180, 40, { fill: s.color.purple, opacity: 0.4 });` },
         code: R`s.stars();
 const sun = s.star(200, 180, 22);
 const red = s.star(440, 180, 12, { color: s.color.warn });
-await s.all(s.grow(sun), s.grow(red));` },
+await s.grow(sun, 0.9);
+await s.grow(red, 0.9);` },
       { fn: 's.orbit({ cx, cy, a, e, label })', desc: 'วงโคจรวงรี + ดาวกลางที่โฟกัส + ดาวเคราะห์ (เคลื่อนที่ตามกฎข้อ 2 ของเคปเลอร์)',
         params: [['a', 'กึ่งแกนเอก (พิกเซล)'], ['e', 'ความรี 0–0.95'], ['o.ast', 'ดาวเคราะห์'], ['o.place(o.ast, เฟส)', 'วางดาวเคราะห์ที่เฟส 0–1 (1 = ครบรอบ)'], ['o.arc(เฟส)', 'เส้นทางจากเฟส 0 ถึงเฟสนั้น'], ['o.path, o.sun, o.glow, o.label', 'ส่วนประกอบ']],
         code: R`s.stars();
@@ -193,7 +197,7 @@ await s.tween(5, p => { trail.setAttribute('d', o.arc(p)); o.place(o.ast, p); },
     items: [
       { fn: 's.axes({ box, xLabel, yLabel })', desc: 'แกน x-y · box = [x, y, กว้าง, สูง] ของพื้นที่กราฟ (ค่าเริ่มต้น [60, 40, 520, 280])',
         code: R`const ax = s.axes({ xLabel: 'เวลา (วัน)', yLabel: 'ความสว่าง' });
-await s.fadeIn(ax);` },
+await s.draw(ax, 1.5);` },
       { fn: 's.plot(x => สูตร, { x: [ต่ำ, สูง], y: [ต่ำ, สูง], box })', desc: 'กราฟฟังก์ชัน · ใช้ Math.sin, Math.exp, Math.sqrt, ** ยกกำลัง',
         code: R`s.axes({ xLabel: 'x', yLabel: 'y' });
 const g1 = s.plot(x => x ** 2, { x: [0, 3], y: [0, 9] });
@@ -337,7 +341,8 @@ await s.write(s.text(320, 220, 'กฎข้อที่ 3 ของเคปเ
         code: R`const c = s.circle(320, 180, 100, { fill: 'none', stroke: s.color.accent, width: 3 });
 await s.draw(c, 2);` },
       { fn: 's.grow(รูป, วินาที)', desc: 'ขยายจากจุดกลาง (เด้งนิดๆ)',
-        code: R`await s.grow(s.star(320, 180, 30), 0.8);` },
+        code: R`await s.wait(0.3);
+await s.grow(s.star(320, 180, 30), 1.2);` },
       { fn: 's.show(รูป) · s.hide(รูป)', desc: 'แสดง / ซ่อนทันที (ไม่ต้อง await) — ใช้ซ่อนไว้ก่อนแล้วค่อยให้ปรากฏ',
         code: R`const a = s.circle(320, 180, 40, { fill: s.color.good });
 s.hide(a);
@@ -389,7 +394,7 @@ await s.write(s.text(320, 220, 'นับ 2'));` },
       { fn: 'await s.all(คำสั่ง1, คำสั่ง2, ...)', desc: 'เล่นหลายอย่างพร้อมกัน แล้วรอให้จบทั้งหมด (ไม่ต้องใส่ await ในวงเล็บ)',
         code: R`const a = s.circle(160, 180, 30, { fill: s.color.accent });
 const b = s.circle(480, 180, 30, { fill: s.color.sun });
-await s.all(s.grow(a), s.grow(b), s.write(s.text(320, 260, 'พร้อมกัน')));` },
+await s.all(s.grow(a, 1), s.grow(b, 1), s.write(s.text(320, 260, 'พร้อมกัน'), 1.2));` },
       { fn: 's.loop(t => { ... })', desc: 'ทำซ้ำทุกเฟรมตลอดจนเปลี่ยนสไลด์ · t = เวลาเป็นวินาที (ไม่ต้อง await) · <b>t นับต่อเนื่องข้ามสไลด์</b> — ของที่โคจร/หมุนด้วย loop จึงไม่กลับไปเริ่มใหม่เมื่อกดสไลด์ถัดไป',
         code: R`const c = s.circle(320, 180, 20, { fill: s.color.good });
 s.loop(t => c.setAttribute('r', 20 + 15 * Math.sin(3 * t)));` },
@@ -430,7 +435,7 @@ while (true) {
     items: [
       { fn: 's.typewriter(ข้อความ, วินาที)', desc: 'พิมพ์ข้อความทีละตัวอักษร (ใช้กับ s.text)',
         code: R`const t = s.text(320, 160, 'ดาวฤกษ์เกิดจากเมฆฝุ่นและแก๊ส', { size: 26 });
-await s.typewriter(t);` },
+await s.typewriter(t, 2.5);` },
       { fn: 's.drawFill(รูป, วินาที)', desc: 'วาดเส้นขอบก่อน แล้วค่อยเติมสีพื้น',
         code: R`const c = s.circle(220, 180, 70, { fill: s.color.sun, stroke: s.color.warn, width: 3 });
 const h = s.regular(440, 180, 70, 6, { fill: s.color.purple });
@@ -663,7 +668,7 @@ for (let lon = 0; lon < 360; lon += 30) v.point(s.sph(1, lon, 30), { r: 4 });
 v.circle([0, 0, Math.sin(30 * Math.PI / 180)], [0, 0, 1], Math.cos(30 * Math.PI / 180), { stroke: s.color.sun });` },
       { fn: 'v.sphere(r, opt)', desc: 'ทรงกลม (เช่น ทรงกลมท้องฟ้า โลก) — ใส่ { at: [x,y,z] } เพื่อย้ายตำแหน่ง',
         code: R`const v = s.view3d();
-await s.grow(v.sphere(1));
+await s.grow(v.sphere(1), 1);
 await s.grow(v.sphere(0.25, { at: [1.4, 0, 0.3], fill: 'rgba(255,198,92,0.3)', stroke: s.color.sun }));` },
       { fn: 'v.circle(ศูนย์กลาง, ทิศตั้งฉาก, รัศมี, opt)', desc: 'วงกลมในอวกาศ — เส้นขอบฟ้า/ศูนย์สูตร: ทิศตั้งฉาก [0,0,1] · เส้นเมริเดียน: [0,1,0] หรือ [1,0,0] · วงเอียง: เช่น [0, Math.sin(i), Math.cos(i)]',
         code: R`const v = s.view3d({ pitch: 20 });
@@ -683,7 +688,7 @@ await v.moveTo(star, s.sph(1, 0, 70), 2);` },
         code: R`const v = s.view3d({ pitch: 15 });
 v.sphere(1);
 const pole = v.arrow([0, 0, -1.3], [0, 0, 1.4], { stroke: s.color.warn, width: 2.5 });
-await s.draw(pole, 1);
+await s.draw(pole, 1.5);
 v.text([0, 0, 1.55], 'ขั้วฟ้าเหนือ', { size: 14 });` },
       { fn: 'v.angle(จุดยอด, ทิศ A, ทิศ B, รัศมี, opt)', desc: 'ส่วนโค้งบอกมุมระหว่างสองทิศ — ใช้แสดงมุมเงย มุมทิศ ละติจูด',
         code: R`const v = s.view3d({ yaw: -50, pitch: 15 });
@@ -706,7 +711,8 @@ await s.draw(v.arrow([0, 0, 0], [0.8, 0.8, 0.8], { stroke: s.color.sun }));
 v.spin(25);` },
       { fn: 'v.axes(ความยาว, [ชื่อแกน])', desc: 'แกน x y z',
         code: R`const v = s.view3d();
-await s.fadeIn(v.axes(1.2, ['ตะวันออก', 'เหนือ', 'จุดเหนือศีรษะ']));` },
+await s.draw(v.axes(1.2, ['ตะวันออก', 'เหนือ', 'จุดเหนือศีรษะ']), 1.5);
+await v.rotateTo({ yaw: 20 }, 2);` },
       { fn: 'await v.rotateTo({ yaw, pitch }, วินาที) · v.spin(องศาต่อวินาที)', desc: 'หมุนมุมมองไปที่มุมใหม่ / หมุนรอบตลอด',
         code: R`const v = s.view3d({ pitch: 10 });
 v.sphere(1);
@@ -1034,7 +1040,7 @@ function itemHTML(sec, it, k) {
             <textarea data-ta="${j}" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" wrap="off"
               aria-label="โค้ดตัวอย่าง แก้ได้">${esc(c)}</textarea>
           </div></div>`).join('')}
-          <div class="g-stage" id="st-${id}" hidden><div class="slides"><div class="stage"><svg></svg><button class="replay" title="เล่นใหม่">↻</button></div></div></div>
+          <div class="g-stage" id="st-${id}" hidden><div class="slides"><div class="stage"><svg viewBox="0 0 640 360"></svg><button class="replay" title="เล่นใหม่">↻</button></div></div></div>
         </div>` : ''}
     </div>`;
 }
@@ -1046,7 +1052,11 @@ export function guidePage(app) {
 
   app.innerHTML = `
     <div class="page-head"><h1>📖 คู่มือการทำเฉลยด้วยโค้ด</h1>
-      <input id="g-search" placeholder="🔍 ค้นหาคำสั่ง เช่น วงกลม, เลื่อน, 3 มิติ" style="max-width:320px"></div>
+      <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">
+        <label class="muted" title="ปรับความเร็วการเล่นตัวอย่างทั้งหมด (ไม่มีผลกับโค้ด)">ความเร็ว
+          <select id="g-speed"><option value="0.5">🐢 0.5×</option><option value="0.75">0.75×</option><option value="1">1×</option><option value="1.5">1.5×</option></select></label>
+        <input id="g-search" placeholder="🔍 ค้นหาคำสั่ง เช่น วงกลม, เลื่อน, 3 มิติ" style="max-width:320px">
+      </div></div>
     <p class="muted">ทุกตัวอย่างกด <b>▶ ลองเล่น</b> ดูผลได้ทันที · <b>แตะที่โค้ดเพื่อแก้</b> (เปลี่ยนสี ตัวเลข ข้อความ) แล้วกด ▶ อีกครั้ง (คอม: Ctrl+Enter) · ใช้บนมือถือได้ ไม่บันทึกลงไฟล์ — กด ↺ คืนค่าเดิมได้เสมอ · กด <b>📋 คัดลอก</b> แล้ววางในไฟล์ฉากใน VS Code (วางภายใน <code>export default async function (s) { ... }</code>)</p>
     <div class="guide">
       <nav class="g-toc">${SECTIONS.map(sec => `<a href="javascript:void 0" data-go="${sec.id}">${sec.title}</a>`).join('')}</nav>
@@ -1063,12 +1073,30 @@ export function guidePage(app) {
       </div>
     </div>`;
 
-  let current = null;
+  let current = null, runNo = 0;
+  // รอให้จอเล่นภาพเลื่อนมาอยู่ในสายตาก่อน แล้วค่อยเริ่มเล่น (กันภาพเล่นจบไปก่อนเลื่อนลงมาเห็น)
+  const inView = el => { const r = el.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight + 1; };
+  const bringIntoView = async (box, my) => {
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))); // รอให้จอเล่นกางเต็มขนาดก่อนวัด
+    if (inView(box)) return;
+    // จอเล่นอาจยังขยายตัวอยู่ → วัดซ้ำแล้วเลื่อนต่อจนอยู่ในสายตาครบ (ไม่เกิน ~2 วินาที)
+    for (let i = 0; i < 12 && my === runNo && !inView(box); i++) {
+      const r = box.getBoundingClientRect();
+      scrollBy({ top: r.top < 0 || r.height > innerHeight ? r.top - 12 : r.bottom - innerHeight + 16, behavior: 'smooth' });
+      await new Promise(res => setTimeout(res, 160));
+    }
+    await new Promise(r => setTimeout(r, 250));
+  };
   // k = สไลด์ที่เท่าไร (ตัวอย่างหลายสไลด์) · carry = ต่อเนื่องจากสไลด์ที่เล่นอยู่
   const run = async (id, k = 0, carry = false) => {
+    const my = ++runNo;
     const box = app.querySelector('#st-' + id), item = box.closest('.g-item'), it = all[id];
-    if (current && current !== box) { current.hidden = true; current.querySelector('svg').innerHTML = ''; carry = false; } // กัน id ลูกศรซ้ำกัน
+    if (current && current !== box) { stopScene(); current.hidden = true; current.querySelector('svg').innerHTML = ''; carry = false; } // กัน id ลูกศรซ้ำกัน
+    const fresh = box.hidden;
     current = box; box.hidden = false; box.dataset.k = k;
+    if (fresh) box.querySelector('svg').innerHTML = '';
+    await bringIntoView(box, my);
+    if (my !== runNo) return;
     item.querySelectorAll('[data-pre]').forEach(p => p.hidden = +p.dataset.pre !== k);
     item.querySelectorAll('[data-run][data-k]').forEach(b => b.classList.toggle('primary', +b.dataset.k === k));
     const svg = box.querySelector('svg');
@@ -1126,7 +1154,13 @@ export function guidePage(app) {
     });
   };
 
-  return () => { stopScene(); document.body.classList.remove('wide'); };
+  // ความเร็วการเล่น (จำไว้ในเครื่อง) — ใช้เฉพาะหน้าคู่มือ
+  const sp = app.querySelector('#g-speed');
+  sp.value = localStorage.getItem('guide-speed') || '1';
+  animOpts.speed = +sp.value;
+  sp.onchange = () => { animOpts.speed = +sp.value; localStorage.setItem('guide-speed', sp.value); };
+
+  return () => { stopScene(); animOpts.speed = 1; document.body.classList.remove('wide'); };
 }
 
 // ใช้ตอนทดสอบ: รายการโค้ดตัวอย่างทั้งหมด

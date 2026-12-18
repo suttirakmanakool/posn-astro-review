@@ -16,6 +16,9 @@ export const ease = {
   back: x => 1 + 2.7 * Math.pow(x - 1, 3) + 1.7 * Math.pow(x - 1, 2),
 };
 
+/** ความเร็วในการเล่นทั้งหมด (1 = ปกติ, 0.5 = ช้าลงครึ่งหนึ่ง) — ปุ่ม 🐢 ในคู่มือ/หน้าเขียนโค้ดปรับค่านี้ */
+export const animOpts = { speed: 1 };
+
 const ATTR = { width: 'stroke-width', dash: 'stroke-dasharray', cls: 'class', cap: 'stroke-linecap' };
 const norm = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null).map(([k, v]) => [ATTR[k] || k, v]));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -289,7 +292,7 @@ export function createStage(svg, { from = null } = {}) {
         active.add(job);
         const f = now => {
           if (stopped) return;
-          const p = Math.min((now - t0) / 1000 / Math.max(dur, 0.001), 1);
+          const p = Math.min((now - t0) / 1000 * animOpts.speed / Math.max(dur, 0.001), 1);
           fn(e(p), p);
           if (p < 1) requestAnimationFrame(f); else { active.delete(job); res(); }
         };
@@ -307,7 +310,7 @@ export function createStage(svg, { from = null } = {}) {
     loop(fn) {
       if (stopped) return;
       ctx.clock0 ??= performance.now();
-      const f = now => { if (stopped) return; fn(Math.max(0, now - ctx.clock0) / 1000); requestAnimationFrame(f); };
+      const f = now => { if (stopped) return; fn(Math.max(0, now - ctx.clock0) / 1000 * animOpts.speed); requestAnimationFrame(f); };
       requestAnimationFrame(f);
     },
 
@@ -496,13 +499,21 @@ export function createStage(svg, { from = null } = {}) {
     },
     /** ขีดฆ่าพจน์ในสมการ (พจน์ที่หักล้างกัน / ตัดทิ้ง) · ตัวอย่าง: await s.cancel(eq, '-4') */
     cancel(fo, key, { color: c = color.warn, dur = 0.5 } = {}) {
+      // วัดกรอบตัวอักษรจริงของพจน์ (ไม่รวมช่องว่างเหนือ/ใต้บรรทัด) แล้ววางเส้นทแยงพอดีกรอบนั้น
       const lines = s.part(fo, key).map(sp => {
-        const ln = document.createElement('i');
-        ln.style.cssText = `position:absolute;left:-8%;top:50%;width:116%;height:0.09em;min-height:2px;background:${c};border-radius:2px;transform-origin:left center;transform:rotate(-22deg) scaleX(0);pointer-events:none`;
-        sp.appendChild(ln);
+        const g = (sp.querySelector('.katex-html') || sp).getBoundingClientRect(), r = sp.getBoundingClientRect();
+        const k = sp.offsetWidth ? r.width / sp.offsetWidth : 1; // อัตราย่อขยายของจอ → หน่วยในสมการ
+        const pad = 0.12 * parseFloat(getComputedStyle(sp).fontSize);
+        const L = (g.left - r.left) / k - pad, T = (g.top - r.top) / k - pad / 2, W = g.width / k + 2 * pad, H = g.height / k + pad;
+        const svg = document.createElementNS(NS, 'svg');
+        svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+        svg.style.cssText = `position:absolute;left:${L}px;top:${T}px;width:${W}px;height:${H}px;overflow:visible;pointer-events:none`;
+        const ln = document.createElementNS(NS, 'line');
+        for (const [a, v] of Object.entries({ x1: 0, y1: H, x2: W, y2: 0, stroke: c, 'stroke-width': Math.max(2, pad * 0.8), 'stroke-linecap': 'round', pathLength: 1, 'stroke-dasharray': 1, 'stroke-dashoffset': 1 })) ln.setAttribute(a, v);
+        svg.appendChild(ln); sp.appendChild(svg);
         return ln;
       });
-      return s.tween(dur, t => lines.forEach(ln => { ln.style.transform = `rotate(-22deg) scaleX(${t})`; }), ease.out, true);
+      return s.tween(dur, t => lines.forEach(ln => ln.setAttribute('stroke-dashoffset', 1 - t)), ease.out, true);
     },
     /** ให้รูป (เช่น ป้ายค่า v) ติดตามวัตถุที่เคลื่อนที่ ห่าง (dx, dy) ตลอด · ไม่ต้อง await */
     follow(el, target, dx = 0, dy = -30) {
