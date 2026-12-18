@@ -19,6 +19,25 @@ export const ease = {
 const ATTR = { width: 'stroke-width', dash: 'stroke-dasharray', cls: 'class', cap: 'stroke-linecap' };
 const norm = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null).map(([k, v]) => [ATTR[k] || k, v]));
 const lerp = (a, b, t) => a + (b - a) * t;
+const rad = Math.PI / 180;
+// ระยะที่รูปถูกเลื่อนไปแล้ว (จาก moveTo/place)
+const shift = el => { const [x = 0, y = 0] = (el.style.translate || '').split(' ').map(v => parseFloat(v) || 0); return [x, y]; };
+// จุดหมุน/ขยาย: กลางรูป หรือจุด at = [x, y] บนเวที
+const pivot = (el, at) => { el.style.transformBox = at ? 'view-box' : 'fill-box'; el.style.transformOrigin = at ? `${at[0]}px ${at[1]}px` : 'center'; };
+// จุดบนส่วนโค้ง (มุมเป็นองศา ทวนเข็มนาฬิกา เริ่มจากทางขวา แบบคณิตศาสตร์)
+const arcPts = (x, y, r, a0, a1, n = Math.max(8, Math.ceil(Math.abs(a1 - a0) / 3))) =>
+  Array.from({ length: n + 1 }, (_, i) => { const a = (a0 + (a1 - a0) * i / n) * rad; return [x + r * Math.cos(a), y - r * Math.sin(a)]; });
+const D = pts => 'M' + pts.map(p => p.map(n => +n.toFixed(2)).join(',')).join(' L');
+const fmtNum = v => String(+v.toFixed(6));
+// ผสมสี (ใช้ตอนแปลงรูป)
+const rgba = c => { const m = c && c !== 'none' && c.match(/[\d.]+/g); return m ? [+m[0], +m[1], +m[2], m[3] == null ? 1 : +m[3]] : null; };
+const mix = (c1, c2, t) => {
+  let A = rgba(c1), B = rgba(c2);
+  if (!A && !B) return 'none';
+  A ??= [...B.slice(0, 3), 0]; B ??= [...A.slice(0, 3), 0];
+  const m = A.map((v, i) => lerp(v, B[i], t));
+  return `rgba(${m[0] | 0},${m[1] | 0},${m[2] | 0},${m[3].toFixed(3)})`;
+};
 
 /**
  * สร้างเวที
@@ -56,6 +75,26 @@ export function createStage(svg, { from = null } = {}) {
   // รูปที่ยกมาจากสไลด์ก่อน: คำสั่ง "ปรากฏ" ครั้งแรก (hide/fadeIn/grow/draw/write) ข้ามไปเลย เพราะเห็นอยู่แล้ว
   const isIntro = el => el.__carried && el.__intro;
   const skip = el => { el.__intro = false; return stopped ? never : Promise.resolve(); };
+
+  // รูปชั่วคราว (เอฟเฟกต์ที่หายไปเอง ไม่ส่งต่อไปสไลด์ถัดไป)
+  const temp = (tag, attrs = {}) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(norm(attrs))) e.setAttribute(k, v);
+    root.appendChild(e);
+    return e;
+  };
+  // กรอบของรูปบนจอ (สมการ = เฉพาะตัวสมการ ไม่ใช่กล่องทั้งหมด) รวมระยะที่เลื่อนไปแล้ว
+  const bb = el => {
+    const b = el.getBBox(), [tx, ty] = shift(el);
+    const k = el.tagName === 'foreignObject' && el.querySelector('.katex');
+    if (k) {
+      const fr = el.getBoundingClientRect(), kr = k.getBoundingClientRect(), sc = fr.width ? b.width / fr.width : 1;
+      if (kr.width) return { x: b.x + tx + (kr.left - fr.left) * sc, y: b.y + ty + (kr.top - fr.top) * sc, width: kr.width * sc, height: kr.height * sc };
+    }
+    return { x: b.x + tx, y: b.y + ty, width: b.width, height: b.height };
+  };
+  const isGeo = el => typeof el.getTotalLength === 'function' && el.tagName !== 'text';
+  const cam = { x: 320, y: 180, k: 1 };
 
   /** สีสำเร็จรูป */
   const color = {
@@ -342,6 +381,457 @@ export function createStage(svg, { from = null } = {}) {
       await s.fadeOut(el, dur / 2);
       el.firstElementChild.innerHTML = katex.renderToString(latex, { throwOnError: false, strict: false });
       await s.fadeIn(el, dur / 2);
+    },
+
+    // ======================= รูปทรงคณิตศาสตร์ (แบบ Manim) =======================
+    // มุมทุกคำสั่งในหมวดนี้เป็น "องศา ทวนเข็มนาฬิกา เริ่มจากทางขวา" แบบคณิตศาสตร์ (0 = ขวา, 90 = บน)
+    /** ส่วนโค้งของวงกลม ศูนย์กลาง (x, y) รัศมี r จากมุม a0 ถึง a1 (องศา) · ตัวอย่าง: s.arc(320, 180, 80, 0, 120) */
+    arc: (x, y, r, a0, a1, o = {}) => s.path(D(arcPts(x, y, r, a0, a1)), { stroke: color.accent, ...o }),
+    /** เสี้ยววงกลม (รูปพาย) ทึบ จากมุม a0 ถึง a1 · ตัวอย่าง: s.sector(320, 180, 100, 0, 60) */
+    sector: (x, y, r, a0, a1, o = {}) => s.path(D([[x, y], ...arcPts(x, y, r, a0, a1)]) + ' Z', { fill: 'rgba(124,196,255,0.25)', stroke: color.accent, ...o }),
+    /** รูปหลายเหลี่ยมจากจุด [[x,y], ...] (ปิดรูปให้เอง) · ตัวอย่าง: s.polygon([[200,280],[440,280],[320,80]]) */
+    polygon: (pts, o = {}) => s.path(D(pts) + ' Z', { stroke: color.accent, ...o }),
+    /** รูป n เหลี่ยมด้านเท่า ศูนย์กลาง (x, y) รัศมี r · ตัวอย่าง: s.regular(320, 180, 80, 6) */
+    regular: (x, y, r, n = 6, o = {}) => s.polygon(Array.from({ length: n }, (_, i) => {
+      const a = (90 + 360 * i / n) * rad; return [x + r * Math.cos(a), y - r * Math.sin(a)];
+    }), o),
+    /** เส้นโค้งพาราเมตริก fn(t) = [x, y] บนจอ เมื่อ t จาก t0 ถึง t1 · ตัวอย่าง: s.parametric(t => [320 + 100*Math.cos(t), 180 - 60*Math.sin(2*t)], 0, 2*Math.PI) */
+    parametric(fn, t0 = 0, t1 = 1, { n = 240, ...o } = {}) {
+      return s.polyline(Array.from({ length: n + 1 }, (_, i) => fn(lerp(t0, t1, i / n))), { stroke: color.accent, width: 2.5, ...o });
+    },
+    /**
+     * เครื่องหมายมุมที่จุดยอด (x, y) จากทิศ a0 ถึง a1 (องศา) · มุม 90° จะเป็นรูปมุมฉากให้เอง
+     * ตัวอย่าง: s.angle(200, 280, 0, 40, { label: '\\theta' })
+     */
+    angle(x, y, a0, a1, { r = 30, label = '', color: c = color.sun, ...o } = {}) {
+      const g = s.group();
+      if (Math.abs(Math.abs(a1 - a0) - 90) < 1e-6) {
+        const k = r * 0.6, u = [Math.cos(a0 * rad), -Math.sin(a0 * rad)], w = [Math.cos(a1 * rad), -Math.sin(a1 * rad)];
+        s.add('path', { d: D([[x + u[0] * k, y + u[1] * k], [x + (u[0] + w[0]) * k, y + (u[1] + w[1]) * k], [x + w[0] * k, y + w[1] * k]]), fill: 'none', stroke: c, width: 2, ...o }, g);
+      } else s.add('path', { d: D(arcPts(x, y, r, a0, a1)), fill: 'none', stroke: c, width: 2, ...o }, g);
+      if (label) {
+        const m = (a0 + a1) / 2 * rad, R = r + 16;
+        g.label = s.tex(x + R * Math.cos(m), y - R * Math.sin(m), label, { size: 18, color: c, w: 120, h: 40 });
+        g.appendChild(g.label);
+      }
+      return g;
+    },
+    /**
+     * วงเล็บปีกกาจาก (x1, y1) ถึง (x2, y2) + ป้าย (LaTeX) · ปีกกาอยู่ "ขวามือ" เมื่อเดินจากจุดแรกไปจุดที่สอง
+     * (ซ้าย→ขวา = อยู่ใต้เส้น, ขวา→ซ้าย = อยู่บนเส้น) · ตัวอย่าง: s.brace(120, 300, 520, 300, { label: 'd' })
+     */
+    brace(x1, y1, x2, y2, { label = '', h = 12, color: c = color.text, ...o } = {}) {
+      const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L, nx = -uy, ny = ux;
+      const P = (u, v) => `${(x1 + u * ux + v * nx).toFixed(1)},${(y1 + u * uy + v * ny).toFixed(1)}`;
+      const q = Math.min(10, L / 4), m = L / 2;
+      const d = `M${P(0, 0)} Q${P(0, h / 2)} ${P(q, h / 2)} L${P(m - q, h / 2)} Q${P(m, h / 2)} ${P(m, h)} Q${P(m, h / 2)} ${P(m + q, h / 2)} L${P(L - q, h / 2)} Q${P(L, h / 2)} ${P(L, 0)}`;
+      const g = s.group();
+      s.add('path', { d, fill: 'none', stroke: c, width: 2, 'stroke-linejoin': 'round', ...o }, g);
+      if (label) {
+        const k = h + 20;
+        g.label = s.tex(x1 + m * ux + k * nx, y1 + m * uy + k * ny, label, { size: 20, color: c, w: 220, h: 40 });
+        g.appendChild(g.label);
+      }
+      return g;
+    },
+    /** กรอบล้อมรอบรูป (เน้น) · ตัวอย่าง: s.box(eq) */
+    box(el, { pad = 8, ...o } = {}) {
+      const b = bb(el);
+      return s.rect(b.x - pad, b.y - pad, b.width + 2 * pad, b.height + 2 * pad, { stroke: color.sun, ...o });
+    },
+    /** ขีดเส้นใต้รูป/ข้อความ/สมการ */
+    underline(el, { gap = 6, ...o } = {}) {
+      const b = bb(el);
+      return s.line(b.x, b.y + b.height + gap, b.x + b.width, b.y + b.height + gap, { stroke: color.sun, ...o });
+    },
+    /** กากบาททับรูป (เช่น ตัดพจน์ทิ้ง / คำตอบผิด) */
+    cross(el, { pad = 4, ...o } = {}) {
+      const b = bb(el), g = s.group(), x0 = b.x - pad, y0 = b.y - pad, x1 = b.x + b.width + pad, y1 = b.y + b.height + pad;
+      s.add('line', { x1: x0, y1: y0, x2: x1, y2: y1, stroke: color.warn, width: 3, cap: 'round', ...o }, g);
+      s.add('line', { x1: x0, y1, x2: x1, y2: y0, stroke: color.warn, width: 3, cap: 'round', ...o }, g);
+      return g;
+    },
+    /** จุดกึ่งกลางของรูปบนจอ [x, y] (รวมระยะที่เลื่อนไปแล้ว) · ตัวอย่าง: const [x, y] = s.center(c) */
+    center(el) { const b = el.getBBox(), [tx, ty] = shift(el); return [b.x + b.width / 2 + tx, b.y + b.height / 2 + ty]; },
+    /** วางรูปไว้ข้างรูปอื่น · dir = 'right' | 'left' | 'up' | 'down' · ตัวอย่าง: s.nextTo(label, c, 'down') */
+    nextTo(el, other, dir = 'right', gap = 12) {
+      const a = bb(el), b = bb(other), cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+      const d = { right: [1, 0], left: [-1, 0], up: [0, -1], down: [0, 1] }[dir] || [1, 0];
+      return s.place(el, cx + d[0] * (b.width / 2 + gap + a.width / 2), cy + d[1] * (b.height / 2 + gap + a.height / 2));
+    },
+    /** เส้นจำนวน จาก from ถึง to ทีละ step วางที่ y จาก x0 ถึง x1 · ตำแหน่งบนจอของค่า v: nl.x(v) */
+    numberLine({ x0 = 60, x1 = 580, y = 300, from = 0, to = 10, step = 1, labels = true, ...o } = {}) {
+      const g = s.group(), X = v => x0 + (v - from) / (to - from) * (x1 - x0);
+      s.add('line', { x1: x0 - 12, y1: y, x2: x1 + 16, y2: y, stroke: color.muted, width: 2, 'marker-end': 'url(#arrowhead)', ...o }, g);
+      for (let i = 0, v = from; v <= to + 1e-9; v = from + ++i * step) {
+        s.add('line', { x1: X(v), y1: y - 6, x2: X(v), y2: y + 6, stroke: color.muted, width: 2 }, g);
+        if (labels) g.appendChild(s.text(X(v), y + 22, fmtNum(v), { size: 14, color: color.muted }));
+      }
+      g.x = X;
+      return g;
+    },
+    /** ตารางเส้นพื้นหลัง (แบบกระดาษกราฟ) ในกรอบ box ทุกๆ gap พิกเซล */
+    grid({ box = [0, 0, W, H], gap = 40, ...o } = {}) {
+      const [bx, by, bw, bh] = box, g = s.group();
+      for (let x = bx; x <= bx + bw + 0.1; x += gap) s.add('line', { x1: x, y1: by, x2: x, y2: by + bh, stroke: color.line, width: 1, opacity: 0.35, ...o }, g);
+      for (let y = by; y <= by + bh + 0.1; y += gap) s.add('line', { x1: bx, y1: y, x2: bx + bw, y2: y, stroke: color.line, width: 1, opacity: 0.35, ...o }, g);
+      return g;
+    },
+    /**
+     * ระบบพิกัดแบบ Manim (Axes): แกนมีขีดและตัวเลข แล้ววาดด้วยค่าจริงของกราฟ ไม่ต้องคิดพิกเซลเอง
+     * x: [ต่ำสุด, สูงสุด, ระยะขีด] · y: [ต่ำสุด, สูงสุด, ระยะขีด] · box = [x, y, กว้าง, สูง] บนจอ
+     * คืนค่า ax (ใช้ fadeIn/draw ได้) พร้อมคำสั่ง ax.plot, ax.dot, ax.label, ax.area, ax.riemann, ax.tangent, ax.param, ax.vline, ax.hline, ax.toPx
+     * ตัวอย่าง: const ax = s.coords({ x: [0, 5, 1], y: [0, 25, 5] }); await s.draw(ax.plot(x => x * x));
+     */
+    coords({ box = [70, 30, 520, 280], x: [xa, xb, xs = 1] = [0, 10, 1], y: [ya, yb, ys = 1] = [0, 10, 1], xLabel = '', yLabel = '', grid = false, nums = true } = {}) {
+      const [bx, by, bw, bh] = box, g = s.group();
+      const X = v => bx + (v - xa) / (xb - xa) * bw, Y = v => by + bh - (v - ya) / (yb - ya) * bh;
+      const cl = (v, a, b) => Math.min(Math.max(v, a), b);
+      const ox = X(cl(0, xa, xb)), oy = Y(cl(0, ya, yb)); // แกนผ่านจุด 0 (ถ้าอยู่ในช่วง)
+      const ticks = (a, b, st) => { const r = []; for (let i = Math.ceil(a / st - 1e-9); i * st <= b + 1e-9; i++) r.push(+(i * st).toFixed(6)); return r; };
+      if (grid) {
+        for (const v of ticks(xa, xb, xs)) s.add('line', { x1: X(v), y1: by, x2: X(v), y2: by + bh, stroke: color.line, width: 1, opacity: 0.35 }, g);
+        for (const v of ticks(ya, yb, ys)) s.add('line', { x1: bx, y1: Y(v), x2: bx + bw, y2: Y(v), stroke: color.line, width: 1, opacity: 0.35 }, g);
+      }
+      s.add('line', { x1: bx, y1: oy, x2: bx + bw + 12, y2: oy, stroke: color.muted, width: 1.5, 'marker-end': 'url(#arrowhead)' }, g);
+      s.add('line', { x1: ox, y1: by + bh, x2: ox, y2: by - 12, stroke: color.muted, width: 1.5, 'marker-end': 'url(#arrowhead)' }, g);
+      for (const v of ticks(xa, xb, xs)) {
+        s.add('line', { x1: X(v), y1: oy - 4, x2: X(v), y2: oy + 4, stroke: color.muted, width: 1.5 }, g);
+        if (nums && v !== 0) g.appendChild(s.text(X(v), oy + 16, fmtNum(v), { size: 12, color: color.muted }));
+      }
+      for (const v of ticks(ya, yb, ys)) {
+        s.add('line', { x1: ox - 4, y1: Y(v), x2: ox + 4, y2: Y(v), stroke: color.muted, width: 1.5 }, g);
+        if (nums && v !== 0) g.appendChild(s.text(ox - 8, Y(v), fmtNum(v), { size: 12, color: color.muted, anchor: 'end' }));
+      }
+      if (xLabel) g.appendChild(s.text(bx + bw + 14, oy - 14, xLabel, { size: 15, color: color.muted, anchor: 'end' }));
+      if (yLabel) g.appendChild(s.text(ox + 10, by - 14, yLabel, { size: 15, color: color.muted, anchor: 'start' }));
+      const span = yb - ya;
+      Object.assign(g, {
+        /** ค่า (x, y) ของกราฟ → ตำแหน่งบนจอ [px, py] */
+        toPx: (x, y) => [X(x), Y(y)], X, Y,
+        /** กราฟ y = fn(x) (ช่วง from–to ตั้งได้) ส่วนที่เกินแกนจะถูกตัดทิ้ง */
+        plot(fn, { from = xa, to = xb, n = 240, ...o } = {}) {
+          let d = '', pen = false;
+          for (let i = 0; i <= n; i++) {
+            const xv = lerp(from, to, i / n), yv = fn(xv);
+            if (Number.isFinite(yv) && yv >= ya - span * 0.02 && yv <= yb + span * 0.02) {
+              d += (pen ? ' L' : d ? ' M' : 'M') + X(xv).toFixed(2) + ',' + Y(yv).toFixed(2); pen = true;
+            } else pen = false;
+          }
+          return s.path(d, { stroke: color.accent, width: 2.5, ...o });
+        },
+        /** เส้นโค้งพาราเมตริก fn(t) = [x, y] (ค่าในกราฟ) */
+        param: (fn, t0, t1, { n = 240, ...o } = {}) => s.polyline(Array.from({ length: n + 1 }, (_, i) => { const [p, q] = fn(lerp(t0, t1, i / n)); return [X(p), Y(q)]; }), { stroke: color.accent, width: 2.5, ...o }),
+        /** จุดที่ค่า (x, y) */
+        dot: (x, y, o = {}) => s.circle(X(x), Y(y), 5, { fill: color.sun, ...o }),
+        /** สมการ/ป้าย LaTeX ที่ค่า (x, y) */
+        label: (x, y, latex, o = {}) => s.tex(X(x), Y(y), latex, { size: 18, w: 220, h: 40, ...o }),
+        /** เส้นประตั้งจากแกน x ขึ้นไปที่ (x, y) */
+        vline: (x, y, o = {}) => s.line(X(x), oy, X(x), Y(y), { stroke: color.muted, width: 1.5, dash: '4 4', ...o }),
+        /** เส้นประนอนจากแกน y ไปที่ (x, y) */
+        hline: (x, y, o = {}) => s.line(ox, Y(y), X(x), Y(y), { stroke: color.muted, width: 1.5, dash: '4 4', ...o }),
+        /** พื้นที่ใต้กราฟ fn จาก x = a ถึง b (หรือระหว่าง 2 กราฟ: { fn2: x => ... }) */
+        area(fn, a, b, { fn2 = () => cl(0, ya, yb), n = 120, ...o } = {}) {
+          const top = [], bot = [];
+          for (let i = 0; i <= n; i++) { const xv = lerp(a, b, i / n); top.push([X(xv), Y(cl(fn(xv), ya, yb))]); bot.unshift([X(xv), Y(cl(fn2(xv), ya, yb))]); }
+          return s.path(D([...top, ...bot]) + ' Z', { fill: 'rgba(124,196,255,0.3)', stroke: 'none', ...o });
+        },
+        /** สี่เหลี่ยมผลรวมรีมันน์ n ชิ้น จาก a ถึง b · at = 'left' | 'mid' | 'right' · คืนกลุ่ม (ใช้ s.stagger ให้ขึ้นทีละแท่งได้) */
+        riemann(fn, a, b, n = 8, { at = 'left', ...o } = {}) {
+          const grp = s.group(), dx = (b - a) / n, y0 = Y(cl(0, ya, yb));
+          for (let i = 0; i < n; i++) {
+            const h = fn(a + (i + (at === 'mid' ? 0.5 : at === 'right' ? 1 : 0)) * dx), yy = Y(cl(h, ya, yb));
+            const r = s.add('rect', { x: X(a + i * dx), y: Math.min(yy, y0), height: Math.abs(y0 - yy), fill: color.purple, 'fill-opacity': 0.45, stroke: color.purple, width: 1, ...o }, grp);
+            r.setAttribute('width', Math.abs(X(a + dx) - X(a)));
+          }
+          return grp;
+        },
+        /** เส้นสัมผัสกราฟ fn ที่ x0 ยาว len (หน่วยแกน x) · ความชันอยู่ที่ เส้น.slope */
+        tangent(fn, x0, len = (xb - xa) / 3, o = {}) {
+          const h = (xb - xa) * 1e-4, m = (fn(x0 + h) - fn(x0 - h)) / (2 * h), y0 = fn(x0);
+          const el = s.line(X(x0 - len / 2), Y(y0 - m * len / 2), X(x0 + len / 2), Y(y0 + m * len / 2), { stroke: color.sun, ...o });
+          el.slope = m;
+          return el;
+        },
+      });
+      return g;
+    },
+
+    // ======================= แอนิเมชันแบบ Manim =======================
+    /** พิมพ์ข้อความทีละตัวอักษร (AddTextLetterByLetter) · ใช้กับ s.text */
+    typewriter(el, dur = null) {
+      if (isIntro(el)) return skip(el);
+      if (el.tagName !== 'text') return s.write(el, dur ?? 0.8);
+      const full = el.textContent;
+      const parts = typeof Intl.Segmenter === 'function' ? [...new Intl.Segmenter('th', { granularity: 'grapheme' }).segment(full)].map(x => x.segment) : [...full];
+      el.textContent = ''; el.style.opacity = 1;
+      return s.tween(dur ?? Math.min(2.5, 0.05 * parts.length + 0.2), (t, p) => {
+        el.textContent = parts.slice(0, p >= 1 ? parts.length : Math.round(parts.length * t)).join('');
+      }, ease.linear, true);
+    },
+    /** วาดเส้นขอบก่อน แล้วค่อยเติมสีพื้น (DrawBorderThenFill) */
+    drawFill(el, dur = 1.2) {
+      if (el.tagName === 'g') { el.__intro = false; return s.all(...[...el.children].map(c => s.drawFill(c, dur))); }
+      if (isIntro(el)) return skip(el);
+      if (!isGeo(el)) return s.write(el, dur);
+      const f = el.getAttribute('fill'), st = el.getAttribute('stroke');
+      if (!f || f === 'none') return s.draw(el, dur);
+      if (!st || st === 'none') el.setAttribute('stroke', f);
+      el.style.fillOpacity = 0;
+      return s.draw(el, dur * 0.6).then(() => s.tween(dur * 0.4, (t, p) => {
+        el.style.fillOpacity = p >= 1 ? '' : t;
+        if (p >= 1 && (!st || st === 'none')) st ? el.setAttribute('stroke', st) : el.removeAttribute('stroke');
+      }, ease.inOut, true));
+    },
+    /** ลบเส้นย้อนกลับจนหาย (Uncreate) — ตรงข้ามกับ s.draw */
+    undraw(el, dur = 1) {
+      if (el.tagName === 'g') return s.all(...[...el.children].map(c => s.undraw(c, dur))).then(() => { el.style.opacity = 0; });
+      if (!isGeo(el)) return s.fadeOut(el, dur);
+      const len = el.getTotalLength(), dash = el.getAttribute('stroke-dasharray');
+      el.style.strokeDasharray = len;
+      return s.tween(dur, (t, p) => {
+        el.style.strokeDashoffset = len * t;
+        if (p >= 1) { el.style.opacity = 0; el.style.strokeDasharray = dash || ''; el.style.strokeDashoffset = ''; }
+      });
+    },
+    /** ค่อยๆ ปรากฏพร้อมเลื่อนเข้ามาจากทิศ dir = 'left' | 'right' | 'up' | 'down' (FadeIn + shift) */
+    slideIn(el, dir = 'down', dur = 0.6, dist = 40) {
+      if (isIntro(el)) return skip(el);
+      const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir] || [0, 1];
+      el.style.opacity = 0;
+      return s.tween(dur, (t, p) => {
+        el.style.opacity = t; el.style.transform = p >= 1 ? '' : `translate(${dx * dist * (1 - t)}px, ${dy * dist * (1 - t)}px)`;
+      }, ease.out, true);
+    },
+    /** ค่อยๆ จางหายพร้อมเลื่อนออกไปทางทิศ dir (FadeOut + shift) */
+    slideOut(el, dir = 'down', dur = 0.5, dist = 40) {
+      const [dx, dy] = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[dir] || [0, 1];
+      return s.tween(dur, (t, p) => {
+        el.style.opacity = 1 - t; el.style.transform = `translate(${dx * dist * t}px, ${dy * dist * t}px)`;
+        if (p >= 1) el.style.transform = '';
+      }, ease.in);
+    },
+    /** ขยายออกมาจากจุด (x, y) (GrowFromPoint) · ตัวอย่าง: await s.growFrom(ar, 120, 300) */
+    growFrom(el, x, y, dur = 0.7) {
+      if (isIntro(el)) return skip(el);
+      pivot(el, [x, y]); el.style.transform = 'scale(0)';
+      return s.tween(dur, (t, p) => { el.style.transform = p >= 1 ? '' : `scale(${t})`; }, ease.out, true);
+    },
+    /** หมุนพร้อมขยายออกมา (SpinInFromNothing) */
+    spinIn(el, dur = 0.8) {
+      if (isIntro(el)) return skip(el);
+      pivot(el); el.style.transform = 'scale(0)';
+      return s.tween(dur, (t, p) => { el.style.transform = p >= 1 ? '' : `rotate(${-180 * (1 - t)}deg) scale(${t})`; }, ease.out, true);
+    },
+    /** หดเข้าหาจุดกลางจนหาย (ShrinkToCenter) */
+    shrink(el, dur = 0.5) {
+      pivot(el);
+      return s.tween(dur, (t, p) => {
+        el.style.transform = `scale(${1 - t})`;
+        if (p >= 1) { el.style.opacity = 0; el.style.transform = ''; }
+      }, ease.in);
+    },
+    /** เน้น: ขยายเล็กน้อยพร้อมเรืองแสงแล้วกลับ (Indicate) */
+    indicate(el, { color: c = color.sun, scale: k = 1.2, dur = 0.8 } = {}) {
+      pivot(el);
+      const base = el.__scale || 1;
+      return s.tween(dur, (t, p) => {
+        const w = Math.sin(Math.PI * p);
+        el.style.scale = p >= 1 ? (base === 1 ? '' : base) : base * (1 + (k - 1) * w);
+        el.style.filter = p >= 1 ? '' : `drop-shadow(0 0 ${8 * w}px ${c})`;
+      }, ease.linear);
+    },
+    /** แสงวาบเป็นรัศมีรอบจุด (Flash) · s.flash(รูป) หรือ s.flash(x, y) */
+    flash(target, y, o = {}) {
+      let x = target;
+      if (typeof target === 'object') { o = y || {}; [x, y] = s.center(target); }
+      const { color: c = color.sun, r = 36, n = 12, dur = 0.6 } = o;
+      const rays = Array.from({ length: n }, () => temp('line', { stroke: c, width: 3, cap: 'round' }));
+      return s.tween(dur, (t, p) => {
+        rays.forEach((ln, i) => {
+          const a = 2 * Math.PI * i / n, r0 = r * (0.4 + 0.8 * t), r1 = r * (0.5 + 1.1 * Math.min(1, t * 1.6));
+          ln.setAttribute('x1', x + r0 * Math.cos(a)); ln.setAttribute('y1', y + r0 * Math.sin(a));
+          ln.setAttribute('x2', x + r1 * Math.cos(a)); ln.setAttribute('y2', y + r1 * Math.sin(a));
+          ln.style.opacity = 1 - t;
+          if (p >= 1) ln.remove();
+        });
+      }, ease.out);
+    },
+    /** วาดกรอบวิ่งล้อมรอบรูปแล้วหายไป (Circumscribe) · { circle: true } = วงรีแทนสี่เหลี่ยม */
+    circumscribe(el, { color: c = color.sun, pad = 8, dur = 1.2, circle = false } = {}) {
+      const b = bb(el);
+      const e = circle
+        ? temp('ellipse', { cx: b.x + b.width / 2, cy: b.y + b.height / 2, rx: b.width / 2 + pad * 2, ry: b.height / 2 + pad * 2, fill: 'none', stroke: c, width: 3 })
+        : temp('rect', { x: b.x - pad, y: b.y - pad, height: b.height + 2 * pad, rx: 6, fill: 'none', stroke: c, width: 3 });
+      if (!circle) e.setAttribute('width', b.width + 2 * pad);
+      const len = e.getTotalLength();
+      e.style.strokeDasharray = len; e.style.strokeDashoffset = len;
+      return s.tween(dur, (t, p) => {
+        e.style.strokeDashoffset = p < 0.5 ? len * (1 - 2 * p) : -len * (2 * p - 1);
+        if (p >= 1) e.remove();
+      }, ease.linear);
+    },
+    /** ส่ายไปมา (Wiggle) */
+    wiggle(el, dur = 1) {
+      pivot(el);
+      const r0 = el.__rot || 0, base = el.__scale || 1;
+      return s.tween(dur, (t, p) => {
+        const w = Math.sin(Math.PI * p);
+        el.style.rotate = `${-(r0 + 10 * w * Math.sin(6 * Math.PI * p))}deg`;
+        el.style.scale = p >= 1 ? (base === 1 ? '' : base) : base * (1 + 0.1 * w);
+      }, ease.linear);
+    },
+    /** วงแสงหดเข้าหาจุดเพื่อชี้ให้ดู (FocusOn) · s.focus(รูป) หรือ s.focus(x, y) */
+    focus(target, y, o = {}) {
+      let x = target;
+      if (typeof target === 'object') { o = y || {}; [x, y] = s.center(target); }
+      const { color: c = color.text, dur = 0.8 } = o;
+      const e = temp('circle', { cx: x, cy: y, r: 300, fill: c, opacity: 0 });
+      return s.tween(dur, (t, p) => {
+        e.setAttribute('r', lerp(300, 6, t)); e.setAttribute('opacity', 0.35 * Math.sin(Math.PI * Math.min(1, t * 1.1)));
+        if (p >= 1) e.remove();
+      }, ease.out);
+    },
+    /** แสงวิ่งไปตามเส้น (ShowPassingFlash) — ใช้กับเส้น ลูกศร วงกลม กราฟ ทางโคจร */
+    passFlash(el, { color: c = color.sun, width = 5, frac = 0.2, dur = 1 } = {}) {
+      if (el.tagName === 'g') return s.all(...[...el.children].filter(isGeo).map(k => s.passFlash(k, { color: c, width, frac, dur })));
+      if (!isGeo(el)) return s.indicate(el);
+      const len = el.getTotalLength(), seg = len * frac, e = el.cloneNode(false);
+      e.removeAttribute('marker-end'); e.removeAttribute('stroke-dasharray');
+      e.setAttribute('fill', 'none'); e.setAttribute('stroke', c); e.setAttribute('stroke-width', width);
+      e.setAttribute('style', `translate:${el.style.translate || 'none'};stroke-dasharray:${seg} ${len + seg};stroke-dashoffset:${seg}`);
+      root.appendChild(e);
+      return s.tween(dur, (t, p) => {
+        e.style.strokeDashoffset = seg - (len + seg) * t;
+        if (p >= 1) e.remove();
+      }, ease.linear);
+    },
+    /** หมุนรูป deg องศา (บวก = ทวนเข็ม) รอบกลางรูป หรือรอบจุด { about: [x, y] } (Rotate) */
+    rotate(el, deg, dur = 1, { about = null, e = ease.inOut } = {}) {
+      pivot(el, about);
+      const r0 = el.__rot || 0;
+      el.__rot = r0 + deg;
+      return s.tween(dur, t => { el.style.rotate = `${-(r0 + deg * t)}deg`; }, e);
+    },
+    /** หมุนรอบตัวเองตลอด (องศาต่อวินาที บวก = ทวนเข็ม) ไม่ต้อง await (Rotating) */
+    spin(el, degPerSec = 90, { about = null } = {}) {
+      pivot(el, about);
+      const r0 = el.__rot || 0;
+      s.loop(t => { el.style.rotate = `${-(r0 + degPerSec * t)}deg`; });
+    },
+    /** ย่อ/ขยายรูปเป็น k เท่าของขนาดเดิม (ScaleInPlace) · ตัวอย่าง: await s.scaleTo(c, 2) */
+    scaleTo(el, k, dur = 0.6, e = ease.inOut) {
+      pivot(el);
+      const k0 = el.__scale || 1;
+      el.__scale = k;
+      return s.tween(dur, t => { el.style.scale = lerp(k0, k, t); }, e);
+    },
+    /** เลื่อนรูปไปตามเส้นทาง (เส้น/วงรี/กราฟ/path) (MoveAlongPath) · ตัวอย่าง: await s.moveAlong(p, curve, 3) */
+    moveAlong(el, path, dur = 2, e = ease.inOut) {
+      const len = path.getTotalLength(), [tx, ty] = shift(path);
+      return s.tween(dur, t => { const q = path.getPointAtLength(len * t); s.place(el, q.x + tx, q.y + ty); }, e);
+    },
+    /**
+     * แปลงร่างรูปทรงหนึ่งเป็นอีกรูป (Transform / ReplacementTransform) เช่น วงกลม → สี่เหลี่ยม → สามเหลี่ยม
+     * รูป b ควรสร้างไว้แล้ว (จะถูกซ่อนไว้ให้ก่อนอัตโนมัติ) · ถ้าไม่ใช่รูปเส้น (ข้อความ/สมการ) จะใช้ s.transform แทน
+     */
+    morph(a, b, dur = 1.2) {
+      if (!isGeo(a) || !isGeo(b)) return s.transform(a, b, dur);
+      if (isIntro(b)) { a.style.opacity = 0; return skip(b); }
+      const closed = el => { const L = el.getTotalLength(), p = el.getPointAtLength(0), q = el.getPointAtLength(L); return Math.hypot(p.x - q.x, p.y - q.y) < 1; };
+      const loop = closed(a) && closed(b), N = 160;
+      const samp = el => {
+        const L = el.getTotalLength(), [tx, ty] = shift(el), m = loop ? N : N + 1;
+        return Array.from({ length: m }, (_, i) => { const q = el.getPointAtLength(L * i / N); return [q.x + tx, q.y + ty]; });
+      };
+      const A = samp(a), B0 = samp(b);
+      // จับคู่จุดให้รูปบิดน้อยที่สุด (ลองกลับทิศ และเลื่อนจุดเริ่มสำหรับรูปปิด)
+      let best = Infinity, B = B0;
+      for (const cand of [B0, [...B0].reverse()]) for (let k = 0; k < (loop ? N : 1); k += 2) {
+        let d = 0;
+        for (let i = 0; i < A.length; i += 4) { const q = cand[(i + k) % cand.length]; d += (A[i][0] - q[0]) ** 2 + (A[i][1] - q[1]) ** 2; }
+        if (d < best) { best = d; B = cand.map((_, i) => cand[(i + k) % cand.length]); }
+      }
+      const ca = getComputedStyle(a), cb = getComputedStyle(b);
+      const wa = parseFloat(ca.strokeWidth) || 0, wb = parseFloat(cb.strokeWidth) || 0;
+      const fa = ca.fill, fb = cb.fill, sa = ca.stroke, sb = cb.stroke, foa = +ca.fillOpacity, fob = +cb.fillOpacity;
+      const e = temp('path', {});
+      a.style.opacity = 0; b.style.opacity = 0;
+      return s.tween(dur, (t, p) => {
+        e.setAttribute('d', D(A.map((q, i) => [lerp(q[0], B[i][0], t), lerp(q[1], B[i][1], t)])) + (loop ? ' Z' : ''));
+        e.setAttribute('fill', mix(fa, fb, t)); e.setAttribute('fill-opacity', lerp(foa, fob, t));
+        e.setAttribute('stroke', mix(sa, sb, t)); e.setAttribute('stroke-width', lerp(wa, wb, t));
+        if (p >= 1) { e.remove(); b.style.opacity = 1; }
+      }, ease.inOut, true);
+    },
+    /** แปลงรูป/ข้อความ/สมการ a กลายเป็น b: a ย้าย+ย่อขยายไปทับ b พร้อมจางหาย ส่วน b ค่อยๆ ปรากฏ (FadeTransform / TransformMatchingTex) */
+    transform(a, b, dur = 1) {
+      if (isIntro(b)) { a.style.opacity = 0; return skip(b); }
+      const A = bb(a), B = bb(b), [ax, ay] = s.center(a), [bx, by] = s.center(b);
+      const kx = Math.max(B.width, 1) / Math.max(A.width, 1), ky = Math.max(B.height, 1) / Math.max(A.height, 1);
+      const [atx, aty] = shift(a), [btx, bty] = shift(b);
+      pivot(a); pivot(b); b.style.opacity = 0;
+      return s.tween(dur, (t, p) => {
+        a.style.translate = `${atx + (bx - ax) * t}px ${aty + (by - ay) * t}px`;
+        a.style.scale = `${lerp(1, kx, t)} ${lerp(1, ky, t)}`;
+        a.style.opacity = 1 - t;
+        b.style.translate = `${btx + (ax - bx) * (1 - t)}px ${bty + (ay - by) * (1 - t)}px`;
+        b.style.scale = `${lerp(1 / kx, 1, t)} ${lerp(1 / ky, 1, t)}`;
+        b.style.opacity = t;
+        if (p >= 1) {
+          a.style.opacity = 0; a.style.scale = ''; a.style.translate = atx || aty ? `${atx}px ${aty}px` : '';
+          b.style.opacity = 1; b.style.scale = ''; b.style.translate = btx || bty ? `${btx}px ${bty}px` : '';
+        }
+      }, ease.inOut, true);
+    },
+    /** สลับตำแหน่ง 2 รูป (Swap) */
+    swap(a, b, dur = 1) {
+      const [ax, ay] = s.center(a), [bx, by] = s.center(b);
+      return s.all(s.moveTo(a, bx, by, dur), s.moveTo(b, ax, ay, dur));
+    },
+    /**
+     * เล่นทีละตัวแบบเหลื่อมเวลา (LaggedStart) — รูปหลายรูป หรือกลุ่ม · lag = ห่างกันกี่วินาที
+     * ตัวอย่าง: await s.stagger([a, b, c], el => s.grow(el), 0.2)
+     */
+    stagger(els, fn, lag = 0.15) {
+      const list = els instanceof Element ? [...els.children] : [...els];
+      if (els instanceof Element) els.__intro = false;
+      return s.all(...list.map((el, i) => (i ? s.wait(i * lag) : Promise.resolve()).then(() => fn(el, i))));
+    },
+    /**
+     * ตัวแปรที่ค่อยๆ เปลี่ยนค่าได้ (ValueTracker) · k.value = ค่าตอนนี้ · await k.to(ค่าใหม่, วินาที)
+     * ใช้คู่กับ s.always ให้รูปอัปเดตตามค่า เช่น จุดวิ่งบนกราฟ
+     */
+    tracker(v = 0) {
+      const k = {
+        get value() { return v; }, set value(x) { v = x; },
+        set(x) { v = x; return k; },
+        to(x, dur = 1, e = ease.inOut) { const v0 = v; return s.tween(dur, t => { v = lerp(v0, x, t); }, e); },
+      };
+      return k;
+    },
+    /** ทำซ้ำทุกเฟรมเพื่ออัปเดตรูปตามค่าที่เปลี่ยน (add_updater / always_redraw) ไม่ต้อง await */
+    always(fn) { s.loop(() => fn()); },
+    /** ทิ้งรอยทางตามรูปที่เคลื่อนที่ (TracedPath) — สร้างก่อนเริ่มขยับ · max = ความยาวรอย (จำนวนจุด) */
+    trace(el, { color: c = color.accent, width = 2, max = 600, ...o } = {}) {
+      const path = s.path('', { stroke: c, width, opacity: 0.85, ...o }), pts = [];
+      s.loop(() => {
+        if (!el.isConnected) return;
+        const q = s.center(el), last = pts[pts.length - 1];
+        if (!last || Math.hypot(q[0] - last[0], q[1] - last[1]) > 1) {
+          pts.push(q); if (pts.length > max) pts.shift();
+          if (pts.length > 1) path.setAttribute('d', D(pts));
+        }
+      });
+      return path;
+    },
+    /** กล้อง: ซูมไปที่จุด (x, y) ขยาย k เท่า (MovingCamera) · s.zoom(320, 180, 1) = กลับปกติ · มีผลในสไลด์นั้น */
+    zoom(x, y, k = 1, dur = 1) {
+      const c0 = { ...cam };
+      return s.tween(dur, t => {
+        cam.x = lerp(c0.x, x, t); cam.y = lerp(c0.y, y, t); cam.k = lerp(c0.k, k, t);
+        root.setAttribute('transform', `translate(${W / 2} ${H / 2}) scale(${cam.k}) translate(${-cam.x} ${-cam.y})`);
+      });
     },
 
     // ======================= 3 มิติ =======================

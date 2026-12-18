@@ -211,6 +211,118 @@ await s.write(s.tex(430, 90, '\\lambda_{max} T = b', { size: 24 }));` },
   },
 
   {
+    id: 'shapes', title: '📐 รูปทรงคณิตศาสตร์',
+    intro: '<p>รูปแบบเดียวกับ Manim · <b>มุมในหมวดนี้เป็นองศา ทวนเข็มนาฬิกา เริ่มจากทางขวา</b> (0° = ขวา, 90° = บน, 180° = ซ้าย) เหมือนในวิชาคณิตศาสตร์</p>',
+    items: [
+      { fn: 's.arc(x, y, r, มุมเริ่ม, มุมจบ) · s.sector(x, y, r, มุมเริ่ม, มุมจบ)', desc: 'ส่วนโค้งของวงกลม / เสี้ยววงกลม (รูปพาย) ศูนย์กลาง (x, y)',
+        code: R`const a = s.arc(180, 200, 90, 0, 135, { width: 3 });
+await s.draw(a, 1);
+const p = s.sector(460, 200, 100, 0, 60);
+await s.drawFill(p);
+s.text(460, 320, 'เสี้ยววงกลม 60°', { size: 15, color: s.color.muted });` },
+      { fn: 's.polygon([[x, y], ...]) · s.regular(x, y, r, จำนวนเหลี่ยม)', desc: 'รูปหลายเหลี่ยมจากจุด (ปิดรูปให้เอง) / รูป n เหลี่ยมด้านเท่า',
+        code: R`const tri = s.polygon([[80, 300], [260, 300], [170, 120]], { fill: 'rgba(123,224,168,0.25)', stroke: s.color.good });
+await s.drawFill(tri);
+const hex = s.regular(450, 200, 90, 6, { stroke: s.color.sun });
+await s.draw(hex, 1.2);` },
+      { fn: 's.angle(x, y, มุมเริ่ม, มุมจบ, { r, label })', desc: 'เครื่องหมายมุมที่จุดยอด (x, y) พร้อมป้าย LaTeX · ถ้ามุมเท่ากับ 90° จะวาดเป็นมุมฉาก (สี่เหลี่ยมเล็ก) ให้เอง',
+        code: R`const t = 35 * Math.PI / 180, L = 380;
+const top = [140 + L * Math.cos(t), 290 - L * Math.sin(t)];
+s.line(140, 290, top[0], 290);
+s.line(140, 290, ...top);
+s.line(top[0], 290, ...top, { stroke: s.color.muted, dash: '5 5' });
+await s.draw(s.angle(140, 290, 0, 35, { r: 60, label: '\\theta' }));
+await s.draw(s.angle(top[0], 290, 90, 180, { r: 30, color: s.color.accent }));` },
+      { fn: 's.brace(x1, y1, x2, y2, { label })', desc: 'วงเล็บปีกกาบอกระยะ · ปีกกาอยู่<b>ขวามือ</b>เมื่อเดินจากจุดแรกไปจุดที่สอง (ซ้าย→ขวา = ใต้เส้น, ขวา→ซ้าย = เหนือเส้น) · ป้ายอยู่ที่ <code>ปีกกา.label</code>',
+        code: R`s.stars();
+const sun = s.star(120, 190, 16), earth = s.circle(500, 190, 10, { fill: s.color.accent });
+await s.all(s.grow(sun), s.grow(earth));
+const b = s.brace(120, 215, 500, 215, { label: '1\\ \\text{AU}' });
+await s.all(s.draw(b), s.write(b.label));
+const b2 = s.brace(500, 160, 120, 160, { label: '1.5 \\times 10^{8}\\ \\text{km}', color: s.color.sun });
+await s.fadeIn(b2);` },
+      { fn: 's.box(รูป) · s.underline(รูป) · s.cross(รูป)', desc: 'กรอบล้อมรอบ / ขีดเส้นใต้ / กากบาททับ — ใช้เน้นคำตอบหรือขีดฆ่าสิ่งที่ผิด (ใช้กับสมการได้พอดีตัว)',
+        code: R`const eq = s.tex(320, 100, 'F = \\frac{GMm}{r^2}', { size: 34 });
+await s.write(eq);
+await s.draw(s.box(eq));
+const wrong = s.tex(320, 240, 'F = \\frac{GMm}{r}', { size: 30, color: s.color.muted });
+await s.write(wrong);
+await s.draw(s.cross(wrong));
+await s.draw(s.underline(eq, { stroke: s.color.good }));` },
+      { fn: 's.nextTo(รูป, รูปอ้างอิง, ทิศ) · s.center(รูป)', desc: 'วางรูปไว้ข้างรูปอื่น (ทิศ: right, left, up, down) · s.center = จุดกึ่งกลาง [x, y] ของรูป',
+        code: R`const planet = s.circle(320, 170, 40, { fill: s.color.accent });
+await s.grow(planet);
+const name = s.text(0, 0, 'ดาวเนปจูน', { size: 18 });
+s.nextTo(name, planet, 'down');
+await s.write(name);
+const [x, y] = s.center(planet);
+await s.draw(s.arrow(x + 160, y - 70, x + 50, y - 12, { stroke: s.color.sun }));` },
+      { fn: 's.parametric(t => [x, y], t เริ่ม, t จบ)', desc: 'เส้นโค้งพาราเมตริกบนจอ (ParametricFunction)',
+        code: R`const lis = s.parametric(t => [320 + 200 * Math.sin(3 * t), 180 + 120 * Math.sin(2 * t)], 0, 2 * Math.PI, { stroke: s.color.purple });
+await s.draw(lis, 3);` },
+      { fn: 's.numberLine({ from, to, step, y })', desc: 'เส้นจำนวนมีขีดและตัวเลข · ตำแหน่งบนจอของค่า v คือ <code>nl.x(v)</code>',
+        code: R`const nl = s.numberLine({ from: -2, to: 6, y: 220 });
+await s.fadeIn(nl);
+const d = s.dot(nl.x(-1), 220, { fill: s.color.sun, r: 7 });
+await s.grow(d);
+await s.moveTo(d, nl.x(4.5), 220, 2);` },
+      { fn: 's.grid({ gap, box })', desc: 'เส้นตารางพื้นหลังแบบกระดาษกราฟ',
+        code: R`s.grid({ gap: 40 });
+const c = s.circle(320, 180, 80, { fill: 'none', stroke: s.color.accent, width: 3 });
+await s.draw(c);` },
+    ],
+  },
+
+  {
+    id: 'coords', title: '📊 ระบบพิกัด (Axes)',
+    intro: '<p>เหมือน <code>Axes</code> ของ Manim: สร้างแกนครั้งเดียว แล้ววาดทุกอย่างด้วย<b>ค่าจริงของกราฟ</b> ไม่ต้องคำนวณพิกเซลเอง · <code>x: [ต่ำสุด, สูงสุด, ระยะขีด]</code> · ได้ตัวแปร <code>ax</code> ที่ใช้ fadeIn / draw ได้</p>',
+    items: [
+      { fn: 's.coords({ x, y, box, xLabel, yLabel, grid }) · ax.plot(x => สูตร)', desc: 'แกนพร้อมขีดและตัวเลข แล้ววาดกราฟ (ส่วนที่เกินแกนถูกตัดทิ้งให้) · <code>ax.plot(f, { from, to })</code> = วาดเฉพาะช่วง',
+        code: R`const ax = s.coords({ x: [-1, 5, 1], y: [-1, 25, 5], xLabel: 'x', yLabel: 'y' });
+await s.fadeIn(ax);
+const g = ax.plot(x => x * x, { from: 0 });
+await s.draw(g, 1.5);
+await s.write(ax.label(3.6, 21, 'y = x^2', { color: s.color.accent }));` },
+      { fn: 'ax.dot(x, y) · ax.label(x, y, latex) · ax.vline(x, y) · ax.hline(x, y)', desc: 'จุด / ป้าย / เส้นประลงแกน ที่ค่า (x, y) ของกราฟ',
+        code: R`const ax = s.coords({ x: [0, 5, 1], y: [0, 25, 5], grid: true });
+await s.fadeIn(ax);
+await s.draw(ax.plot(x => x * x));
+const P = ax.dot(3, 9);
+await s.grow(P);
+await s.all(s.draw(ax.vline(3, 9)), s.draw(ax.hline(3, 9)));
+await s.write(ax.label(3.7, 8, '(3,\\ 9)'));` },
+      { fn: 'ax.area(f, a, b)', desc: 'ระบายพื้นที่ใต้กราฟจาก x = a ถึง b · ระหว่าง 2 กราฟ: <code>ax.area(f, a, b, { fn2: g })</code>',
+        code: R`const ax = s.coords({ x: [0, 5, 1], y: [0, 14, 2] });
+const f = x => 0.5 * x * x + 1;
+await s.fadeIn(ax);
+await s.draw(ax.plot(f));
+const A = ax.area(f, 1, 4);
+await s.fadeIn(A, 1);
+await s.write(ax.label(2.5, 2.5, '\\int_1^4 f(x)\\,dx'));` },
+      { fn: 'ax.riemann(f, a, b, จำนวนแท่ง, { at })', desc: 'สี่เหลี่ยมผลรวมรีมันน์ (at: left, mid, right) · ใช้ s.stagger ให้ขึ้นทีละแท่ง',
+        code: R`const ax = s.coords({ x: [0, 5, 1], y: [0, 14, 2] });
+const f = x => 0.5 * x * x + 1;
+await s.fadeIn(ax);
+await s.draw(ax.plot(f));
+const R = ax.riemann(f, 0, 4, 8);
+await s.stagger(R, r => s.growFrom(r, s.center(r)[0], ax.Y(0)), 0.1);` },
+      { fn: 'ax.tangent(f, x0, ความยาว)', desc: 'เส้นสัมผัสกราฟที่ x0 · ความชันอยู่ที่ <code>เส้น.slope</code>',
+        code: R`const ax = s.coords({ x: [0, 5, 1], y: [0, 14, 2] });
+const f = x => 0.5 * x * x + 1;
+await s.fadeIn(ax);
+await s.draw(ax.plot(f));
+const T = ax.tangent(f, 2, 3);
+await s.draw(T);
+await s.write(ax.label(3.7, 4, 'm = ' + T.slope.toFixed(1), { color: s.color.sun }));` },
+      { fn: 'ax.param(t => [x, y], t เริ่ม, t จบ)', desc: 'เส้นโค้งพาราเมตริกในพิกัดของกราฟ เช่น วงรี',
+        code: R`const ax = s.coords({ box: [170, 30, 300, 300], x: [-2, 2, 1], y: [-2, 2, 1] });
+await s.fadeIn(ax);
+const ell = ax.param(t => [1.6 * Math.cos(t), Math.sin(t)], 0, 2 * Math.PI, { stroke: s.color.sun });
+await s.draw(ell, 2);` },
+    ],
+  },
+
+  {
     id: 'anim', title: '🎬 เคลื่อนไหว',
     intro: '<p>ใส่ <code>await</code> ข้างหน้าเพื่อรอให้จบก่อน · ตัวเลขท้ายสุดของแต่ละคำสั่ง = เวลา (วินาที)</p>',
     items: [
@@ -294,6 +406,147 @@ while (true) {
   await s.moveTo(c, 520, 180, 1.2);
   await s.moveTo(c, 120, 180, 1.2);
 }` },
+    ],
+  },
+
+  {
+    id: 'manim', title: '✨ แอนิเมชันแบบ Manim',
+    intro: `<p>ตารางเทียบชื่อคำสั่งของ Manim กับคำสั่งในเว็บนี้ ใช้ค้นหาเมื่อเห็นตัวอย่าง Manim แล้วอยากทำแบบเดียวกัน</p>
+      <table class="guide-table small"><tr><th>Manim</th><th>เว็บนี้</th></tr>${[
+        ['Create / Uncreate', 's.draw / s.undraw'], ['Write · AddTextLetterByLetter', 's.write · s.typewriter'], ['DrawBorderThenFill', 's.drawFill'],
+        ['FadeIn / FadeOut', 's.fadeIn / s.fadeOut'], ['FadeIn(shift=…) / FadeOut(shift=…)', 's.slideIn / s.slideOut'],
+        ['GrowFromCenter', 's.grow'], ['GrowFromPoint · GrowArrow', 's.growFrom'], ['SpinInFromNothing · ShrinkToCenter', 's.spinIn · s.shrink'],
+        ['Indicate · Wiggle', 's.indicate · s.wiggle'], ['Flash · FocusOn', 's.flash · s.focus'], ['Circumscribe', 's.circumscribe'], ['ShowPassingFlash', 's.passFlash'],
+        ['.animate.move_to · MoveAlongPath', 's.moveTo · s.moveAlong'], ['Rotate · Rotating', 's.rotate · s.spin'], ['ScaleInPlace', 's.scaleTo'],
+        ['Transform · ReplacementTransform', 's.morph'], ['FadeTransform · TransformMatchingTex', 's.transform · s.retex'], ['Swap · CyclicReplace', 's.swap'],
+        ['FadeToColor', 's.recolor'], ['ChangingDecimal · DecimalNumber', 's.count'],
+        ['AnimationGroup · LaggedStart · Succession', 's.all · s.stagger · await ทีละบรรทัด'], ['Wait', 's.wait'],
+        ['ValueTracker · add_updater · always_redraw', 's.tracker · s.always'], ['TracedPath', 's.trace'], ['MovingCameraScene', 's.zoom'],
+        ['Axes · NumberPlane · NumberLine', 's.coords · s.coords({ grid: true }) · s.numberLine'], ['plot · get_area · get_riemann_rectangles', 'ax.plot · ax.area · ax.riemann'],
+        ['Brace · Angle · RightAngle', 's.brace · s.angle'], ['SurroundingRectangle · Underline · Cross', 's.box · s.underline · s.cross'],
+        ['Arc · Sector · Polygon · RegularPolygon', 's.arc · s.sector · s.polygon · s.regular'], ['ParametricFunction · next_to', 's.parametric · s.nextTo'],
+        ['MathTex · Text', 's.tex · s.text'], ['ThreeDScene', 's.view3d'],
+      ].map(([a, b]) => `<tr><td class="mono">${a}</td><td class="mono">${b}</td></tr>`).join('')}</table>`,
+    items: [
+      { fn: 's.typewriter(ข้อความ, วินาที)', desc: 'พิมพ์ข้อความทีละตัวอักษร (ใช้กับ s.text)',
+        code: R`const t = s.text(320, 160, 'ดาวฤกษ์เกิดจากเมฆฝุ่นและแก๊ส', { size: 26 });
+await s.typewriter(t);` },
+      { fn: 's.drawFill(รูป, วินาที)', desc: 'วาดเส้นขอบก่อน แล้วค่อยเติมสีพื้น',
+        code: R`const c = s.circle(220, 180, 70, { fill: s.color.sun, stroke: s.color.warn, width: 3 });
+const h = s.regular(440, 180, 70, 6, { fill: s.color.purple });
+await s.drawFill(c);
+await s.drawFill(h);` },
+      { fn: 's.slideIn(รูป, ทิศ) · s.slideOut(รูป, ทิศ)', desc: 'จางเข้าพร้อมเลื่อนเข้ามา<b>จากทาง</b>ทิศที่ระบุ / จางออกพร้อมเลื่อน<b>ไปทาง</b>ทิศนั้น (left, right, up, down)',
+        code: R`const a = s.tex(320, 110, 'L = 4\\pi R^2 \\sigma T^4', { size: 30 });
+const b = s.text(320, 220, 'กฎสเตฟาน–โบลซ์มันน์', { size: 20, color: s.color.muted });
+await s.slideIn(a, 'up');
+await s.slideIn(b, 'left');
+await s.wait(0.8);
+await s.all(s.slideOut(a, 'up'), s.slideOut(b, 'down'));` },
+      { fn: 's.growFrom(รูป, x, y) · s.spinIn(รูป) · s.shrink(รูป)', desc: 'ขยายออกจากจุด (x, y) เช่น ลูกศรงอกจากโคน / หมุนพร้อมขยายออกมา / หดเข้ากลางจนหาย',
+        code: R`const ar = s.arrow(120, 300, 480, 120, { stroke: s.color.accent, width: 3 });
+await s.growFrom(ar, 120, 300);
+const st = s.regular(320, 180, 50, 5, { fill: s.color.sun });
+await s.spinIn(st);
+await s.wait(0.5);
+await s.shrink(st);` },
+      { fn: 's.undraw(รูป, วินาที)', desc: 'ลบเส้นย้อนกลับจนหาย (ตรงข้ามกับ s.draw)',
+        code: R`const c = s.circle(320, 180, 100, { fill: 'none', stroke: s.color.accent, width: 3 });
+await s.draw(c, 1);
+await s.undraw(c, 1);` },
+      { fn: 's.indicate(รูป) · s.wiggle(รูป)', desc: 'เน้นด้วยการขยายพร้อมเรืองแสง / ส่ายไปมา — ใช้ชี้ว่า "ตรงนี้สำคัญ"',
+        code: R`const eq = s.tex(320, 150, 'T^2 = \\frac{4\\pi^2}{GM} a^3', { size: 32 });
+await s.write(eq);
+await s.indicate(eq);
+await s.wiggle(eq);` },
+      { fn: 's.flash(รูป หรือ x, y) · s.focus(รูป หรือ x, y)', desc: 'แสงวาบเป็นรัศมี / วงแสงหดเข้าหาจุดที่ต้องการให้ดู',
+        code: R`const sn = s.star(320, 180, 14, { color: s.color.warn });
+await s.grow(sn);
+await s.focus(sn);
+await s.flash(sn, { r: 50 });
+await s.write(s.text(320, 260, 'ซูเปอร์โนวา!', { size: 22, color: s.color.warn }));` },
+      { fn: 's.circumscribe(รูป, { circle })', desc: 'วาดกรอบวิ่งล้อมรอบแล้วหายไป (circle: true = วงรี)',
+        code: R`const eq = s.tex(320, 180, 'm - M = 5\\log_{10} d - 5', { size: 30 });
+await s.write(eq);
+await s.circumscribe(eq);
+await s.circumscribe(eq, { circle: true, color: s.color.good });` },
+      { fn: 's.passFlash(เส้น, { color })', desc: 'แสงวิ่งไปตามเส้น เช่น แสงเดินทางตามลำแสง หรือดาวเคลื่อนตามวงโคจร',
+        code: R`const o = s.ellipse(320, 180, 220, 110, { stroke: s.color.line });
+await s.draw(o, 1);
+await s.passFlash(o, { dur: 1.5 });
+const ray = s.arrow(80, 320, 560, 60, { stroke: s.color.muted });
+await s.passFlash(ray, { color: s.color.sun });` },
+      { fn: 's.rotate(รูป, องศา, วินาที, { about }) · s.spin(รูป, องศาต่อวินาที)', desc: 'หมุนไปกี่องศา (บวก = ทวนเข็ม) รอบกลางรูปหรือรอบจุด about = [x, y] / หมุนตลอด (ไม่ต้อง await)',
+        code: R`const sq = s.rect(100, 130, 100, 100, { fill: 'rgba(124,196,255,0.2)', stroke: s.color.accent });
+await s.rotate(sq, 45, 1);
+await s.rotate(sq, -90, 1);
+const ar = s.arrow(450, 180, 570, 180, { stroke: s.color.sun, width: 3 });
+s.dot(450, 180);
+s.spin(ar, 60, { about: [450, 180] });` },
+      { fn: 's.scaleTo(รูป, เท่า, วินาที)', desc: 'ย่อ/ขยายเป็นกี่เท่าของขนาดเดิม (1 = ขนาดเดิม)',
+        code: R`const c = s.circle(320, 180, 30, { fill: s.color.sun });
+await s.scaleTo(c, 3, 1);
+await s.scaleTo(c, 0.5, 1);
+await s.scaleTo(c, 1, 0.6, s.ease.back);` },
+      { fn: 's.moveAlong(รูป, เส้นทาง, วินาที)', desc: 'เลื่อนไปตามเส้นใดก็ได้ (path, วงรี, กราฟ, เส้นโค้ง)',
+        code: R`const path = s.path('M 60 300 C 200 -40, 440 400, 580 60', { stroke: s.color.line, dash: '5 5' });
+await s.draw(path, 1);
+const p = s.circle(60, 300, 10, { fill: s.color.sun });
+await s.moveAlong(p, path, 3);` },
+      { fn: 's.morph(รูป a, รูป b, วินาที)', desc: 'แปลงร่างรูปทรง a ให้กลายเป็น b ทั้งรูปร่างและสี (Transform) · ซ่อน b ไว้ก่อนด้วย s.hide',
+        code: R`const c = s.circle(320, 180, 90, { fill: 'rgba(124,196,255,0.3)', stroke: s.color.accent, width: 3 });
+const sq = s.rect(230, 90, 180, 180, { rx: 0, fill: 'rgba(255,198,92,0.3)', stroke: s.color.sun, width: 3 });
+const tri = s.polygon([[320, 70], [430, 270], [210, 270]], { fill: 'rgba(196,155,255,0.3)', stroke: s.color.purple, width: 3 });
+s.hide(sq); s.hide(tri);
+await s.drawFill(c);
+await s.morph(c, sq);
+await s.morph(sq, tri);` },
+      { fn: 's.transform(a, b, วินาที)', desc: 'แปลงข้อความ/สมการ a ให้กลายเป็น b ในตำแหน่งใหม่ (a เลื่อน+ย่อขยายไปทับ b แล้วจางหาย) — ใช้แสดงการจัดรูปสมการ',
+        code: R`const a = s.tex(320, 110, 'T^2 = a^3', { size: 34 });
+await s.write(a);
+const b = s.tex(320, 200, 'T = a^{3/2}', { size: 34, color: s.color.good });
+await s.transform(a, b);
+const c = s.text(320, 290, 'a = 4 AU  →  T = 8 ปี', { size: 22, color: s.color.sun });
+await s.transform(b, c);` },
+      { fn: 's.swap(a, b, วินาที)', desc: 'สลับตำแหน่ง 2 รูป',
+        code: R`const a = s.circle(180, 180, 40, { fill: s.color.accent });
+const b = s.star(460, 180, 24);
+await s.wait(0.5);
+await s.swap(a, b, 1.2);` },
+      { fn: 's.stagger(รายการรูป, รูป => คำสั่ง, ห่างกันกี่วินาที)', desc: 'เล่นคำสั่งเดียวกันกับหลายรูปแบบเหลื่อมเวลา (LaggedStart) · ใช้กับกลุ่ม (เช่น ax.riemann) ได้',
+        code: R`const dots = [];
+for (let i = 0; i < 10; i++) dots.push(s.circle(80 + i * 53, 180, 14, { fill: s.color.sun }));
+await s.stagger(dots, d => s.grow(d), 0.1);
+await s.stagger(dots, d => s.moveTo(d, s.center(d)[0], 80, 0.5), 0.08);` },
+      { fn: 's.tracker(ค่าเริ่ม) · s.always(() => { ... })', desc: 'ตัวแปรที่ค่อยๆ เปลี่ยนค่าได้ (<code>await k.to(ค่าใหม่, วินาที)</code>, อ่านค่าที่ <code>k.value</code>) + คำสั่งที่ทำทุกเฟรมเพื่อให้รูปตามค่านั้น (ValueTracker + updater)',
+        code: R`const ax = s.coords({ x: [0, 6, 1], y: [-1.5, 1.5, 0.5] });
+await s.fadeIn(ax);
+await s.draw(ax.plot(Math.sin), 1.2);
+const k = s.tracker(0);
+const P = ax.dot(0, 0);
+const v = ax.vline(0, 0);
+const lb = s.text(470, 40, '', { size: 18, color: s.color.sun });
+s.always(() => {
+  const x = k.value, y = Math.sin(x), [px, py] = ax.toPx(x, y);
+  P.setAttribute('cx', px); P.setAttribute('cy', py);
+  v.setAttribute('x1', px); v.setAttribute('x2', px); v.setAttribute('y2', py);
+  lb.textContent = 'sin(' + x.toFixed(2) + ') = ' + y.toFixed(2);
+});
+await k.to(6, 4);
+await k.to(1.57, 2);` },
+      { fn: 's.trace(รูป, { color })', desc: 'ทิ้งรอยทางตามรูปที่เคลื่อนที่ (สร้างก่อนเริ่มขยับ) — เช่น วงโคจรแบบเอพิไซเคิล',
+        code: R`s.star(320, 180, 14);
+const pl = s.circle(510, 180, 6, { fill: s.color.text });
+s.trace(pl, { color: s.color.accent });
+s.loop(t => s.place(pl, 320 + 150 * Math.cos(t) + 40 * Math.cos(5 * t), 180 - 150 * Math.sin(t) - 40 * Math.sin(5 * t)));` },
+      { fn: 's.zoom(x, y, เท่า, วินาที)', desc: 'กล้องซูมไปที่จุด (x, y) · <code>s.zoom(320, 180, 1)</code> = กลับเป็นปกติ · มีผลเฉพาะสไลด์นั้น',
+        code: R`s.stars();
+const o = s.orbit({ e: 0.5 });
+s.loop(t => o.place(o.ast, t / 5));
+await s.wait(1);
+await s.zoom(o.sunX, o.cy, 2.5, 1.5);
+await s.wait(1.5);
+await s.zoom(320, 180, 1, 1.5);` },
     ],
   },
 
@@ -527,6 +780,113 @@ await s.draw(v.circle([0, 0, 0], n, 1.2, { stroke: s.color.accent }), 1.5);
 const pl = v.point([1.2, 0, 0], { fill: s.color.text, r: 6 });
 s.loop(t => { const a = t * 1.2; pl.at = [1.2 * Math.cos(a), 1.2 * Math.sin(a) * Math.cos(i), 1.2 * Math.sin(a) * Math.sin(i)]; pl.update3d(); });
 await v.rotateTo({ yaw: 60, pitch: 10 }, 4);` },
+    ],
+  },
+
+  {
+    id: 'mathapps', title: '🎓 ประยุกต์ Math animation',
+    intro: '<p>ตัวอย่างฉากเต็มที่รวมคำสั่งแบบ Manim หลายตัวเข้าด้วยกัน — กด ▶ ดู แล้วคัดลอกไปแก้ต่อได้เลย</p>',
+    items: [
+      { fn: 'วงกลมหนึ่งหน่วย → กราฟไซน์', desc: 'จุดหมุนบนวงกลม แล้วความสูงของจุดถูกลากไปเป็นกราฟ sin θ (ใช้ tracker + always + coords)',
+        code: R`const R = 70, cx = 120, cy = 180;
+const circ = s.circle(cx, cy, R, { fill: 'none', stroke: s.color.line, width: 2 });
+const ax = s.coords({ box: [230, 110, 380, 140], x: [0, 2 * Math.PI, Math.PI / 2], y: [-1, 1, 1], nums: false });
+await s.all(s.draw(circ), s.fadeIn(ax));
+const k = s.tracker(0);
+const radius = s.line(cx, cy, cx + R, cy, { stroke: s.color.sun });
+const link = s.line(0, 0, 0, 0, { stroke: s.color.muted, dash: '4 4', width: 1.5 });
+const wave = s.path('', { stroke: s.color.accent, width: 2.5 });
+const P = s.circle(cx + R, cy, 6, { fill: s.color.sun });
+const Q = s.circle(0, 0, 5, { fill: s.color.accent });
+s.always(() => {
+  const a = k.value, px = cx + R * Math.cos(a), py = cy - R * Math.sin(a), [qx, qy] = ax.toPx(a, Math.sin(a));
+  P.setAttribute('cx', px); P.setAttribute('cy', py);
+  radius.setAttribute('x2', px); radius.setAttribute('y2', py);
+  link.setAttribute('x1', px); link.setAttribute('y1', py); link.setAttribute('x2', qx); link.setAttribute('y2', qy);
+  Q.setAttribute('cx', qx); Q.setAttribute('cy', qy);
+  const pts = [];
+  for (let i = 0; i <= 80; i++) pts.push(ax.toPx(a * i / 80, Math.sin(a * i / 80)).join(','));
+  wave.setAttribute('d', 'M' + pts.join(' L'));
+});
+await k.to(2 * Math.PI, 5, s.ease.linear);
+await s.write(s.tex(420, 60, 'y = \\sin\\theta', { size: 26, color: s.color.accent }));` },
+      { fn: 'ผลรวมรีมันน์ → อินทิกรัล', desc: 'เพิ่มจำนวนแท่งทีละขั้น จนกลายเป็นพื้นที่ใต้กราฟ (riemann + area + retex)',
+        code: R`const ax = s.coords({ x: [0, 5, 1], y: [0, 14, 2], xLabel: 'x', yLabel: 'y' });
+const f = x => 0.5 * x * x + 1;
+await s.fadeIn(ax);
+await s.draw(ax.plot(f), 1);
+const eq = s.tex(260, 50, 'n = 4', { size: 24 });
+await s.write(eq);
+let R = ax.riemann(f, 0, 4, 4);
+await s.stagger(R, r => s.fadeIn(r, 0.3), 0.08);
+for (const n of [8, 16, 40]) {
+  await s.wait(0.6);
+  const R2 = ax.riemann(f, 0, 4, n);
+  s.hide(R2);
+  await s.all(s.fadeOut(R, 0.4), s.fadeIn(R2, 0.4), s.retex(eq, 'n = ' + n));
+  R = R2;
+}
+await s.wait(0.5);
+const A = ax.area(f, 0, 4);
+s.hide(A);
+await s.all(s.fadeOut(R), s.fadeIn(A), s.retex(eq, '\\int_0^4 f(x)\\,dx \\approx 14.67'));` },
+      { fn: 'อนุพันธ์: เส้นสัมผัสวิ่งตามกราฟ', desc: 'ความชันของเส้นสัมผัส = ค่าอนุพันธ์ ณ จุดนั้น (tracker + always)',
+        code: R`const ax = s.coords({ x: [0, 6, 1], y: [0, 10, 2] });
+const f = x => 0.25 * (x - 3) ** 3 - 1.5 * (x - 3) + 5;
+await s.fadeIn(ax);
+await s.draw(ax.plot(f), 1.2);
+const k = s.tracker(0.8);
+const T = s.line(0, 0, 0, 0, { stroke: s.color.sun, width: 2.5 });
+const P = ax.dot(0, 0);
+const m = s.text(470, 40, '', { size: 18, color: s.color.sun });
+s.always(() => {
+  const x = k.value, y = f(x), h = 1e-4, sl = (f(x + h) - f(x - h)) / (2 * h);
+  const [x1, y1] = ax.toPx(x - 1, y - sl), [x2, y2] = ax.toPx(x + 1, y + sl), [px, py] = ax.toPx(x, y);
+  T.setAttribute('x1', x1); T.setAttribute('y1', y1); T.setAttribute('x2', x2); T.setAttribute('y2', y2);
+  P.setAttribute('cx', px); P.setAttribute('cy', py);
+  m.textContent = "f'(" + x.toFixed(1) + ') = ' + sl.toFixed(2);
+});
+await k.to(5.2, 4);
+await k.to(3, 2);` },
+      { fn: 'พารัลแลกซ์ด้วยมุมและปีกกา', desc: 'บอกระยะ 1 AU ด้วยปีกกา และมุมพารัลแลกซ์ p ที่ดาว (brace + angle + indicate)',
+        code: R`s.stars();
+const sun = s.star(320, 290, 14);
+const e1 = s.circle(200, 290, 8, { fill: s.color.accent }), e2 = s.circle(440, 290, 8, { fill: s.color.accent });
+const st = s.star(320, 70, 7, { color: s.color.text });
+await s.all(s.grow(sun), s.grow(e1), s.grow(e2), s.grow(st));
+await s.all(s.draw(s.line(200, 290, 320, 70, { stroke: s.color.sun })), s.draw(s.line(440, 290, 320, 70, { stroke: s.color.sun })));
+await s.draw(s.line(320, 290, 320, 70, { stroke: s.color.muted, dash: '4 4' }));
+const b1 = s.brace(320, 304, 440, 304, { label: '1\\ \\text{AU}' });
+await s.all(s.draw(b1), s.write(b1.label));
+const pAng = Math.atan2(-(290 - 70), 440 - 320) * 180 / Math.PI + 360;
+const ang = s.angle(320, 70, 270, pAng, { r: 46, label: 'p' });
+await s.draw(ang);
+await s.indicate(ang);
+await s.write(s.tex(540, 150, 'd = \\frac{1}{p}', { size: 30 }));` },
+      { fn: 'จัดรูปสมการทีละขั้น: กฎข้อ 3 ของเคปเลอร์', desc: 'แรงโน้มถ่วง = แรงสู่ศูนย์กลาง → แทน v → ได้ T² ∝ r³ (slideIn + transform + circumscribe + flash)',
+        code: R`const l1 = s.tex(320, 50, '\\frac{GMm}{r^2} = \\frac{mv^2}{r}', { size: 28 });
+await s.write(l1);
+const l2 = s.tex(320, 125, 'v = \\frac{2\\pi r}{T}', { size: 28, color: s.color.accent });
+await s.slideIn(l2, 'left');
+await s.wait(0.5);
+const l3 = s.tex(320, 205, '\\frac{GM}{r^2} = \\frac{4\\pi^2 r}{T^2}', { size: 28 });
+await s.transform(l2, l3);
+const l4 = s.tex(320, 290, 'T^2 = \\frac{4\\pi^2}{GM}\\, r^3', { size: 34, color: s.color.good });
+await s.write(l4);
+await s.circumscribe(l4);
+await s.flash(l4, { r: 70, color: s.color.good });` },
+      { fn: 'ความรีของวงโคจร (morph)', desc: 'วงกลม (e = 0) ค่อยๆ แปลงร่างเป็นวงรีที่รีขึ้น ดวงอาทิตย์เลื่อนไปอยู่ที่โฟกัส',
+        code: R`s.stars();
+const a = 140, es = [0, 0.5, 0.8];
+const orb = es.map(e => s.ellipse(320, 190, a, a * Math.sqrt(1 - e * e), { stroke: s.color.accent, width: 3 }));
+orb.forEach((o, i) => { if (i) s.hide(o); });
+const sun = s.star(320, 190, 12);
+const lab = s.tex(320, 26, 'e = 0', { size: 26 });
+await s.all(s.draw(orb[0], 1.2), s.grow(sun), s.write(lab));
+for (let i = 1; i < es.length; i++) {
+  await s.wait(0.6);
+  await s.all(s.morph(orb[i - 1], orb[i]), s.moveTo(sun, 320 + a * es[i], 190, 1.2), s.retex(lab, 'e = ' + es[i]));
+}` },
     ],
   },
 

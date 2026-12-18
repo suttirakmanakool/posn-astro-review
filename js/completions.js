@@ -47,6 +47,33 @@ const LIST = [
   ['s.axes', 'fn', 'แกน กราฟ แกน x y', 'const ax = s.axes({ xLabel: \'x\', yLabel: \'y\' });'],
   ['s.plot', 'fn', 'กราฟ พล็อต สูตร ฟังก์ชัน', 's.plot(x => x * x, { x: [0, 10], y: [0, 100] });'],
 
+  // ---------- รูปทรงคณิตศาสตร์ / ระบบพิกัด (แบบ Manim) ----------
+  ['s.arc', 'fn', 'ส่วนโค้ง โค้ง arc', 'const a = s.arc(320, 180, 80, 0, 120);'],
+  ['s.sector', 'fn', 'เสี้ยววงกลม พาย เซกเตอร์', 'const sec = s.sector(320, 180, 100, 0, 60);'],
+  ['s.polygon', 'fn', 'หลายเหลี่ยม สามเหลี่ยม รูปหลายเหลี่ยม', 'const tri = s.polygon([[200, 280], [440, 280], [320, 80]]);'],
+  ['s.regular', 'fn', 'หกเหลี่ยม ห้าเหลี่ยม เหลี่ยมด้านเท่า', 'const hex = s.regular(320, 180, 80, 6);'],
+  ['s.parametric', 'fn', 'พาราเมตริก เส้นโค้ง สมการพาราเมตริก', 's.parametric(t => [320 + 100 * Math.cos(t), 180 - 60 * Math.sin(2 * t)], 0, 2 * Math.PI);'],
+  ['s.angle', 'fn', 'มุม มุมฉาก เครื่องหมายมุม theta', 'const ang = s.angle(200, 280, 0, 40, { label: \'\\\\theta\' });'],
+  ['s.brace', 'fn', 'ปีกกา วงเล็บปีกกา บอกระยะ ความยาว', 'const br = s.brace(120, 300, 520, 300, { label: \'d\' });'],
+  ['s.box', 'fn', 'กรอบ ล้อมกรอบ เน้น คำตอบ', 'await s.draw(s.box(eq));'],
+  ['s.underline', 'fn', 'ขีดเส้นใต้ เน้น', 'await s.draw(s.underline(eq));'],
+  ['s.cross', 'fn', 'กากบาท ขีดฆ่า ผิด ตัดทิ้ง', 'await s.draw(s.cross(eq));'],
+  ['s.center', 'fn', 'จุดกึ่งกลาง ตำแหน่ง กลางรูป', 'const [x, y] = s.center(c);'],
+  ['s.nextTo', 'fn', 'วางข้างๆ ข้าง ติดกับ ใต้ ป้ายกำกับ', 's.nextTo(label, c, \'down\');'],
+  ['s.numberLine', 'fn', 'เส้นจำนวน', 'const nl = s.numberLine({ from: 0, to: 10 });'],
+  ['s.grid', 'fn', 'ตาราง เส้นตาราง กระดาษกราฟ', 's.grid({ gap: 40 });'],
+  ['s.coords', 'fn', 'ระบบพิกัด แกน กราฟ axes มีขีด', 'const ax = s.coords({ x: [0, 5, 1], y: [0, 25, 5], xLabel: \'x\', yLabel: \'y\' });'],
+  ['ax.plot', 'fn', 'กราฟ วาดกราฟ ฟังก์ชัน', 'const g = ax.plot(x => x * x);', 'วาดกราฟ y = f(x) บนระบบพิกัด ax (จาก s.coords) · ตั้งช่วงได้: ax.plot(f, { from: 0, to: 3 })'],
+  ['ax.dot', 'fn', 'จุดบนกราฟ', 'const P = ax.dot(2, 4);', 'จุดที่ค่า (x, y) ของกราฟ'],
+  ['ax.label', 'fn', 'ป้าย สมการบนกราฟ', 'ax.label(3, 9, \'y = x^2\');', 'สมการ LaTeX ที่ค่า (x, y) ของกราฟ'],
+  ['ax.vline', 'fn', 'เส้นประตั้ง ลงแกน x', 'ax.vline(2, 4);', 'เส้นประจากแกน x ขึ้นไปที่ (x, y)'],
+  ['ax.hline', 'fn', 'เส้นประนอน ไปแกน y', 'ax.hline(2, 4);', 'เส้นประจากแกน y ไปที่ (x, y)'],
+  ['ax.area', 'fn', 'พื้นที่ใต้กราฟ อินทิกรัล ปริพันธ์', 'const A = ax.area(x => x * x, 1, 3);', 'ระบายพื้นที่ใต้กราฟจาก x = a ถึง b'],
+  ['ax.riemann', 'fn', 'ผลรวมรีมันน์ แท่ง สี่เหลี่ยมใต้กราฟ', 'const R = ax.riemann(x => x * x, 0, 3, 8);', 'สี่เหลี่ยมผลรวมรีมันน์ n แท่ง (ใช้ s.stagger ให้ขึ้นทีละแท่ง)'],
+  ['ax.tangent', 'fn', 'เส้นสัมผัส อนุพันธ์ ความชัน', 'const T = ax.tangent(x => x * x, 2, 2);', 'เส้นสัมผัสกราฟที่ x0 · ความชันอยู่ที่ T.slope'],
+  ['ax.param', 'fn', 'พาราเมตริก บนกราฟ วงรี', 'ax.param(t => [Math.cos(t), Math.sin(t)], 0, 2 * Math.PI);', 'เส้นโค้งพาราเมตริกในพิกัดของกราฟ'],
+  ['ax.toPx', 'fn', 'แปลงพิกัด ตำแหน่งบนจอ', 'const [px, py] = ax.toPx(2, 4);', 'แปลงค่า (x, y) ของกราฟเป็นตำแหน่งบนจอ'],
+
   // ---------- เคลื่อนไหว ----------
   ['s.fadeIn', 'anim', 'ค่อยๆ ปรากฏ จางเข้า โผล่', 'await s.fadeIn(c, 0.5);'],
   ['s.fadeOut', 'anim', 'จางหาย ค่อยๆ หาย ลบ', 'await s.fadeOut(c, 0.5);'],
@@ -67,6 +94,33 @@ const LIST = [
   ['s.all', 'anim', 'พร้อมกัน เล่นพร้อมกัน', 'await s.all(s.grow(a), s.grow(b));'],
   ['s.loop', 'anim', 'วนซ้ำ ทุกเฟรม ต่อเนื่อง หมุนตลอด', 's.loop(t => {\n  // t = วินาที (นับต่อข้ามสไลด์)\n});'],
   ['s.tween', 'anim', 'ค่อยๆ เปลี่ยน ทีละนิด', 'await s.tween(1, p => {\n  // p เพิ่มจาก 0 ถึง 1\n});'],
+  // แบบ Manim
+  ['s.typewriter', 'anim', 'พิมพ์ทีละตัว พิมพ์ดีด ตัวอักษร', 'await s.typewriter(label);'],
+  ['s.drawFill', 'anim', 'วาดขอบแล้วเติมสี ระบายสี', 'await s.drawFill(c);'],
+  ['s.undraw', 'anim', 'ลบเส้น ย้อนกลับ ลบออก', 'await s.undraw(ln, 1);'],
+  ['s.slideIn', 'anim', 'เลื่อนเข้า ปรากฏ สไลด์เข้า', 'await s.slideIn(eq, \'up\');'],
+  ['s.slideOut', 'anim', 'เลื่อนออก จางหาย สไลด์ออก', 'await s.slideOut(eq, \'down\');'],
+  ['s.growFrom', 'anim', 'งอก ขยายจากจุด ลูกศรงอก', 'await s.growFrom(ar, 120, 300);'],
+  ['s.spinIn', 'anim', 'หมุนเข้า หมุนขยาย', 'await s.spinIn(c);'],
+  ['s.shrink', 'anim', 'หด หดหาย ย่อหาย', 'await s.shrink(c);'],
+  ['s.indicate', 'anim', 'เน้น ชี้ ไฮไลต์ สำคัญ', 'await s.indicate(eq);'],
+  ['s.wiggle', 'anim', 'ส่าย สั่น ดุ๊กดิ๊ก', 'await s.wiggle(eq);'],
+  ['s.flash', 'anim', 'แสงวาบ ระเบิด ประกาย', 'await s.flash(st);'],
+  ['s.focus', 'anim', 'โฟกัส ชี้จุด ดูตรงนี้', 'await s.focus(st);'],
+  ['s.circumscribe', 'anim', 'วงล้อม กรอบวิ่ง เน้น', 'await s.circumscribe(eq);'],
+  ['s.passFlash', 'anim', 'แสงวิ่ง ตามเส้น ลำแสง', 'await s.passFlash(ln);'],
+  ['s.rotate', 'anim', 'หมุน หมุนรอบ องศา', 'await s.rotate(c, 90, 1);'],
+  ['s.spin', 'anim', 'หมุนตลอด หมุนรอบตัวเอง', 's.spin(c, 60);'],
+  ['s.scaleTo', 'anim', 'ขยาย ย่อ เท่า ขนาด', 'await s.scaleTo(c, 2, 1);'],
+  ['s.moveAlong', 'anim', 'เลื่อนตามเส้น ตามทาง เส้นทาง', 'await s.moveAlong(p, path, 2);'],
+  ['s.morph', 'anim', 'แปลงร่าง เปลี่ยนรูป แปลงรูปทรง', 'await s.morph(a, b, 1.2);'],
+  ['s.transform', 'anim', 'แปลง เปลี่ยนสมการ จัดรูป', 'await s.transform(a, b, 1);'],
+  ['s.swap', 'anim', 'สลับ สลับที่', 'await s.swap(a, b, 1);'],
+  ['s.stagger', 'anim', 'ทีละตัว เหลื่อม ไล่ตามกัน', 'await s.stagger([a, b, c], el => s.grow(el), 0.15);'],
+  ['s.tracker', 'anim', 'ตัวแปรเปลี่ยนค่า ค่าที่วิ่ง', 'const k = s.tracker(0);\nawait k.to(5, 2);'],
+  ['s.always', 'anim', 'อัปเดตตลอด ทุกเฟรม ตามค่า', 's.always(() => {\n  // ใช้ k.value อัปเดตรูป\n});'],
+  ['s.trace', 'anim', 'รอยทาง ทิ้งรอย เส้นทางเดิน', 's.trace(pl, { color: s.color.accent });'],
+  ['s.zoom', 'anim', 'ซูม กล้อง ขยายภาพ', 'await s.zoom(320, 180, 2, 1);'],
 
   // ---------- ค่า: สี / ความเร็ว ----------
   ...['text ขาว', 'muted เทา จาง', 'accent ฟ้า', 'sun เหลือง ส้ม ดวงอาทิตย์', 'good เขียว ถูก', 'warn แดง ชมพู ผิด เตือน', 'purple ม่วง', 'line น้ำเงิน เส้น']
@@ -120,10 +174,10 @@ export function rank(query, { limit = 50, loose = true } = {}) {
   if (!q) return all.slice(0, limit);
   const bare = q.replace(/^s\./, '');
   const out = [];
-  const ns = q.match(/^(s|v|o|math)\.(\w+\.)?/)?.[0]; // พิมพ์ "s." แล้ว → แนะนำเฉพาะคำสั่ง s.
+  const ns = q.match(/^(s|v|o|ax|math)\.(\w+\.)?/)?.[0]; // พิมพ์ "s." แล้ว → แนะนำเฉพาะคำสั่ง s.
   for (const c of all) {
     if (ns && !c.low.startsWith(ns)) continue;
-    const name = c.low, short = name.replace(/^(s|v|o|math)\./, '');
+    const name = c.low, short = name.replace(/^(s|v|o|ax|math)\./, '');
     let score = 0;
     if (name.startsWith(q) || short.startsWith(bare)) score = 100 - name.length / 100;
     // ไม่ขึ้นต้นตรง: ต้องพิมพ์อย่างน้อย 2–3 ตัว และตัวแรกต้องตรงต้นคำ (กันคำแนะนำที่ไม่เกี่ยว เช่น x → toFixed)
@@ -139,7 +193,7 @@ export function rank(query, { limit = 50, loose = true } = {}) {
 }
 // ตัวแรกที่พิมพ์ ตรงกับตัวแรกของชื่อ หรือต้นคำแบบ camelCase (เช่น "mt" → moveTo)
 const camelStart = (q, label) => {
-  const short = label.replace(/^(s|v|o|Math)\./, '');
+  const short = label.replace(/^(s|v|o|ax|Math)\./, '');
   return [short[0], ...short.slice(1).match(/[A-Z]|\.\w/g) || []].some(ch => ch.replace('.', '')[0].toLowerCase() === q[0]);
 };
 const subseq = (q, s) => { let i = 0; for (const ch of s) if (ch === q[i]) i++; return q.length > 1 && i === q.length; };
