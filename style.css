@@ -752,3 +752,12 @@ body.pad-open main { padding-bottom: 62vh; } body.pad-open .actions.sticky { pos
 .mp-keys button { min-height: 44px; padding: 2px 4px; font-size: .95rem; overflow: hidden; background: #1d2346; } .mp-keys button * { pointer-events: none; } .mp-keys .wide button { font-size: .85rem; } .mp-keys button.on { border-color: var(--accent); } .mp-keys.wide button { font-size: .8rem; }
 .mp-foot { display: flex; gap: 5px; flex: none; } .mp-foot button { flex: 1; min-height: 44px; padding: 2px 6px; font-size: .9rem; white-space: nowrap; } .mp-foot .primary { flex: 1.8; }
 @media (min-width: 701px) { .mp-keys.five { grid-template-columns: repeat(10, minmax(0, 1fr)); } }
+
+/* ---------- ตรวจ Test: คำตอบซ้าย เฉลยขวา (จอแคบ: เฉลยติดด้านบน) ---------- */
+body.grading main { max-width: 1500px; } @media (min-width: 1300px) { body.grading main { padding-left: calc(var(--side) + 24px); } body.grading.collapsed main { padding-left: calc(var(--side-mini) + 24px); } }
+#g-key { position: sticky; top: calc(var(--top) + 10px); z-index: 6; padding: 12px; max-height: calc(100vh - var(--top) - 20px); overflow: auto; overscroll-behavior: contain; } .no-key #g-key { display: none; }
+.g-main { min-width: 0; } .k-go { margin-top: 10px; } #k-open[hidden] { display: none; }
+.k-head { display: flex; align-items: center; gap: 10px; } .k-head .seg { overflow-x: auto; flex: 0 1 auto; } .k-head .seg button { padding: 4px 12px; } .k-head #k-close { margin-left: auto; padding: 4px 11px; } .k-title { margin: 8px 0; font-weight: 600; }
+#g-key .nav { flex-wrap: wrap; gap: 8px; padding: 10px 12px 12px; } #g-key .nav button { padding: 7px 11px; white-space: nowrap; } #g-key .slide-body { min-height: 0; padding: 12px 14px 4px; }
+@media (min-width: 1001px) { .g-split:not(.no-key) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; } .g-split #g-key { grid-column: 2; grid-row: 1; } .g-split .g-main { grid-column: 1; grid-row: 1; } .no-key .g-main { grid-column: auto; } }
+@media (max-width: 1000px) { #g-key { max-height: 46vh; box-shadow: 0 10px 24px #000a; } #g-key .stage svg { max-height: 26vh; } }

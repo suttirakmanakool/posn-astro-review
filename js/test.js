@@ -3,7 +3,7 @@ import { me, isStaff, viewRole, findRoom, members, coTeach, peek, bumpRoom, expl
 import { allQuestions, folderList, findFolder, hasSolution } from './data.js';
 import { gate, act, oops, loading, when } from './classroom.js';
 import { esc, renderMath, toast, ask, fmt } from './util.js';
-import { imagesHTML } from './practice.js';
+import { imagesHTML, slideshow } from './practice.js';
 import { AXES, radarSVG } from './radar.js';
 import { zoom } from './goal.js';
 import * as D from './testdata.js';
@@ -27,7 +27,16 @@ const axisList = (a, scale = 10) => `<div class="ax-list">${AXES.map((n, k) => `
 const ptsText = (t, g) => `${D.points(t, g)} / ${t.full}`;
 const verdict = ok => (ok ? '<b class="verdict">✅ คุณสอบผ่าน</b>' : '<b class="verdict">❌ คุณสอบไม่ผ่าน</b>');
 /** คิดอันดับในห้องใหม่ · พลาดก็ไม่ให้การส่งผลล้มไปด้วย */
-const rerank = async (cid, list, tid) => { try { await D.syncBoard(cid, list.filter(m => !m.left), [tid]); } catch (e) { console.error(e); toast('ส่งผลแล้ว แต่คิดอันดับในห้องไม่สำเร็จ: ' + explain(e), 'err'); } };
+let ranking = Promise.resolve(), waiting = 0; // ทำทีละครั้งตามลำดับ (ตรวจคนถัดไปได้เลยระหว่างที่คิดอันดับของคนก่อน)
+const stay = e => e.preventDefault(); // ยังคิดอันดับไม่เสร็จ → เตือนก่อนปิดแท็บ
+const rerank = (cid, list, tid, after) => {
+  if (!waiting++) addEventListener('beforeunload', stay);
+  return ranking = ranking.then(async () => {
+    try { await D.syncBoard(cid, list.filter(m => !m.left), [tid]); await after?.(); }
+    catch (e) { console.error(e); toast('ส่งผลแล้ว แต่คิดอันดับในห้องไม่สำเร็จ: ' + explain(e), 'err'); }
+    if (!--waiting) removeEventListener('beforeunload', stay);
+  });
+};
 
 // ---------- 🏅 ประกาศคะแนน + อันดับ (นักเรียน) ----------
 export async function scoresBox(box, r, { list, grades }) {
@@ -158,6 +167,35 @@ async function rosterPage({ app, cid, redraw }, r, t, teach) {
 
 // ---------- 🧑‍🏫 ให้คะแนน ----------
 const unsaved = {}; // คะแนนที่ยังไม่บันทึก ต่อนักเรียน (อยู่จนกว่าจะปิดหน้าเว็บ)
+const keyStep = {}; // สไลด์เฉลยที่เปิดค้างไว้ของแต่ละข้อ (ตรวจคนถัดไปจะอยู่สไลด์เดิม)
+/** แผงเฉลยข้างคำตอบ: เปลี่ยนข้อตามที่เลื่อนอ่าน หรือกดเลขข้อ · คืนค่าฟังก์ชันปิด */
+function keyPanel(app, t) {
+  const box = app.querySelector('#g-key'), $ = s => box.querySelector(s), sol = q => { const x = allQuestions()[q.id]; return x && hasSolution(x) ? x : null; };
+  let cur = -1, stop = () => {}, on = localStorage.getItem('key-off') !== '1' && innerWidth > 1000;
+  box.innerHTML = `<div class="k-head"><b>🎬 เฉลย</b><span class="seg" role="group" aria-label="เลือกข้อ">${t.questions.map((q, k) => `<button type="button" data-k="${k}" title="${esc(q.title)}">${k + 1}</button>`).join('')}</span><button type="button" id="k-close" aria-label="ซ่อนเฉลย">✕</button></div><p class="k-title"></p><div class="k-body"></div>`;
+  const note = () => { const n = box.querySelectorAll('.dots i.on').length; if (cur >= 0 && n) keyStep[t.questions[cur].id] = n - 1; };
+  const show = k => {
+    if (k === cur || !on) return; note(); stop(); stop = () => {}; cur = k;
+    const q = t.questions[k], x = sol(q); $('.k-title').textContent = `${k + 1}. ${q.title}`;
+    box.querySelectorAll('[data-k]').forEach(b => { if (b.tagName === 'BUTTON') { const me = +b.dataset.k === k; b.classList.toggle('on', me); b.setAttribute('aria-pressed', me); } });
+    if (!x) { $('.k-body').innerHTML = '<p class="muted">ข้อนี้ยังไม่มีเฉลย</p>'; return; }
+    stop = slideshow($('.k-body'), x, Math.min(keyStep[q.id] ?? 0, x.steps.length - 1));
+  };
+  /** ข้อที่กำลังอ่านอยู่ = หัวข้อสุดท้ายที่เลื่อนผ่านช่วงบนของจอ */
+  const here = () => { let k = 0; app.querySelectorAll('.t-q[data-q]').forEach((s, i) => { if (s.getBoundingClientRect().top < innerHeight * 0.45) k = i; }); return k; };
+  const open = (yes, k = here()) => {
+    on = yes; app.querySelector('.g-split').classList.toggle('no-key', !on); app.querySelector('#k-open').hidden = on; document.body.classList.toggle('grading', on);
+    if (on) show(k); else { note(); stop(); stop = () => {}; cur = -1; $('.k-body').innerHTML = ''; }
+  };
+  const set = (yes, k) => { localStorage.setItem('key-off', yes ? '0' : '1'); open(yes, k); };
+  let seen = 0; const spy = () => { const k = here(); if (k !== seen) { seen = k; show(k); } }; // เปลี่ยนเมื่อเลื่อนไปข้ออื่นจริงๆ ไม่แย่งข้อที่กดเลือกเอง
+  addEventListener('scroll', spy, { passive: true });
+  box.querySelector('.seg').onclick = e => { const k = e.target.closest('button')?.dataset.k; if (k) show(+k); };
+  $('#k-close').onclick = () => set(false); app.querySelector('#k-open').onclick = () => set(true);
+  app.querySelectorAll('.k-go').forEach(b => b.onclick = () => (on ? show(+b.dataset.go) : set(true, +b.dataset.go)));
+  open(on, 0);
+  return () => { removeEventListener('scroll', spy); note(); stop(); document.body.classList.remove('grading'); };
+}
 async function gradePage(ctx, r, t, teach, uid) {
   const { app, cid, redraw } = ctx, list = await people(r, t), at = list.findIndex(m => m.uid === uid), m = list[at], back = `<a href="${url(cid, t.id)}" class="back">← ${esc(t.title)}</a>`;
   if (!m) { app.innerHTML = `${back}<h1>ไม่พบนักเรียนคนนี้</h1>`; return; }
@@ -166,17 +204,18 @@ async function gradePage(ctx, r, t, teach, uid) {
   const st = unsaved[key] ?? { all: !!old?.scores['*'], scores: structuredClone(old?.scores || {}), note: old?.note || '' };
   const step = (k, text) => (list[k] ? `<a class="btn" href="${url(cid, t.id, list[k].uid)}">${text}</a>` : '<span></span>');
   const rows = id => `<div class="score" data-id="${esc(id)}">${['ทุกด้าน', ...AXES].map((n, i) => `<div class="sc-row ${i ? '' : 'sc-all'}"><span>${n}</span><span class="seg" role="group" aria-label="${n}">${Array.from({ length: 11 }, (_, v) => `<button type="button" data-a="${i - 1}" data-v="${v / 2}" ${teach ? '' : 'disabled'}>${v}</button>`).join('')}</span></div>`).join('')}</div>`;
-  app.innerHTML = `${back}<div class="page-head"><h1>${esc(m.name)}</h1><span class="muted">${at + 1} / ${list.length}</span></div>
+  app.innerHTML = `${back}<div class="page-head"><h1>${esc(m.name)}</h1><span class="row-btns"><button type="button" id="k-open" hidden>🎬 เปิดเฉลยข้างๆ</button><span class="muted">${at + 1} / ${list.length} · ส่งผลแล้ว ${list.filter(x => x.grade?.released).length}</span></span></div>
+    <div class="g-split"><aside id="g-key" class="card" aria-label="เฉลย"></aside><div class="g-main">
     <p class="card">${w ? `${sentText(t, w)} · เริ่ม ${when(w.start)} · บันทึกล่าสุด ${when(w.updated)}${w.paper ? '<br>นักเรียนแจ้งว่าส่งเป็นกระดาษ' : ''}` : '📄 ไม่ได้ทำในเว็บ — ถ้าส่งเป็นกระดาษ ให้คะแนนด้านล่างได้เลย'}${w && !over(t, w) ? '<br><b>⏳ ยังทำไม่เสร็จ คำตอบอาจเปลี่ยนได้อีก</b>' : ''}</p>
     <div class="seg g-mode" role="group" aria-label="วิธีให้คะแนน"><button data-m="0" ${teach ? '' : 'disabled'}>ให้คะแนนรายข้อ</button><button data-m="1" ${teach ? '' : 'disabled'}>ให้คะแนนรวมทั้งชุด</button></div>
     <p class="muted">แต่ละด้าน 0–10 · กดเลขเดิมซ้ำ = ไม่ประเมินด้านนั้น · คะแนนรายข้อจะเฉลี่ยเป็นใยแมงมุมให้เอง</p>
     ${rest.length ? `<h2>📷 รูปกระดาษคำตอบ</h2><div class="pics">${photosHTML(rest)}</div>` : ''}
-    ${t.questions.map((q, k) => `<section class="t-q"><h2>${k + 1}. ${esc(q.title)}</h2><details class="card"><summary>ดูโจทย์</summary>${questionHTML(q)}${allQuestions()[q.id] && hasSolution(allQuestions()[q.id]) ? `<p><a href="#/sol/${enc(q.id)}" target="_blank">🎬 ดูเฉลย (แท็บใหม่)</a></p>` : ''}</details>${w ? `<div class="pics">${answerHTML(w.answers[q.id], pics.filter(p => p.q === q.id))}</div>` : ''}<div class="per-q">${rows(q.id)}</div></section>`).join('')}
+    ${t.questions.map((q, k) => `<section class="t-q" data-q="${k}"><h2>${k + 1}. ${esc(q.title)}</h2><details class="card"><summary>ดูโจทย์</summary>${questionHTML(q)}</details>${allQuestions()[q.id] && hasSolution(allQuestions()[q.id]) ? `<button type="button" class="k-go" data-go="${k}">🎬 เฉลยข้อนี้</button>` : ''}${w ? `<div class="pics">${answerHTML(w.answers[q.id], pics.filter(p => p.q === q.id))}</div>` : ''}<div class="per-q">${rows(q.id)}</div></section>`).join('')}
     <section class="t-q whole"><h2>คะแนนรวมทั้งชุด</h2>${rows('*')}</section>
     <h2>🕸️ ผลที่นักเรียนจะเห็น</h2><div class="eval"><div class="radar"></div><div class="g-sum"></div></div>
     <label class="lbl" for="g-note" style="margin-top:18px">💬 คำแนะนำถึงนักเรียน <small>ไม่ใส่ก็ได้ · ใส่สมการใน $...$ ได้</small></label><textarea id="g-note" rows="4" maxlength="3000" ${teach ? '' : 'readonly'}></textarea>
-    ${teach ? `<div class="actions sticky"><button id="g-save" class="${old?.released ? 'primary' : ''}">💾 บันทึก${old?.released ? ' (นักเรียนเห็นทันที)' : ' ยังไม่ส่งผล'}</button>${old?.released ? '<button id="g-hide">↩ ดึงผลกลับ</button>' : '<button id="g-send" class="primary">📨 บันทึกและส่งผล</button>'}</div>` : ''}
-    <div class="lesson-nav">${step(at - 1, '← คนก่อนหน้า')}${step(at + 1, 'คนถัดไป →')}</div>`;
+    ${teach ? `<div class="actions sticky"><button id="g-save" class="${old?.released ? 'primary' : ''}">💾 บันทึก${old?.released ? ' (นักเรียนเห็นทันที)' : ' ยังไม่ส่งผล'}</button>${old?.released ? '<button id="g-hide">↩ ดึงผลกลับ</button>' : '<button id="g-send" class="primary">📨 ส่งผล แล้วไปคนถัดไป →</button>'}</div>` : ''}
+    <div class="lesson-nav">${step(at - 1, '← คนก่อนหน้า')}${step(at + 1, 'คนถัดไป →')}</div></div></div>`;
   const $ = s => app.querySelector(s);
   app.querySelectorAll('.ans, .question').forEach(renderMath); wireZoom(app);
   $('#g-note').value = st.note; $('#g-note').oninput = e => { st.note = e.target.value; unsaved[key] = st; };
@@ -200,11 +239,17 @@ async function gradePage(ctx, r, t, teach, uid) {
   const save = async released => {
     const scores = used();
     if (released && !D.complete(scores)) { const miss = AXES.filter((_, k) => D.axisMeans(scores)[k] == null); throw new Error('ก่อนส่งผล ต้องมีคะแนนครบทุกด้านอย่างน้อยด้านละ 1 ข้อ — ยังขาด: ' + miss.join(', ')); }
-    await D.putGrade(cid, t.id, uid, { scores, note: st.note.trim(), released }); delete unsaved[key]; if (released || old?.released) await rerank(cid, list, t.id);
+    await D.putGrade(cid, t.id, uid, { scores, note: st.note.trim(), released }); delete unsaved[key];
   };
-  act($('#g-save'), async () => { await save(!!old?.released); toast('บันทึกแล้ว ✓'); redraw(); });
-  act($('#g-send'), async () => { await save(true); await bumpRoom(cid); toast('ส่งผลให้นักเรียนแล้ว ✓'); redraw(); });
-  act($('#g-hide'), async () => { if (await ask('ดึงผลกลับ? นักเรียนจะไม่เห็นผลจนกว่าจะส่งใหม่', { ok: '↩ ดึงกลับ' })) { await save(false); redraw(); } });
+  /** คนที่ยังไม่ได้ส่งผล: ถัดจากคนนี้ก่อน แล้ววนไปคนก่อนหน้าที่ข้ามมา (เฉพาะที่มีงานหรือคะแนนแล้ว) */
+  const nextUp = () => list.slice(at + 1).find(x => !x.grade?.released) || list.slice(0, at).find(x => !x.grade?.released && (x.work || x.grade));
+  act($('#g-save'), async () => { await save(!!old?.released); if (old?.released) await rerank(cid, list, t.id); toast('บันทึกแล้ว ✓'); redraw(); });
+  act($('#g-send'), async () => { 
+    await save(true); rerank(cid, list, t.id, () => bumpRoom(cid)); // อันดับคิดตามหลัง ไม่ต้องรอ
+    const n = nextUp(), left = list.filter(x => x !== m && !x.grade?.released).length; toast(`ส่งผลของ ${m.name} แล้ว ✓${n ? '' : left ? ` · เหลือ ${left} คนที่ไม่มีงานในเว็บ` : ' · ครบทุกคนแล้ว'}`); if (!ctx.dead) location.hash = url(cid, t.id, n?.uid);
+  });
+  act($('#g-hide'), async () => { if (await ask('ดึงผลกลับ? นักเรียนจะไม่เห็นผลจนกว่าจะส่งใหม่', { ok: '↩ ดึงกลับ' })) { await save(false); await rerank(cid, list, t.id); redraw(); } });
+  return keyPanel(app, t);
 }
 
 // ---------- 🎒 นักเรียน ----------

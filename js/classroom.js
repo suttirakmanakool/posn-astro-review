@@ -3,7 +3,7 @@ import { me, isStaff, viewRole, ROLES, CODE, explain, loadCloud, loadProfile, co
 import { allQuestions, hasServer, goneKey } from './data.js';
 import { esc, renderMath, toast, ask, fmt } from './util.js';
 import { AXES, radarSVG } from './radar.js';
-import { skyOn, setSky } from './sky.js';
+import { LEVELS, skyLevel, setSky } from './sky.js';
 import { testsBox, scoresBox, topHTML } from './test.js';
 import { syncBoard, checkBoard, topBoard } from './testdata.js';
 
@@ -63,11 +63,12 @@ export function accountPage(app) {
       <div class="row-btns add-row"><button id="a-save" class="primary" ${me.role ? '' : 'disabled'}>💾 บันทึกชื่อ</button></div></div>
     <div class="card" style="margin-top:14px"><p id="a-sync" role="status"></p><div class="row-btns add-row"><button id="a-now">🔄 ซิงก์ตอนนี้</button>${viewRole() === 'admin' ? '<a class="btn" href="#/admin">🛡️ จัดการผู้ใช้</a>' : ''}<button id="a-old">📦 หาข้อมูลเดิมในเครื่องนี้</button><button id="a-out">🚪 ออกจากระบบ</button></div>
       <p class="muted">ผลการทำโจทย์ ผล Practice ปฏิทิน และแฟ้มของฉัน ตามไปทุกเครื่องที่ใช้บัญชีนี้ · แบบร่าง โน้ตใน Goal และดาว เห็นเฉพาะบัญชีนี้ แต่อยู่ในเครื่องที่ทำไว้ (ย้ายเครื่องด้วยปุ่มส่งออก/สำรอง)<br>ใช้เครื่องส่วนรวม? อย่าลืมออกจากระบบ</p></div>
-    <label class="chk card" style="margin-top:14px"><input type="checkbox" id="a-sky" ${skyOn() ? 'checked' : ''}> ✨ ท้องฟ้าดาวเคลื่อนไหวด้านหลัง <small class="muted">ปิดได้ถ้าเครื่องช้าหรือรบกวนสายตา</small></label>
+    <div class="card one-card plain"><div><b>✨ ดาวพื้นหลัง</b><p class="muted">กลุ่มดาวจริง ชี้ใกล้ๆ เพื่อดูชื่อ · ถ้าเครื่องช้าหรือรบกวนสายตา ลดหรือปิดได้ (จำเฉพาะเครื่องนี้)</p></div><span class="seg" id="a-sky" role="group" aria-label="จำนวนดาวพื้นหลัง">${LEVELS.map((t, i) => `<button type="button" data-l="${i}">${t}</button>`).join('')}</span></div>
     <details class="card" style="margin-top:14px"><summary>ลบบัญชีและข้อมูลบนคลาวด์</summary><p class="muted">ลบชื่อ อีเมล ผลการทำโจทย์ คำตอบ รูป และคะแนนใน Test และการเข้าห้องทั้งหมดออกจากฐานข้อมูล รวมถึงแบบร่างและโน้ตของบัญชีนี้ในเครื่องนี้${isStaff() ? '<br>ห้องที่มีครูร่วม: ยกให้ครูร่วมดูแลต่อ นักเรียนและประกาศอยู่ครบ · ห้องที่ไม่มีครูร่วม: ถูกลบ<br>โจทย์และแฟ้มมาตรฐาน: อยู่เหมือนเดิม แต่เอาชื่อคุณออก (หลังจากนั้นแอดมินเป็นคนแก้แฟ้ม)' : ''}</p><button id="a-del" class="danger">🗑 ลบบัญชีของฉัน</button></details>`;
   const $ = s => app.querySelector(s);
   const status = () => { const e = $('#a-sync'); if (e) e.textContent = me.syncError ? '⚠ ยังไม่ได้ซิงก์: ' + me.syncError : me.synced ? `☁️ ซิงก์แล้ว ${when(me.synced)}` : '☁️ กำลังซิงก์...'; };
-  $('#a-sky').onchange = e => setSky(e.target.checked);
+  const sky = () => $('#a-sky').querySelectorAll('button').forEach(b => { const on = +b.dataset.l === skyLevel(); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); sky();
+  $('#a-sky').onclick = e => { const l = e.target.closest('button')?.dataset.l; if (l) { setSky(+l); sky(); } };
   status(); window.addEventListener('cloud-sync', status);
   if ($('#again')) $('#again').onclick = connect;
   act($('#a-old'), async () => { await checkGuest(true); if (me.guest) accountRefresh(); else toast('ไม่มีข้อมูลเดิมในเครื่องนี้', 'info'); });

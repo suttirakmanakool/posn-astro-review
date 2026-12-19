@@ -177,7 +177,7 @@ js/classroom.js     หน้า login · บัญชี · ห้องเร�
 js/chance.js        🎲 โอกาสติด (การกระจายแบบเบ้ขวา)
 js/mathpad.js       ∑ แป้นสมการ
 js/live.js          เปลี่ยน emoji เป็นไอคอนเส้น + โหลดรูปโจทย์จากคลาวด์ (เพิ่มไอคอนที่นี่)
-js/sky.js           ท้องฟ้าดาวด้านหลัง
+js/sky.js           กลุ่มดาวจริงด้านหลัง (เพิ่มกลุ่มดาวได้ที่ CONS)
 firestore.rules     กฎสิทธิ์ของฐานข้อมูล
 questions/*.js      โจทย์ 1 ข้อ = 1 ไฟล์   · questions/images/  รูป
 questions/folders.json  แฟ้ม (มีโจทย์ข้อไหนบ้าง) + ดาว
