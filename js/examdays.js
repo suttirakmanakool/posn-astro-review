@@ -29,30 +29,39 @@ export function countdown(box) {
   return () => { clearInterval(timer); removeEventListener('exam-days', tick); };
 }
 
+/** เวลาที่พิมพ์ → 'HH:MM' · รับ 8, 830, 0830, 8:30, 8.30 · ไม่ถูกต้อง = '' */
+export function readTime(v) {
+  const m = v.trim().match(/^(\d{1,2})(?:[:.]?(\d{2}))?$/); if (!m || +m[1] > 23 || +(m[2] || 0) > 59) return '';
+  return `${m[1].padStart(2, '0')}:${m[2] || '00'}`;
+}
+
 /** กล่องเพิ่ม/แก้วันสอบ (แอดมิน) · x = { date } หรือรายการเดิม */
 export function markDialog(x) {
-  const d = document.createElement('dialog'), old = !!x.id, [hh, mm] = (x.time || '08:00').split(':'); d.className = 'ask mark';
-  // ช่องเวลาของเบราว์เซอร์แสดง AM/PM ตามภาษาเครื่อง จึงใช้ตัวเลือกเอง ให้เป็น 24 ชั่วโมงเสมอ
-  const opts = (n, step, now) => [...new Set([...Array.from({ length: n / step }, (_, i) => String(i * step).padStart(2, '0')), now])].sort().map(v => `<option ${v === now ? 'selected' : ''}>${v}</option>`).join('');
+  const d = document.createElement('dialog'), old = !!x.id; d.className = 'ask mark';
   d.innerHTML = `<form><p><b>📅 ${old ? 'แก้วันสอบ' : 'เพิ่มวันสอบ'}</b></p>
     <label>ชื่อการสอบ <input name="title" maxlength="80" required placeholder="เช่น สอวน. ดาราศาสตร์ รอบแรก" autocomplete="off"></label>
     <label>วันที่ <input name="date" type="date" required><small class="muted" id="m-day"></small></label>
     <label class="chk"><input type="checkbox" name="on"> ใส่เวลาเริ่มสอบ</label>
-    <div id="m-time" role="group" aria-label="เวลาเริ่มสอบ แบบ 24 ชั่วโมง"><select name="hh" aria-label="ชั่วโมง">${opts(24, 1, hh)}</select><b>:</b><select name="mm" aria-label="นาที">${opts(60, 5, mm)}</select><span>น. <small class="muted">24 ชั่วโมง · เวลาไทย</small></span></div>
+    <label id="m-time">เวลา <small class="muted">พิมพ์ตัวเลข แบบ 24 ชั่วโมง เวลาไทย เช่น 0830 หรือ 13:30</small><input name="time" inputmode="numeric" maxlength="5" placeholder="08:30" autocomplete="off"></label>
     <div class="row-btns">${old ? '<button type="button" class="danger" data-a="del">🗑 ลบ</button>' : ''}<button type="button" data-a="no">ยกเลิก</button><button class="primary">บันทึก</button></div></form>`;
   const f = d.querySelector('form'), el = f.elements, $ = s => d.querySelector(s);
-  el.title.value = x.title || ''; el.date.value = x.date || ''; el.on.checked = !!x.time;
+  el.title.value = x.title || ''; el.date.value = x.date || ''; el.on.checked = !!x.time; el.time.value = x.time || '';
   // พิมพ์ปีเป็น พ.ศ. มา → แปลงให้
   const date = () => el.date.value.replace(/^(2[5-9]\d\d)(?=-)/, y => y - 543);
   const show = () => { $('#m-day').textContent = date() ? nice(date()) : ''; $('#m-time').hidden = !el.on.checked; };
-  f.oninput = show; show();
+  // ช่องเวลาของเบราว์เซอร์แสดง AM/PM ตามภาษาเครื่อง จึงใช้ช่องพิมพ์เอง
+  const checkTime = () => { const t = readTime(el.time.value); el.time.setCustomValidity(!el.on.checked || t ? '' : 'พิมพ์เวลา 00:00 ถึง 23:59 เช่น 0830 หรือ 13:30'); return t; };
+  el.time.oninput = () => { if (/^\d{4}$/.test(el.time.value)) el.time.value = readTime(el.time.value) || el.time.value; };
+  el.time.onblur = () => { el.time.value = checkTime() || el.time.value; };
+  el.on.onchange = () => { if (el.on.checked) el.time.focus(); };
+  f.oninput = () => { show(); checkTime(); }; show(); checkTime();
   const save = async fn => {
     d.querySelectorAll('button').forEach(b => { b.disabled = true; });
     try { await editExamDays(fn); d.close(); return true; } catch (e) { toast(explain(e), 'err'); d.querySelectorAll('button').forEach(b => { b.disabled = false; }); }
   };
   f.onsubmit = async e => {
     e.preventDefault(); const title = el.title.value.trim(); if (!title) { el.title.focus(); return; }
-    const one = { id: x.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title, date: date(), time: el.on.checked ? `${el.hh.value}:${el.mm.value}` : '' };
+    const one = { id: x.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title, date: date(), time: el.on.checked ? checkTime() : '' };
     if (await save(list => [...list.filter(y => y.id !== one.id), one])) toast('บันทึกวันสอบแล้ว ✓');
   };
   $('[data-a=no]').onclick = () => d.close();
