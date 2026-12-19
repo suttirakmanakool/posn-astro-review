@@ -31,18 +31,20 @@ export function countdown(box) {
 
 /** กล่องเพิ่ม/แก้วันสอบ (แอดมิน) · x = { date } หรือรายการเดิม */
 export function markDialog(x) {
-  const d = document.createElement('dialog'), old = !!x.id; d.className = 'ask mark';
+  const d = document.createElement('dialog'), old = !!x.id, [hh, mm] = (x.time || '08:00').split(':'); d.className = 'ask mark';
+  // ช่องเวลาของเบราว์เซอร์แสดง AM/PM ตามภาษาเครื่อง จึงใช้ตัวเลือกเอง ให้เป็น 24 ชั่วโมงเสมอ
+  const opts = (n, step, now) => [...new Set([...Array.from({ length: n / step }, (_, i) => String(i * step).padStart(2, '0')), now])].sort().map(v => `<option ${v === now ? 'selected' : ''}>${v}</option>`).join('');
   d.innerHTML = `<form><p><b>📅 ${old ? 'แก้วันสอบ' : 'เพิ่มวันสอบ'}</b></p>
     <label>ชื่อการสอบ <input name="title" maxlength="80" required placeholder="เช่น สอวน. ดาราศาสตร์ รอบแรก" autocomplete="off"></label>
     <label>วันที่ <input name="date" type="date" required><small class="muted" id="m-day"></small></label>
     <label class="chk"><input type="checkbox" name="on"> ใส่เวลาเริ่มสอบ</label>
-    <label id="m-time">เวลา (เวลาไทย) <input name="time" type="time"></label>
+    <div id="m-time" role="group" aria-label="เวลาเริ่มสอบ แบบ 24 ชั่วโมง"><select name="hh" aria-label="ชั่วโมง">${opts(24, 1, hh)}</select><b>:</b><select name="mm" aria-label="นาที">${opts(60, 5, mm)}</select><span>น. <small class="muted">24 ชั่วโมง · เวลาไทย</small></span></div>
     <div class="row-btns">${old ? '<button type="button" class="danger" data-a="del">🗑 ลบ</button>' : ''}<button type="button" data-a="no">ยกเลิก</button><button class="primary">บันทึก</button></div></form>`;
   const f = d.querySelector('form'), el = f.elements, $ = s => d.querySelector(s);
-  el.title.value = x.title || ''; el.date.value = x.date || ''; el.on.checked = !!x.time; el.time.value = x.time || '';
+  el.title.value = x.title || ''; el.date.value = x.date || ''; el.on.checked = !!x.time;
   // พิมพ์ปีเป็น พ.ศ. มา → แปลงให้
   const date = () => el.date.value.replace(/^(2[5-9]\d\d)(?=-)/, y => y - 543);
-  const show = () => { $('#m-day').textContent = date() ? nice(date()) : ''; $('#m-time').hidden = !el.on.checked; el.time.required = el.on.checked; };
+  const show = () => { $('#m-day').textContent = date() ? nice(date()) : ''; $('#m-time').hidden = !el.on.checked; };
   f.oninput = show; show();
   const save = async fn => {
     d.querySelectorAll('button').forEach(b => { b.disabled = true; });
@@ -50,7 +52,7 @@ export function markDialog(x) {
   };
   f.onsubmit = async e => {
     e.preventDefault(); const title = el.title.value.trim(); if (!title) { el.title.focus(); return; }
-    const one = { id: x.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title, date: date(), time: el.on.checked ? el.time.value : '' };
+    const one = { id: x.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title, date: date(), time: el.on.checked ? `${el.hh.value}:${el.mm.value}` : '' };
     if (await save(list => [...list.filter(y => y.id !== one.id), one])) toast('บันทึกวันสอบแล้ว ✓');
   };
   $('[data-a=no]').onclick = () => d.close();
