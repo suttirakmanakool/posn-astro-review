@@ -9,9 +9,28 @@ service cloud.firestore {
     function role() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role; }
     function isAdmin() { return signed() && role() == 'admin'; }
     function isStaff() { return signed() && role() in ['teacher', 'admin']; }
+    // แอดมินหลัก = คนที่ชื่ออยู่ใน config/main (มีได้คนเดียว) · แต่งตั้ง/ถอดแอดมิน และจัดการข้อมูลผู้ใช้ได้
+    function mainDoc() { return /databases/$(database)/documents/config/main; }
+    function isMain() { return isAdmin() && exists(mainDoc()) && get(mainDoc()).data.uid == request.auth.uid; }
     function text(v, n) { return v is string && v.size() <= n; }
 
-    // ผู้ใช้: ทุกคนเริ่มเป็น student · เปลี่ยนประเภทตัวเองไม่ได้ · admin เปลี่ยนได้เฉพาะช่อง role
+    // main: แอดมินคนแรกที่กดรับ = แอดมินหลัก (คนอื่นแย่งหรือแก้ทีหลังไม่ได้) · chance: ค่าที่ใช้คำนวณโอกาสติด
+    match /config/{name} {
+      allow get: if signed() && (name == 'chance' || isAdmin());
+      allow create: if name == 'main' && isAdmin()
+        && request.resource.data.keys().hasOnly(['uid', 'created'])
+        && request.resource.data.uid == request.auth.uid;
+      allow create, update: if name == 'chance' && isAdmin()
+        && request.resource.data.keys().hasOnly(['cut', 'full', 'total', 'seats', 'mean', 'note', 'updated'])
+        && request.resource.data.cut is number && request.resource.data.full is number
+        && request.resource.data.total is number && request.resource.data.seats is number
+        && request.resource.data.mean is number && text(request.resource.data.note, 300)
+        && request.resource.data.updated is number;
+      allow delete: if name == 'main' && isMain();
+    }
+
+    // ผู้ใช้: ทุกคนเริ่มเป็น student · เปลี่ยนประเภทตัวเองไม่ได้ · admin สลับได้แค่นักเรียน/ครู
+    // ตั้งใครเป็นแอดมิน หรือถอดแอดมิน ทำได้เฉพาะแอดมินหลัก
     match /users/{uid} {
       allow read: if isMe(uid) || isAdmin();
       allow create: if isMe(uid)
@@ -30,8 +49,13 @@ service cloud.firestore {
           && request.resource.data.classes.size() <= 30)
         || (isAdmin()
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+          && resource.data.role in ['student', 'teacher']
+          && request.resource.data.role in ['student', 'teacher'])
+        || (isMain() && uid != request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'name'])
+          && text(request.resource.data.name, 80)
           && request.resource.data.role in ['student', 'teacher', 'admin']);
-      allow delete: if isMe(uid);
+      allow delete: if isMe(uid) || (isMain() && resource.data.role == 'student');
     }
 
     // ผลการทำโจทย์: เจ้าของอ่าน/เขียนได้ · แอดมินอ่านได้ทุกคน · ครูอ่านได้เฉพาะคนที่เข้าห้องของตัวเอง (viewers)
@@ -43,12 +67,51 @@ service cloud.firestore {
         && request.resource.data.viewers is list
         && request.resource.data.viewers.size() <= 200
         && request.resource.data.updated is number;
+      // แอดมินหลักลบประวัติให้ผู้ใช้ได้ (แก้รายชื่อครูที่เห็นผลไม่ได้)
+      allow update: if isMain()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['json', 'updated'])
+        && text(request.resource.data.json, 1000000)
+        && request.resource.data.updated is number;
       allow delete: if isMe(uid);
     }
 
-    // แฟ้มของฉัน: เจ้าของคนเดียว ครูและแอดมินก็เปิดไม่ได้
+    // ❓ โจทย์ที่ครูบันทึกผ่านเว็บ: ทุกคนที่ login เห็นทันที · แก้ได้เฉพาะคนสร้างกับแอดมิน · ลบ = gone (เครื่องอื่นจะได้รู้ว่าหายไป)
+    // ครูใช้ชื่อขึ้นต้น c- เท่านั้น จะได้ทับโจทย์ที่เป็นไฟล์ในโปรเจกต์ไม่ได้
+    match /questions/{qid} {
+      function goodQ() {
+        return text(request.resource.data.json, 200000)
+          && request.resource.data.updated == request.time
+          && request.resource.data.gone is bool;
+      }
+      allow read: if signed();
+      allow create: if isStaff() && goodQ()
+        && qid.matches('^[a-z0-9][a-z0-9-]{0,63}$')
+        && (qid.matches('^c-.*$') || isAdmin())
+        && request.resource.data.keys().hasOnly(['json', 'owner', 'ownerName', 'updated', 'gone'])
+        && request.resource.data.owner == request.auth.uid
+        && text(request.resource.data.ownerName, 80);
+      allow update: if (isStaff() && goodQ()
+          && (resource.data.owner == request.auth.uid || isAdmin())
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['json', 'updated', 'gone']))
+        // คนสร้างลบบัญชี: โจทย์อยู่ต่อ แค่เอาชื่อออก
+        || (signed() && resource.data.owner == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['owner', 'ownerName', 'updated'])
+          && request.resource.data.owner == '' && request.resource.data.ownerName == ''
+          && request.resource.data.updated == request.time);
+    }
+    // รูปของโจทย์ · แก้ไม่ได้ (เปลี่ยนรูป = เพิ่มรูปใหม่) เครื่องที่เคยโหลดแล้วจึงจำไว้ได้ตลอด
+    match /qphotos/{pid} {
+      allow get: if signed();
+      allow create: if isStaff()
+        && request.resource.data.keys().hasOnly(['data'])
+        && text(request.resource.data.data, 700000);
+      allow delete: if isAdmin();
+    }
+
+    // แฟ้มของฉัน: เจ้าของคนเดียว ครูและแอดมินก็เปิดไม่ได้ (แอดมินหลักลบทิ้งได้ตอนลบผู้ใช้)
     match /personal/{uid} {
-      allow get, delete: if isMe(uid);
+      allow get: if isMe(uid);
+      allow delete: if isMe(uid) || isMain();
       allow create, update: if isMe(uid)
         && request.resource.data.keys().hasOnly(['json', 'updated'])
         && text(request.resource.data.json, 900000)
@@ -131,6 +194,9 @@ service cloud.firestore {
         // มีประกาศใหม่
         (isStaff() && (isOwner() || request.auth.uid in co())
           && changed().hasOnly(['lastPost']) && request.resource.data.lastPost is number)
+        // เปิด/ปิดอันดับในห้อง
+        || (isStaff() && (isOwner() || request.auth.uid in co())
+          && changed().hasOnly(['ranking']) && request.resource.data.ranking is bool)
         // เจ้าของเพิ่ม/เอาครูร่วมออก
         || (isOwner() && changed().hasOnly(['teachers'])
           && request.resource.data.teachers is map && request.resource.data.teachers.size() <= 5)
@@ -166,14 +232,16 @@ service cloud.firestore {
           && (test().minutes == 0 || request.time < start + duration.value(test().minutes + 2, 'm')); }
         allow read: if signed() && (inRoom() || teaches() || isAdmin());
         allow create: if isStaff() && teaches()
-          && request.resource.data.keys().hasOnly(['title', 'questions', 'minutes', 'web', 'open', 'created'])
+          && request.resource.data.keys().hasOnly(['title', 'questions', 'minutes', 'web', 'open', 'created', 'full', 'pass'])
+          && request.resource.data.get('full', 100) is number && request.resource.data.get('pass', 50) is number
           && text(request.resource.data.title, 120)
           && request.resource.data.questions is list && request.resource.data.questions.size() <= 100
           && request.resource.data.minutes is int && request.resource.data.minutes >= 0 && request.resource.data.minutes <= 600
           && request.resource.data.web is bool && request.resource.data.open is bool
           && request.resource.data.created is number;
         allow update: if isStaff() && teaches()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['open'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['open', 'full', 'pass'])
+          && request.resource.data.get('full', 100) is number && request.resource.data.get('pass', 50) is number
           && request.resource.data.open is bool;
         allow delete: if teaches();
 
@@ -228,7 +296,26 @@ service cloud.firestore {
           && (!('teacher' in request.resource.data) || (request.resource.data.teacher == true && isStaff())) // ขอเป็นครูร่วมได้เฉพาะครู
           && text(request.resource.data.name, 80)
           && request.resource.data.joined is number;
-        allow delete: if isMe(uid) || owns();
+        allow delete: if isMe(uid) || owns() || isMain();
+      }
+
+      // 🏆 คะแนนรวมของห้อง · data = คะแนนทุกคน (ครูเท่านั้น) · top = 10 อันดับแรก (นักเรียนเห็นเมื่อครูเปิด) · ranks/<uid> = อันดับของแต่ละคน
+      match /board/{name} {
+        allow get: if teaches() || isAdmin()
+          || (name == 'top' && signed() && room().get('ranking', false) == true
+            && exists(/databases/$(database)/documents/classes/$(cid)/members/$(request.auth.uid)));
+        allow create, update: if isStaff() && teaches() && name in ['data', 'top']
+          && request.resource.data.keys().hasOnly(['json', 'updated'])
+          && text(request.resource.data.json, 900000) && request.resource.data.updated is number;
+        allow delete: if teaches();
+      }
+      match /ranks/{uid} {
+        allow get: if isMe(uid) || teaches() || isAdmin();
+        allow list: if teaches() || isAdmin();
+        allow create, update: if isStaff() && teaches()
+          && request.resource.data.keys().hasOnly(['json', 'updated'])
+          && text(request.resource.data.json, 100000) && request.resource.data.updated is number;
+        allow delete: if isMe(uid) || teaches();
       }
     }
   }

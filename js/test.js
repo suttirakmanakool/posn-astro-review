@@ -21,7 +21,28 @@ const questionHTML = q => `<div class="card question">${q.question ? `<div class
 const photosHTML = list => list.map((p, k) => `<button type="button" class="note-img" aria-label="เปิดรูปที่ ${k + 1} เต็มจอ"><img src="${p.data}" alt="รูปคำตอบที่ ${k + 1}"></button>`).join('');
 const wireZoom = box => box.querySelectorAll('.note-img').forEach(b => { b.onclick = () => zoom(b.firstElementChild.src); });
 const answerHTML = (text, pics) => (text?.trim() ? `<div class="card preview ans">${esc(text)}</div>` : '') + photosHTML(pics) || '<p class="muted">ไม่มีคำตอบในเว็บ</p>';
-const axisList = a => `<div class="ax-list">${AXES.map((n, k) => `<div class="bar-row"><span>${n}</span><span class="bar"><i style="width:${(a[k] ?? 0) * 20}%"></i></span><b>${a[k] == null ? '–' : +a[k].toFixed(1)}</b></div>`).join('')}</div>`;
+/** scale = คะแนนเต็มของแต่ละด้านที่แสดง (เก็บเป็น 0–5) */
+const axisList = (a, scale = 10) => `<div class="ax-list">${AXES.map((n, k) => `<div class="bar-row"><span>${n}</span><span class="bar"><i style="width:${(a[k] ?? 0) * 20}%"></i></span><b>${a[k] == null ? '–' : +(a[k] / 5 * scale).toFixed(1)}</b></div>`).join('')}</div>`;
+
+const ptsText = (t, g) => `${D.points(t, g)} / ${t.full}`;
+const verdict = ok => (ok ? '<b class="verdict">✅ คุณสอบผ่าน</b>' : '<b class="verdict">❌ คุณสอบไม่ผ่าน</b>');
+/** คิดอันดับในห้องใหม่ · พลาดก็ไม่ให้การส่งผลล้มไปด้วย */
+const rerank = async (cid, list, tid) => { try { await D.syncBoard(cid, list.filter(m => !m.left), [tid]); } catch (e) { console.error(e); toast('ส่งผลแล้ว แต่คิดอันดับในห้องไม่สำเร็จ: ' + explain(e), 'err'); } };
+
+// ---------- 🏅 ประกาศคะแนน + อันดับ (นักเรียน) ----------
+export async function scoresBox(box, r, { list, grades }) {
+  const done = list.map((t, k) => ({ t, g: grades[k] })).filter(x => x.g && D.total(x.g.scores) != null), [mine, top] = await Promise.all([D.myRanks(r.id).catch(() => null), r.ranking ? D.topBoard(r.id).catch(() => null) : null]);
+  if (!box.isConnected || (!done.length && !top)) return;
+  const rk = x => (x ? `อันดับ <b>${x.r}</b> จาก ${x.n} คน` : '');
+  box.innerHTML = `${done.length ? `<h2>🏅 ประกาศคะแนน</h2>${mine?.avg ? `<div class="stats my-rank"><div class="card"><b>${mine.avg.r}<small> / ${mine.avg.n}</small></b>อันดับคะแนนเฉลี่ยของฉัน (${mine.avg.v}%)</div>${mine.grow ? `<div class="card"><b>${mine.grow.r}<small> / ${mine.grow.n}</small></b>อันดับพัฒนาการของฉัน (${mine.grow.v > 0 ? '+' : ''}${mine.grow.v}%)</div>` : ''}</div>` : ''}
+    ${done.map(({ t, g }) => { const ok = D.passed(t, g); return `<article class="card result ${ok ? 'pass' : 'fail'}"><div class="radar">${radarSVG(D.axisMeans(g.scores).map(v => v ?? 0), null, null, { cls: ok ? 'pass' : 'fail', scale: 100 })}</div>
+      <div><b>🧪 ${esc(t.title)}</b><p>${verdict(ok)}</p><p><b class="big-score">${D.points(t, g)}</b> / ${t.full} <span class="muted">(ผ่านที่ ${t.pass})</span></p><p>${rk(mine?.tests?.[t.id])}</p><a class="btn" href="${url(r.id, t.id)}">ดูผลและข้อสอบ</a></div></article>`; }).join('')}` : ''}${top ? topHTML(top) : ''}`;
+}
+/** ตาราง 10 อันดับแรก */
+export const topHTML = top => {
+  const table = (title, rows, unit, plus = '') => `<div class="card"><b>${title}</b>${rows?.length ? `<ol class="top10">${rows.map(([n, name, v]) => `<li><i>${n}</i><span>${esc(name)}</span><b>${plus}${esc(v)}${unit}</b></li>`).join('')}</ol>` : '<p class="muted">ยังไม่มีข้อมูล</p>'}</div>`;
+  return `<h2>🏆 10 อันดับแรก</h2><div class="boards">${table('คะแนนเฉลี่ยสูงสุด', top.avg, '%')}${table('พัฒนาการสูงสุด <small class="muted">Test ล่าสุดเทียบกับครั้งก่อน</small>', top.grow, '%', '+')}${(top.tests || []).map(t => table(esc(t.title), t.top, ' / ' + t.full)).join('')}</div>`;
+};
 
 // ---------- รายการ Test ในหน้าห้อง ----------
 export async function testsBox(box, r, teach) {
@@ -31,6 +52,7 @@ export async function testsBox(box, r, teach) {
     const list = await D.listTests(r.id), grades = staff ? [] : await Promise.all(list.map(t => D.getGrade(r.id, t.id)));
     out.innerHTML = `<ul class="qlist">${list.map((t, k) => `<li><a href="${url(r.id, t.id)}"><span>${esc(t.title)}<small class="in-f">${t.questions.length} ข้อ · ${limit(t)}</small></span><small>${
       grades[k] ? '🕸️ ดูผลได้แล้ว' : !staff && me.tests.includes(`${r.id}/${t.id}`) ? '✍️ เริ่มแล้ว' : t.open ? '🟢 เปิดให้สอบ' : '🔒 ปิดอยู่'}</small></a></li>`).join('') || `<li class="card muted">ยังไม่มี Test</li>`}</ul>`;
+    return { list, grades };
   } catch (e) { console.error(e); out.innerHTML = oops(e); }
 }
 
@@ -62,6 +84,7 @@ export function testPage(app, path) {
 }
 
 // ---------- 🧑‍🏫 สร้าง ----------
+const badMarks = (full, pass) => (!(+full > 0 && +full <= 10000) ? 'คะแนนเต็มต้องมากกว่า 0' : pass === '' || !(+pass >= 0 && +pass <= +full) ? 'คะแนนผ่านต้องอยู่ระหว่าง 0 ถึงคะแนนเต็ม' : '');
 function newTest({ app, cid }, r, back) {
   const fs = folderList().filter(f => f.ids.length);
   app.innerHTML = `${back}<h1>🧪 สร้าง Test — ${esc(r.name)}</h1>${fs.length ? `<form class="card form">
@@ -69,6 +92,7 @@ function newTest({ app, cid }, r, back) {
     <label>เลือกโจทย์จากแฟ้ม<select id="t-folder">${fs.map(f => `<option value="${esc(f.key)}">${f.kind === 'mine' ? '🔒' : '📁'} ${esc(f.name)} (${f.ids.length} ข้อ)</option>`).join('')}</select></label>
     <div id="t-qs" class="t-qs"></div>
     <label>เวลาทำ (นาที) <small>นับตั้งแต่นักเรียนแต่ละคนกดเริ่ม · 0 = ไม่จำกัด · ถ้าให้ถ่ายรูปส่ง ควรเผื่อเวลาถ่ายด้วย</small><input id="t-min" type="number" min="0" max="600" step="1" value="60" inputmode="numeric"></label>
+    <div class="two"><label>คะแนนเต็ม<input id="t-full" type="number" min="1" max="10000" step="any" value="100" inputmode="decimal"></label><label>คะแนนผ่าน<input id="t-pass" type="number" min="0" max="10000" step="any" value="50" inputmode="decimal"></label></div>
     <label class="chk"><input type="checkbox" id="t-web" checked> ให้นักเรียนทำในเว็บได้ (พิมพ์ หรือแนบรูป)</label>
     <p class="muted">ไม่ติ๊ก = สอบบนกระดาษอย่างเดียว แล้วครูให้คะแนนจากรายชื่อ · แบบทำในเว็บก็รับกระดาษได้เหมือนกัน</p>
     <div class="row-btns add-row"><button class="primary">＋ สร้าง Test</button></div></form>` : '<p class="card">ยังไม่มีแฟ้มที่มีโจทย์ — <a href="#/folders">สร้างแฟ้มก่อน</a></p>'}`;
@@ -80,10 +104,10 @@ function newTest({ app, cid }, r, back) {
     e.preventDefault();
     const title = $('#t-title').value.trim(), min = $('#t-min'), minutes = +min.value, qs = allQuestions(), b = $('form button.primary');
     const questions = [...$('#t-qs').querySelectorAll('input:checked')].map(i => ({ id: i.value, ...qs[i.value] }));
-    const bad = !title ? 'ตั้งชื่อ Test ก่อน' : !questions.length ? 'เลือกโจทย์อย่างน้อย 1 ข้อ' : questions.length > 100 ? 'ใส่ได้ไม่เกิน 100 ข้อ' : min.value === '' || !Number.isInteger(minutes) || minutes < 0 || minutes > 600 ? 'เวลาต้องเป็นจำนวนเต็ม 0–600 นาที' : '';
+    const bad = !title ? 'ตั้งชื่อ Test ก่อน' : !questions.length ? 'เลือกโจทย์อย่างน้อย 1 ข้อ' : questions.length > 100 ? 'ใส่ได้ไม่เกิน 100 ข้อ' : min.value === '' || !Number.isInteger(minutes) || minutes < 0 || minutes > 600 ? 'เวลาต้องเป็นจำนวนเต็ม 0–600 นาที' : badMarks($('#t-full').value, $('#t-pass').value);
     if (bad) { toast(bad, 'err'); return; }
     b.disabled = true;
-    try { const id = await D.addTest(cid, { title, questions, minutes, web: $('#t-web').checked }); toast('สร้างแล้ว ✓ กด ▶ เปิดให้สอบ เมื่อพร้อม'); location.hash = url(cid, id); }
+    try { const id = await D.addTest(cid, { title, questions, minutes, web: $('#t-web').checked, full: +$('#t-full').value, pass: +$('#t-pass').value }); toast('สร้างแล้ว ✓ กด ▶ เปิดให้สอบ เมื่อพร้อม'); location.hash = url(cid, id); }
     catch (x) { console.error(x); toast(explain(x), 'err'); b.disabled = false; }
   };
 }
@@ -96,7 +120,7 @@ async function people(r, t) {
   const [all, work, grades] = await Promise.all([members(r.id), D.listWork(r.id, t.id), D.listGrades(r.id, t.id)]);
   const teachers = u => u === r.owner || Object.hasOwn(r.teachers, u), w = new Map(work.map(x => [x.uid, x])), g = new Map(grades.map(x => [x.uid, x]));
   const list = all.filter(m => !m.teacher && !teachers(m.uid)).map(m => ({ uid: m.uid, name: m.name })), have = new Set(all.map(m => m.uid));
-  for (const x of work) if (!have.has(x.uid)) list.push({ uid: x.uid, name: x.name + ' (ออกจากห้องแล้ว)' });
+  for (const x of work) if (!have.has(x.uid)) list.push({ uid: x.uid, name: x.name + ' (ออกจากห้องแล้ว)', left: true });
   return list.map(m => ({ ...m, work: w.get(m.uid), grade: g.get(m.uid) }));
 }
 async function rosterPage({ app, cid, redraw }, r, t, teach) {
@@ -104,16 +128,18 @@ async function rosterPage({ app, cid, redraw }, r, t, teach) {
   app.innerHTML = `<a href="#/classroom/${cid}" class="back">← ${esc(r.name)}</a><h1>🧪 ${esc(t.title)}</h1>
     <div class="card one-card"><div><b>${t.open ? '🟢 เปิดให้สอบอยู่' : '🔒 ปิดอยู่'}</b><p class="muted">${t.questions.length} ข้อ · ${limit(t)} · ${t.web ? 'ทำในเว็บหรือส่งกระดาษ' : 'ส่งกระดาษเท่านั้น'}</p></div>
       <span class="row-btns">${teach ? `<button id="t-open" class="${t.open ? '' : 'primary'}">${t.open ? '⏸ ปิดรับ' : '▶ เปิดให้สอบ'}</button>` : ''}<button id="t-new">🔄 โหลดใหม่</button></span></div>
+    ${teach ? `<form class="card join-row" id="t-marks"><label>คะแนนเต็ม<input id="t-full" type="number" min="1" step="any" inputmode="decimal" value="${t.full}"></label><label>คะแนนผ่าน<input id="t-pass" type="number" min="0" step="any" inputmode="decimal" value="${t.pass}"></label><button>💾 บันทึกเกณฑ์</button></form>` : `<p class="muted">เต็ม ${t.full} · ผ่านที่ ${t.pass}</p>`}
     <details class="card"><summary>ดูข้อสอบ</summary>${t.questions.map((q, k) => `<h3>${k + 1}. ${esc(q.title)}</h3>${questionHTML(q)}`).join('')}</details>
     <div class="page-head"><h2>นักเรียน ${list.length} คน</h2>${teach && ready.length ? `<button id="t-send" class="primary">📨 ส่งผลทุกคนที่ให้คะแนนแล้ว (${ready.length})</button>` : ''}</div>
     ${list.length ? `<div class="table-wrap"><table class="history"><thead><tr><th>ชื่อ</th><th>งานที่ส่ง</th><th>คะแนน</th><th>ผลถึงนักเรียน</th></tr></thead><tbody>${list.map(m => {
       const s = m.grade && D.total(m.grade.scores);
-      return `<tr><td><a href="${url(cid, t.id, m.uid)}">${esc(m.name)}</a></td><td>${sentText(t, m.work)}</td><td>${s == null ? `<a href="${url(cid, t.id, m.uid)}">${teach ? '✏️ ให้คะแนน' : '–'}</a>` : s.toFixed(1) + ' / 5' + (D.complete(m.grade.scores) ? '' : ' (ยังไม่ครบ)')}</td><td>${m.grade?.released ? '📨 ส่งแล้ว' : '–'}</td></tr>`;
+      return `<tr><td><a href="${url(cid, t.id, m.uid)}">${esc(m.name)}</a></td><td>${sentText(t, m.work)}</td><td>${s == null ? `<a href="${url(cid, t.id, m.uid)}">${teach ? '✏️ ให้คะแนน' : '–'}</a>` : `<span class="${D.passed(t, m.grade) ? 'ok-t' : 'no-t'}">${ptsText(t, m.grade)}</span>` + (D.complete(m.grade.scores) ? '' : ' (ยังไม่ครบ)')}</td><td>${m.grade?.released ? '📨 ส่งแล้ว' : '–'}</td></tr>`;
     }).join('')}</tbody></table></div><p class="muted">ส่งกระดาษ: กดชื่อนักเรียนแล้วให้คะแนนได้เลย ไม่ต้องรอให้ส่งในเว็บ</p>` : '<p class="card muted">ยังไม่มีนักเรียนในห้อง</p>'}
     ${teach ? '<div class="actions"><button id="t-del" class="danger">🗑 ลบ Test นี้</button></div>' : ''}`;
   const $ = s => app.querySelector(s);
   renderMath(app.querySelector('details'));
   $('#t-new').onclick = redraw;
+  if (teach) { $('#t-marks').onsubmit = e => e.preventDefault(); act($('#t-marks button'), async () => { const a = $('#t-full').value, b = $('#t-pass').value, bad = badMarks(a, b); if (bad) { toast(bad, 'err'); return; } await D.setMarks(cid, t.id, +a, +b); if (list.some(m => m.grade?.released)) await rerank(cid, list, t.id); toast('บันทึกเกณฑ์แล้ว ✓'); redraw(); }); }
   act($('#t-open'), async () => {
     const busy = list.filter(m => m.work && !over(t, m.work)).length;
     if (t.open && busy && !(await ask(`มีคนกำลังทำอยู่ ${busy} คน — ปิดรับตอนนี้จะทำต่อไม่ได้ (ครูยังเห็นคำตอบล่าสุดที่ระบบบันทึกไว้)`, { ok: '⏸ ปิดรับ', danger: true }))) return;
@@ -122,11 +148,11 @@ async function rosterPage({ app, cid, redraw }, r, t, teach) {
   act($('#t-send'), async () => {
     if (!(await ask(`ส่งผลให้นักเรียน ${ready.length} คน?`, { ok: '📨 ส่งผล' }))) return;
     for (const m of ready) await D.putGrade(cid, t.id, m.uid, { ...m.grade, released: true });
-    await bumpRoom(cid); toast('ส่งผลแล้ว ✓'); redraw();
+    await rerank(cid, list, t.id); await bumpRoom(cid); toast('ส่งผลแล้ว ✓'); redraw();
   });
   act($('#t-del'), async () => {
     if (!(await ask(`ลบ "${t.title}"? คำตอบ รูป และคะแนนของนักเรียนทุกคนใน Test นี้จะหายไปด้วย กู้คืนไม่ได้`, { ok: '🗑 ลบถาวร', danger: true }))) return;
-    await D.removeTest(cid, t.id); toast('ลบแล้ว'); location.hash = '#/classroom/' + cid;
+    await D.removeTest(cid, t.id); await rerank(cid, list, t.id); toast('ลบแล้ว'); location.hash = '#/classroom/' + cid;
   });
 }
 
@@ -139,11 +165,11 @@ async function gradePage(ctx, r, t, teach, uid) {
   const key = `${cid}/${t.id}/${uid}`, old = m.grade, w = m.work, rest = pics.filter(p => !t.questions.some(q => q.id === p.q));
   const st = unsaved[key] ?? { all: !!old?.scores['*'], scores: structuredClone(old?.scores || {}), note: old?.note || '' };
   const step = (k, text) => (list[k] ? `<a class="btn" href="${url(cid, t.id, list[k].uid)}">${text}</a>` : '<span></span>');
-  const rows = id => `<div class="score" data-id="${esc(id)}">${['ทุกด้าน', ...AXES].map((n, i) => `<div class="sc-row ${i ? '' : 'sc-all'}"><span>${n}</span><span class="seg" role="group" aria-label="${n}">${[0, 1, 2, 3, 4, 5].map(v => `<button type="button" data-a="${i - 1}" data-v="${v}" ${teach ? '' : 'disabled'}>${v}</button>`).join('')}</span></div>`).join('')}</div>`;
+  const rows = id => `<div class="score" data-id="${esc(id)}">${['ทุกด้าน', ...AXES].map((n, i) => `<div class="sc-row ${i ? '' : 'sc-all'}"><span>${n}</span><span class="seg" role="group" aria-label="${n}">${Array.from({ length: 11 }, (_, v) => `<button type="button" data-a="${i - 1}" data-v="${v / 2}" ${teach ? '' : 'disabled'}>${v}</button>`).join('')}</span></div>`).join('')}</div>`;
   app.innerHTML = `${back}<div class="page-head"><h1>${esc(m.name)}</h1><span class="muted">${at + 1} / ${list.length}</span></div>
     <p class="card">${w ? `${sentText(t, w)} · เริ่ม ${when(w.start)} · บันทึกล่าสุด ${when(w.updated)}${w.paper ? '<br>นักเรียนแจ้งว่าส่งเป็นกระดาษ' : ''}` : '📄 ไม่ได้ทำในเว็บ — ถ้าส่งเป็นกระดาษ ให้คะแนนด้านล่างได้เลย'}${w && !over(t, w) ? '<br><b>⏳ ยังทำไม่เสร็จ คำตอบอาจเปลี่ยนได้อีก</b>' : ''}</p>
     <div class="seg g-mode" role="group" aria-label="วิธีให้คะแนน"><button data-m="0" ${teach ? '' : 'disabled'}>ให้คะแนนรายข้อ</button><button data-m="1" ${teach ? '' : 'disabled'}>ให้คะแนนรวมทั้งชุด</button></div>
-    <p class="muted">แต่ละด้าน 0–5 · กดเลขเดิมซ้ำ = ไม่ประเมินด้านนั้น · คะแนนรายข้อจะเฉลี่ยเป็นใยแมงมุมให้เอง</p>
+    <p class="muted">แต่ละด้าน 0–10 · กดเลขเดิมซ้ำ = ไม่ประเมินด้านนั้น · คะแนนรายข้อจะเฉลี่ยเป็นใยแมงมุมให้เอง</p>
     ${rest.length ? `<h2>📷 รูปกระดาษคำตอบ</h2><div class="pics">${photosHTML(rest)}</div>` : ''}
     ${t.questions.map((q, k) => `<section class="t-q"><h2>${k + 1}. ${esc(q.title)}</h2><details class="card"><summary>ดูโจทย์</summary>${questionHTML(q)}${allQuestions()[q.id] && hasSolution(allQuestions()[q.id]) ? `<p><a href="#/sol/${enc(q.id)}" target="_blank">🎬 ดูเฉลย (แท็บใหม่)</a></p>` : ''}</details>${w ? `<div class="pics">${answerHTML(w.answers[q.id], pics.filter(p => p.q === q.id))}</div>` : ''}<div class="per-q">${rows(q.id)}</div></section>`).join('')}
     <section class="t-q whole"><h2>คะแนนรวมทั้งชุด</h2>${rows('*')}</section>
@@ -160,8 +186,9 @@ async function gradePage(ctx, r, t, teach, uid) {
     app.querySelectorAll('.per-q').forEach(d => { d.hidden = st.all; }); $('.whole').hidden = !st.all;
     app.querySelectorAll('.score').forEach(d => { const a = st.scores[d.dataset.id] || []; d.querySelectorAll('button').forEach(b => { const on = +b.dataset.a >= 0 ? a[b.dataset.a] === +b.dataset.v : AXES.every((_, k) => a[k] === +b.dataset.v); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); });
     const s = used(), ax = D.axisMeans(s), n = D.total(s);
-    $('.radar').innerHTML = radarSVG(ax.map(v => v ?? 0));
-    $('.g-sum').innerHTML = `<p>เฉลี่ย <b>${n == null ? '–' : n.toFixed(1) + ' / 5'}</b></p>${axisList(ax)}`;
+    const ok = n != null && D.passed(t, { scores: s });
+    $('.radar').innerHTML = radarSVG(ax.map(v => v ?? 0), null, null, { cls: n == null ? '' : ok ? 'pass' : 'fail', scale: 100 });
+    $('.g-sum').innerHTML = `<p>คะแนน <b>${n == null ? '–' : ptsText(t, { scores: s })}</b> ${n == null ? '' : ok ? '<span class="ok-t">✅ ผ่าน</span>' : '<span class="no-t">❌ ไม่ผ่าน</span>'}</p>${axisList(ax, 100)}`;
   };
   app.querySelectorAll('.g-mode button').forEach(b => b.onclick = () => { st.all = b.dataset.m === '1'; unsaved[key] = st; paint(); });
   app.querySelectorAll('.score button').forEach(b => b.onclick = () => {
@@ -173,7 +200,7 @@ async function gradePage(ctx, r, t, teach, uid) {
   const save = async released => {
     const scores = used();
     if (released && !D.complete(scores)) { const miss = AXES.filter((_, k) => D.axisMeans(scores)[k] == null); throw new Error('ก่อนส่งผล ต้องมีคะแนนครบทุกด้านอย่างน้อยด้านละ 1 ข้อ — ยังขาด: ' + miss.join(', ')); }
-    await D.putGrade(cid, t.id, uid, { scores, note: st.note.trim(), released }); delete unsaved[key];
+    await D.putGrade(cid, t.id, uid, { scores, note: st.note.trim(), released }); delete unsaved[key]; if (released || old?.released) await rerank(cid, list, t.id);
   };
   act($('#g-save'), async () => { await save(!!old?.released); toast('บันทึกแล้ว ✓'); redraw(); });
   act($('#g-send'), async () => { await save(true); await bumpRoom(cid); toast('ส่งผลให้นักเรียนแล้ว ✓'); redraw(); });
@@ -281,12 +308,12 @@ async function runPage(ctx, t, w) {
 
 // ---------- 🎒 ผล ----------
 async function resultPage(ctx, r, t, w, g, head) {
-  const { app, cid } = ctx, pics = w ? await D.getPhotos(cid, t.id) : []; if (ctx.dead) return;
+  const { app, cid } = ctx, [pics, ranks] = await Promise.all([w ? D.getPhotos(cid, t.id) : [], D.myRanks(cid).catch(() => null)]), ok = D.passed(t, g), my = ranks?.tests?.[t.id]; if (ctx.dead) return;
   const ax = D.axisMeans(g.scores), rest = pics.filter(p => !t.questions.some(q => q.id === p.q)), qs = allQuestions();
   app.innerHTML = `${head}<p class="muted">ครู ${esc([r.ownerName, ...Object.values(r.teachers)].join(', '))} · ให้คะแนนเมื่อ ${when(g.updated)}</p>
-    <div class="eval"><div class="radar">${radarSVG(ax.map(v => v ?? 0))}</div><div><p>คะแนนเฉลี่ย <b class="big-score">${(D.total(g.scores) ?? 0).toFixed(1)}</b> / 5</p>${axisList(ax)}</div></div>
+    <div class="eval result ${ok ? 'pass' : 'fail'}"><div class="radar">${radarSVG(ax.map(v => v ?? 0), null, null, { cls: ok ? 'pass' : 'fail', scale: 100 })}</div><div><p>${verdict(ok)}</p><p><b class="big-score">${D.points(t, g) ?? 0}</b> / ${t.full} <span class="muted">(ผ่านที่ ${t.pass})</span></p>${my ? `<p>อันดับ <b>${my.r}</b> จาก ${my.n} คนในห้อง</p>` : ''}${axisList(ax, 100)}</div></div>
     ${g.note ? `<h2>💬 คำแนะนำจากครู</h2><div class="card note-text" id="t-note">${esc(g.note)}</div>` : ''}
     <h2>📄 ย้อนดูข้อสอบ</h2>${rest.length ? `<details class="card work"><summary><b>📷 รูปกระดาษคำตอบ</b></summary>${photosHTML(rest)}</details>` : ''}
-    ${t.questions.map((q, k) => { const s = g.scores[q.id]; return `<details class="card work"><summary><b>${k + 1}. ${esc(q.title)}</b>${s ? ` <small class="muted">${(D.total({ a: s }) ?? 0).toFixed(1)} / 5</small>` : ''}</summary>${questionHTML(q)}<h3>คำตอบของฉัน</h3>${w && !w.paper ? answerHTML(w.answers[q.id], pics.filter(p => p.q === q.id)) : '<p class="muted">📄 ส่งเป็นกระดาษ</p>'}${s ? `<h3>คะแนนข้อนี้</h3>${axisList(s)}` : ''}${qs[q.id] && hasSolution(qs[q.id]) ? `<p><a class="btn" href="#/sol/${enc(q.id)}">🎬 ดูเฉลย</a></p>` : ''}</details>`; }).join('')}`;
+    ${t.questions.map((q, k) => { const s = g.scores[q.id]; return `<details class="card work"><summary><b>${k + 1}. ${esc(q.title)}</b>${s ? ` <small class="muted">${((D.total({ a: s }) ?? 0) * 2).toFixed(1)} / 10</small>` : ''}</summary>${questionHTML(q)}<h3>คำตอบของฉัน</h3>${w && !w.paper ? answerHTML(w.answers[q.id], pics.filter(p => p.q === q.id)) : '<p class="muted">📄 ส่งเป็นกระดาษ</p>'}${s ? `<h3>คะแนนข้อนี้</h3>${axisList(s)}` : ''}${qs[q.id] && hasSolution(qs[q.id]) ? `<p><a class="btn" href="#/sol/${enc(q.id)}">🎬 ดูเฉลย</a></p>` : ''}</details>`; }).join('')}`;
   app.querySelectorAll('#t-note, .question, .ans').forEach(renderMath); wireZoom(app);
 }

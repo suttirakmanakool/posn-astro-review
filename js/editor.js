@@ -2,6 +2,7 @@
 // กดบันทึก → server เขียนไฟล์ questions/<ชื่อไฟล์>.js (หรือ lessons/...) และรูปลง <โฟลเดอร์>/images/ ให้เลย
 import { allQuestions, stdFolders, updateBank, loadQuestions, allLessons, topics, loadLessons, allDecks, api, isDev } from './data.js';
 import { folderPicker, tagInput, editFolder, canEdit } from './bank.js';
+import { me, explain, canSaveQ, saveQuestion, removeQuestion, uploadCloudImage, addStd } from './cloud.js';
 import { draftBar, draftKey, takeOpenDraft, drafts } from './drafts.js';
 
 // ข้อความ/ที่อยู่ ที่ต่างกันระหว่าง "โจทย์" กับ "บทเรียน"
@@ -84,7 +85,15 @@ export function editorPage(app, id, kind = 'questions') {
 function editorInner(app, id, kind, init, restart) {
   const K = KINDS[kind];
   const src = id ? K.all()[id] : null;
-  const dev = isDev();
+  // โจทย์: บันทึกขึ้นเว็บ (cloud) ทุกคนเห็นทันที หรือลงไฟล์ในคอมที่รัน server (file) · บทเรียน: ลงไฟล์เท่านั้น
+  let dest = kind === 'questions' ? canSaveQ(id) : isDev() ? 'file' : '';
+  // เปิดหน้านี้ก่อนต่อฐานข้อมูลเสร็จ → พอต่อได้แล้ววาดใหม่พร้อมปุ่มบันทึก (สิ่งที่พิมพ์ไว้ยังอยู่)
+  const wakeUp = data => { const first = dest, on = () => { if (kind === 'questions' && canSaveQ(id) !== first && (!first || (!id && !data()?.images?.length))) { off(); restart(data()); } }, off = () => window.removeEventListener('cloud-user', on); window.addEventListener('cloud-user', on); return off; };
+  const dev = !!dest, pickDest = !id && dest === 'cloud' && isDev();
+  if (kind === 'questions' && id && !dest) {
+    app.innerHTML = `<a href="${K.list}" class="back">← ${K.listName}</a><h1>✏️ ${esc(src.title)}</h1><p class="card">${me.online ? 'แก้ได้เฉพาะครูที่สร้างโจทย์ข้อนี้ หรือแอดมิน' : 'ต้องต่ออินเทอร์เน็ตก่อนจึงแก้ได้'}<br><br><a class="btn" href="#/sol/${encodeURIComponent(id)}">🎬 ดูเฉลย</a></p>`;
+    return wakeUp(() => init);
+  }
 
   // ไฟล์ที่เขียนฉากเป็นฟังก์ชันไว้ในไฟล์ → แก้เป็นโค้ดในเว็บ (ฟอร์มนี้แสดงโค้ดฟังก์ชันไม่ได้)
   if (src?.steps?.some(s => typeof s.scene === 'function')) {
@@ -112,16 +121,17 @@ function editorInner(app, id, kind, init, restart) {
     <a href="${K.list}" class="back">← ${K.listName}</a>
     ${id ? `<a href="${K.view}${encodeURIComponent(id)}" class="back" style="margin-left:16px">🎬 ดูสไลด์${K.noun}นี้</a>` : ''}
     <div class="page-head"><h1>${id ? `✏️ แก้ไข${K.noun}` : `✏️ เพิ่ม${K.noun}ใหม่`}</h1>
-      ${id ? `<a class="btn" href="#/code/${kind}/${encodeURIComponent(id)}.js" title="แก้ไฟล์นี้เป็นโค้ดในเว็บ">🧩 แก้เป็นโค้ด</a>` : ''}</div>
+      ${id && dest === 'file' ? `<a class="btn" href="#/code/${kind}/${encodeURIComponent(id)}.js" title="แก้ไฟล์นี้เป็นโค้ดในเว็บ">🧩 แก้เป็นโค้ด</a>` : ''}</div>
     <div id="draft-box"></div>
-    ${dev ? '' : `<p class="card draft-note">📱 ตอนนี้ไม่ได้ต่อกับคอม (ไม่ได้รัน server.js) — กรอกและดูตัวอย่างสไลด์ได้ แต่<b>บันทึกลงไฟล์และอัปโหลดรูปไม่ได้</b>
+    ${pickDest ? '<div class="row-btns add-row" style="margin-bottom:12px"><span class="muted">บันทึกไปที่</span><span class="seg" id="f-dest" role="group" aria-label="บันทึกไปที่"><button type="button" data-d="cloud" class="on">☁️ ขึ้นเว็บทันที</button><button type="button" data-d="file">💾 ไฟล์ในคอม</button></span></div>' : ''}
+    ${dest === 'cloud' ? '<p class="muted">☁️ บันทึกแล้วทุกคนเห็นทันที ไม่ต้องผ่านแอดมิน</p>' : dev ? '' : `<p class="card draft-note">📱 ${kind === 'questions' ? 'ตอนนี้ยังต่อฐานข้อมูลไม่ได้' : 'ตอนนี้ไม่ได้ต่อกับคอม (ไม่ได้รัน server.js)'} — กรอกและดูตัวอย่างสไลด์ได้ แต่<b>บันทึกลงไฟล์และอัปโหลดรูปไม่ได้</b>
       · กด <b>📝 บันทึกแบบร่าง</b> เก็บไว้ แล้วไปเปิดบนคอมเพื่อบันทึกลงไฟล์ (ย้ายเครื่องด้วย 📤 ส่งออก ในหน้า 📝 แบบร่าง)</p>`}
 
     <div class="card form">
       <div class="two">
         ${K.bank ? '<div><div class="lbl">แฟ้ม</div><div id="f-folders"></div></div>' : `<label>${K.groupLabel} <small>พิมพ์ชื่อใหม่ = สร้าง${K.groupLabel}ใหม่</small>
           <input id="f-folder" list="folder-list" placeholder="${K.groupPh}"></label>`}
-        <label>ชื่อไฟล์ <small>${id ? 'เปลี่ยนไม่ได้' : 'a-z 0-9 - (เว้นว่าง = ตั้งให้)'}</small>
+        <label id="f-idbox" ${dest === 'cloud' ? 'hidden' : ''}>ชื่อไฟล์ <small>${id ? 'เปลี่ยนไม่ได้' : 'a-z 0-9 - (เว้นว่าง = ตั้งให้)'}</small>
           <input id="f-id" class="mono" placeholder="${K.idPh}" ${id ? 'disabled' : ''}></label>
       </div>
       ${K.bank ? '' : `<datalist id="folder-list">${Object.keys(K.groups()).map(f => `<option value="${esc(f)}">`).join('')}</datalist>`}
@@ -151,7 +161,7 @@ function editorInner(app, id, kind, init, restart) {
 
     <div class="actions sticky">
       <button id="preview-btn">👁 ดูตัวอย่างสไลด์</button>
-      ${dev ? '<button id="save" class="primary">💾 บันทึกลงไฟล์</button>' : ''}
+      ${dev ? '<button id="save" class="primary"></button>' : ''}
       ${dev && K.bank ? '<button id="save-q" title="เก็บโจทย์เข้าคลังก่อน แล้วค่อยกลับมาใส่เฉลยทีหลัง">💾 บันทึกแบบไม่ใส่เฉลย</button>' : ''}
       <button id="draft-btn" class="${dev ? '' : 'primary'}" title="เก็บงานที่ยังไม่เสร็จไว้ในเบราว์เซอร์นี้">📝 บันทึกแบบร่าง</button>
       ${id && dev ? `<button id="del" class="danger">🗑 ลบ${K.noun}นี้</button>` : ''}
@@ -159,6 +169,12 @@ function editorInner(app, id, kind, init, restart) {
     <div id="preview"></div>`;
 
   const $ = s => app.querySelector(s);
+  const showDest = () => { if ($('#save')) $('#save').textContent = dest === 'cloud' ? '☁️ บันทึกขึ้นเว็บ' : '💾 บันทึกลงไฟล์'; $('#f-idbox').hidden = dest === 'cloud'; app.querySelectorAll('#f-dest button').forEach(b => { b.classList.toggle('on', b.dataset.d === dest); b.setAttribute('aria-pressed', b.dataset.d === dest); }); };
+  showDest();
+  app.querySelectorAll('#f-dest button').forEach(b => b.onclick = () => {
+    if (images.length || steps.some(s => s.image)) { toast('เอารูปออกก่อนเปลี่ยนที่เก็บ (รูปเก็บคนละที่กัน)', 'err'); return; }
+    dest = b.dataset.d; showDest();
+  });
   if (!K.bank) $('#f-folder').value = q[K.groupKey] || '';
   const folders = K.bank && folderPicker($('#f-folders'), init ? init.folders || [init.group].filter(Boolean) : id ? stdFolders().filter(f => canEdit(f) && f.ids.includes(id)).map(f => f.name) : []);
   const tags = K.bank && tagInput($('#f-tags'), q.tags || []);
@@ -178,10 +194,11 @@ function editorInner(app, id, kind, init, restart) {
   $('#draft-btn').onclick = () => bar.save(id, $('#f-title').value.trim(), snapshot());
   const prefix = () => id || $('#f-id').value.trim() || (kind === 'lessons' ? 'l' : 'q');
   const upload = f => {
-    if (!dev) throw new Error('อัปโหลดรูปได้เฉพาะบนคอมที่รัน server — บันทึกแบบร่างไว้ แล้วไปใส่รูปบนคอม');
+    if (dest === 'cloud') return uploadCloudImage(f);
+    if (!dev) throw new Error(kind === 'questions' ? 'ต้องต่ออินเทอร์เน็ตก่อนจึงอัปโหลดรูปได้' : 'อัปโหลดรูปได้เฉพาะบนคอมที่รัน server — บันทึกแบบร่างไว้ แล้วไปใส่รูปบนคอม');
     return uploadImage(f, prefix(), kind);
   };
-  const busy = async (msg, fn) => { toast(msg, 'info'); try { return await fn(); } catch (e) { toast(e.message, 'err'); } };
+  const busy = async (msg, fn) => { toast(msg, 'info'); try { return await fn(); } catch (e) { console.error(e); toast(explain(e), 'err'); } };
 
   // ---------- รูปโจทย์ ----------
   function renderImages() {
@@ -377,38 +394,55 @@ function editorInner(app, id, kind, init, restart) {
     } catch (e) { toast(e.message, 'err'); }
   };
 
+  /** ใส่/ถอดโจทย์ในแฟ้มตามที่เลือก */
+  async function fileIn(qid, want) {
+    const std = stdFolders(), cloud = std.filter(f => f.kind === 'std');
+    if (isDev()) {
+      const fresh = want.filter(n => !std.some(f => f.name === n));
+      if (dest === 'file' || std.some(f => f.kind === 'file' && want.includes(f.name) !== f.ids.includes(qid))) await updateBank(b => {
+        if (dest === 'file') for (const n of fresh) b.folders.push({ name: n, questions: [] });
+        for (const f of b.folders) { const i = f.questions.indexOf(qid); if (want.includes(f.name) ? i < 0 : i >= 0) want.includes(f.name) ? f.questions.push(qid) : f.questions.splice(i, 1); }
+      });
+    }
+    // แฟ้มมาตรฐานบนคลาวด์ · พลาดก็ไม่เป็นไร ตัวโจทย์บันทึกแล้ว
+    try {
+      if (dest === 'cloud') for (const n of want.filter(n => !std.some(f => f.name === n))) { const key = await addStd(n); await editFolder({ kind: 'std', id: key }, t => { t.questions.push(qid); }); }
+      for (const f of cloud) if (canEdit(f) && want.includes(f.name) !== f.ids.includes(qid)) await editFolder(f, t => { t.questions = t.questions.filter(x => x !== qid); if (want.includes(f.name)) t.questions.push(qid); });
+    } catch (e) { console.error(e); toast('โจทย์บันทึกแล้ว แต่ใส่แฟ้มมาตรฐานไม่สำเร็จ — ไปเพิ่มที่หน้าแฟ้มโจทย์อีกครั้ง', 'err'); }
+  }
   async function save(noSolution = false) {
+    const btns = [$('#save'), $('#save-q')].filter(Boolean); btns.forEach(b => { b.disabled = true; });
     try {
       const data = build(noSolution), filled = steps.filter(s => !blank(s)).length;
       if (noSolution && filled && !(await ask(`มีสไลด์เฉลยอยู่ ${filled} สไลด์ — บันทึกแบบไม่ใส่เฉลยจะไม่เก็บสไลด์พวกนี้`, { ok: 'ทิ้งเฉลย แล้วบันทึก', danger: true }))) return;
+      if (dest === 'cloud') {
+        const qid = await saveQuestion(id, data); await fileIn(qid, folders.value);
+        bar.clear(); toast(noSolution ? 'เก็บโจทย์เข้าคลังแล้ว (ยังไม่มีเฉลย) ✓' : 'บันทึกขึ้นเว็บแล้ว ทุกคนเห็นทันที ✓');
+        if (!id) location.hash = K.edit + encodeURIComponent(qid); else if (noSolution) { steps = []; renderSteps(); }
+        return;
+      }
       const fileId = id || $('#f-id').value.trim() || suggestId(data.title);
       if (!ID_RE.test(fileId)) throw new Error('ชื่อไฟล์ใช้ได้เฉพาะ a-z 0-9 และ -');
       if (!id && fileId in K.all()) throw new Error(`มีไฟล์ ${kind}/${fileId}.js อยู่แล้ว — เปลี่ยนชื่อไฟล์`);
       await api(`question?kind=${kind}&id=` + fileId, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
-      if (K.bank) {
-        const want = folders.value, cloud = stdFolders().filter(f => f.kind === 'std');
-        await updateBank(b => {
-          for (const n of want) if (!b.folders.some(f => f.name === n) && !cloud.some(f => f.name === n)) b.folders.push({ name: n, questions: [] });
-          for (const f of b.folders) { const i = f.questions.indexOf(fileId); if (want.includes(f.name) ? i < 0 : i >= 0) want.includes(f.name) ? f.questions.push(fileId) : f.questions.splice(i, 1); }
-        });
-        // แฟ้มมาตรฐานบนคลาวด์ · พลาดก็ไม่เป็นไร ตัวโจทย์บันทึกลงไฟล์แล้ว
-        try {
-          for (const f of cloud) if (canEdit(f) && want.includes(f.name) !== f.ids.includes(fileId)) await editFolder(f, t => { t.questions = t.questions.filter(x => x !== fileId); if (want.includes(f.name)) t.questions.push(fileId); });
-        } catch (e) { console.error(e); toast('โจทย์บันทึกแล้ว แต่ใส่แฟ้มมาตรฐานไม่สำเร็จ — ไปเพิ่มที่หน้าแฟ้มโจทย์อีกครั้ง', 'err'); }
-      }
+      if (K.bank) await fileIn(fileId, folders.value);
       await K.reload();
       bar.clear(); // บันทึกลงไฟล์แล้ว แบบร่างไม่จำเป็นอีก
       toast(noSolution ? 'เก็บโจทย์เข้าคลังแล้ว (ยังไม่มีเฉลย) ✓' : `บันทึกลง ${kind}/${fileId}.js แล้ว ✓`);
       if (!id) location.hash = K.edit + fileId;
       else if (noSolution) { steps = []; renderSteps(); }
-    } catch (e) { toast(e.message, 'err'); }
+    } catch (e) { console.error(e); toast(explain(e), 'err'); } finally { btns.forEach(b => { b.disabled = false; }); }
   }
   if (dev) $('#save').onclick = () => save();
   if ($('#save-q')) $('#save-q').onclick = () => save(true);
 
   if (id && dev) {
     $('#del').onclick = async () => {
-      if (!(await ask(`ลบ${K.noun} "${q.title}" รูป และแบบร่างของ${K.noun}นี้ออกจากโปรเจกต์?`, { ok: '🗑 ลบ', danger: true }))) return;
+      if (!(await ask(`ลบ${K.noun} "${q.title}" รูป และแบบร่างของ${K.noun}นี้${dest === 'cloud' ? '? ทุกคนจะไม่เห็นอีก กู้คืนไม่ได้' : 'ออกจากโปรเจกต์?'}`, { ok: '🗑 ลบ', danger: true }))) return;
+      if (dest === 'cloud') {
+        try { await removeQuestion(id); bar.clear(); toast('ลบแล้ว'); location.hash = K.list; } catch (e) { console.error(e); toast(explain(e), 'err'); }
+        return;
+      }
       const imgs = [...(q.images || []), ...(q.steps || []).map(s => s.image).filter(Boolean)];
       try {
         await api(`question?kind=${kind}&id=` + id, { method: 'DELETE', body: JSON.stringify({ images: imgs }) });
@@ -419,8 +453,9 @@ function editorInner(app, id, kind, init, restart) {
     };
   }
 
+  const asleep = wakeUp(() => ({ key: bar.key, ...snapshot() }));
   return () => {
-    stopPreview();
+    asleep(); stopPreview();
     document.removeEventListener('paste', onPaste);
     window.removeEventListener('scenes-changed', refreshScenes);
     window.removeEventListener('decks-changed', onDecks);

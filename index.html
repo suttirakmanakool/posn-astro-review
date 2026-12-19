@@ -6,7 +6,7 @@
   <title>ทวน สอวน. ดาราศาสตร์</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&family=IBM+Plex+Sans+Thai+Looped:wght@400;600;700&family=Prompt:wght@500;600&family=Noto+Emoji:wght@400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
   <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
@@ -17,7 +17,7 @@
     (function () {
       var v = '?v=' + Date.now(), map = {};
       ['app', 'data', 'util', 'scenes', 'anim', 'anim3d', 'guidemore', 'practice', 'radar', 'editor', 'evalpage',
-       'bank', 'exam', 'goal', 'cloud', 'classroom', 'notes', 'test', 'testdata', 'bugs', 'builder', 'blocks', 'guide', 'highlight', 'lessons', 'drafts', 'codeedit', 'code', 'palette', 'completions'].forEach(function (n) { map['./js/' + n + '.js'] = './js/' + n + '.js' + v; });
+       'bank', 'exam', 'goal', 'cloud', 'classroom', 'notes', 'test', 'testdata', 'bugs', 'chance', 'live', 'mathpad', 'sky', 'builder', 'blocks', 'guide', 'highlight', 'lessons', 'drafts', 'codeedit', 'code', 'palette', 'completions'].forEach(function (n) { map['./js/' + n + '.js'] = './js/' + n + '.js' + v; });
       map['./scenes/_orbit.js'] = './scenes/_orbit.js' + v;
       var im = document.createElement('script');
       im.type = 'importmap';
@@ -32,8 +32,9 @@
   <script>
     // ตั้งสถานะเมนูพับก่อนวาดหน้า (กันเมนูกระตุกตอนโหลด)
     var s = localStorage.getItem('sidebar-collapsed');
-    if (s === '1' || (s === null && innerWidth < 700)) document.body.classList.add('collapsed');
+    if (innerWidth <= 700 || s === '1') document.body.classList.add('collapsed');
   </script>
+  <header id="topbar"><button class="menu-btn" aria-label="เปิดเมนู">☰</button><a href="#/" class="brand">🔭 สอวน. ดาราศาสตร์</a></header>
   <aside id="sidebar">
     <div class="side-top">
       <button id="toggle" aria-label="พับ/กางเมนู" title="พับ/กางเมนู">☰</button>

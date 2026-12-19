@@ -1,5 +1,12 @@
 // ข้อมูลโจทย์/บทเรียน: <โฟลเดอร์>/index.json บอกรายชื่อไฟล์ → โหลด <โฟลเดอร์>/<ชื่อ>.js ทีละไฟล์
-let QUESTIONS = {};
+let QUESTIONS = {};                     // = FILES + โจทย์บนคลาวด์ (ชื่อซ้ำ → ใช้ของคลาวด์)
+let FILES = {}, CLOUDQ = {}, QINFO = {};
+const mixQ = () => { QUESTIONS = { ...FILES, ...CLOUDQ }; };
+/** cloud.js ใส่โจทย์ที่ครูบันทึกผ่านเว็บ: [{ id, q, owner, ownerName }] */
+export function setCloudQuestions(list) { CLOUDQ = Object.fromEntries(list.map(x => [x.id, x.q])); QINFO = Object.fromEntries(list.map(x => [x.id, x])); mixQ(); }
+/** โจทย์ข้อนี้อยู่บนคลาวด์ไหม → { owner, ownerName } */
+export const cloudQ = id => (Object.hasOwn(QINFO, id) ? QINFO[id] : null);
+export const inFile = id => Object.hasOwn(FILES, id);
 let LESSONS = {};
 let DECKS = {};                         // presentation (decks/<ชื่อ>.js) = หลายสไลด์ต่อกัน
 let BANK = { folders: [], stars: [] };  // questions/folders.json: แฟ้ม [{ name, star, questions: [id] }] + โจทย์ที่ติดดาว
@@ -26,7 +33,7 @@ function latest(fn) {
   let last = null;
   return () => { const my = last = fn().then(apply => (my === last ? apply() : last)); return my; };
 }
-export const loadQuestions = latest(async () => { const q = await loadDir('questions'), b = await fetchBank(q); return () => { QUESTIONS = q; BANK = b; }; });
+export const loadQuestions = latest(async () => { const q = await loadDir('questions'), b = await fetchBank(q); return () => { FILES = q; mixQ(); BANK = b; }; });
 export const loadLessons = latest(async () => { const l = await loadDir('lessons'); return () => { LESSONS = l; }; });
 export const loadDecks = latest(async () => { const d = await loadDir('decks'); return () => { DECKS = d; }; });
 /** ใครใช้ฉากนี้อยู่บ้าง: ['โจทย์ "..."', 'presentation "..."'] · skip = ชื่อ presentation ที่ไม่นับ */

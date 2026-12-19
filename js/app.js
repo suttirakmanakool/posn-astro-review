@@ -12,20 +12,26 @@ import { me, startCloud, viewRole, setView, isStaff, unread, ROLES } from './clo
 import { gatePage, accountPage, classroomPage, joinPage, roomPage, adminPage } from './classroom.js';
 import { testPage } from './test.js';
 import { bugsPage } from './bugs.js';
+import { chancePage } from './chance.js';
 import { questionsHub, bankPage, foldersPage, folderEditPage } from './bank.js';
 import { guidePage } from './guide.js';
 import { codePage } from './code.js';
 import { draftsPage } from './drafts.js';
 import { ask } from './util.js';
+import './live.js';
+import './sky.js';
 
 const app = document.getElementById('app');
 
 // ---------- แถบเมนูพับได้ (สถานะเริ่มต้นตั้งไว้ใน index.html) ----------
-const mobile = () => innerWidth < 700;
-document.getElementById('toggle').onclick = () => {
+const mobile = () => innerWidth <= 700;
+// มือถือ: พับ = ซ่อนทั้งแถบ เปิดด้วย ☰ ที่แถบบน (ไม่จำสถานะ เปิดเว็บมาเจอเนื้อหาเสมอ) · จอใหญ่: พับเหลือแต่ไอคอน
+const flip = () => {
   const c = document.body.classList.toggle('collapsed');
-  localStorage.setItem('sidebar-collapsed', c ? '1' : '0');
+  if (!mobile()) localStorage.setItem('sidebar-collapsed', c ? '1' : '0');
 };
+document.getElementById('toggle').onclick = flip; document.querySelector('.menu-btn').onclick = () => { flip(); document.getElementById('toggle').focus(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && mobile() && !document.body.classList.contains('collapsed')) flip(); });
 document.querySelectorAll('#sidebar nav a').forEach(a => a.addEventListener('click', () => {
   if (mobile()) document.body.classList.add('collapsed');
 }));
@@ -73,13 +79,15 @@ const ROUTES = [
   [/^#\/admin\/(.+)$/, uid => adminPage(app, uid),          'account'],
   [/^#\/bugs$/,       () => bugsPage(app),                  'bugs'],
   [/^#\/eval$/,       () => evalPage(app),                  'eval'],
+  [/^#\/eval\/(.+)$/, key => evalPage(app, key),           'eval'],
+  [/^#\/chance$/,     () => chancePage(app),                'eval'],
   [/^#\/drafts$/,     () => draftsPage(app),                'drafts'],
   [/^#\/guide$/,      () => guidePage(app),                 'guide'],
 ];
 
 // หน้าสร้าง/แก้ไข: นักเรียนเปิดไม่ได้ (ลิงก์ไปหน้าเหล่านี้ซ่อนใน style.css ส่วน body.student)
 const STAFF_ONLY = /^#\/(add|edit|scenes|scene|deck|deck-edit|code|lesson-add|lesson-edit|drafts|guide)(\/|$)/;
-let cleanup = () => {}, shown = '';
+let cleanup = () => {}, shown = '', missing = '';
 const state = () => [me.user?.uid, me.local, viewRole(), !!me.guest, !me.user && me.busy, !me.role && me.error].join('|');
 function route({ keepScroll = false } = {}) {
   cleanup(); cleanup = () => {};
@@ -116,6 +124,7 @@ function viewBar() {
 }
 
 function notFound(msg = 'ไม่พบหน้านี้') {
+  missing = location.hash;
   app.innerHTML = `<h1>🛰️ ${msg}</h1><p><a href="#/">กลับหน้าแรก</a></p>`;
 }
 
@@ -132,6 +141,7 @@ function label() {
   t.querySelector('.tx').textContent = name; t.title = name;
   document.querySelector('[data-nav=classroom]').classList.toggle('dot', me.rooms.some(unread));
   document.querySelector('[data-nav=bugs]').classList.toggle('dot', me.role === 'admin' && me.bugs > 0);
+  document.querySelector('.menu-btn').classList.toggle('dot', !!document.querySelector('#sidebar .dot'));
 }
 const redraw = re => () => {
   label();
@@ -139,7 +149,8 @@ const redraw = re => () => {
   else if (re.test(location.hash) && !document.body.classList.contains('gated')) route({ keepScroll: true });
 };
 window.addEventListener('cloud-user', redraw(/^#\/(account|admin|classroom|join|eval|bugs)\b/));
-window.addEventListener('cloud-data', redraw(/^(#\/?)?$|^#\/(goal|goal\/progress|eval|folders|folders\/mine)$/));
+window.addEventListener('cloud-data', redraw(/^(#\/?)?$|^#\/(goal|goal\/progress|eval|eval\/.+|folders|folders\/mine)$/));
+window.addEventListener('cloud-questions', () => { if (missing === location.hash || /^#\/(questions|bank|solutions)$/.test(location.hash)) { missing = ''; route({ keepScroll: true }); } }); // โจทย์จากคลาวด์มาถึงทีหลัง
 window.addEventListener('cloud-rooms', redraw(/^(#\/?)?$|^#\/classroom$/));
 label();
 if (hasServer()) liveReload();

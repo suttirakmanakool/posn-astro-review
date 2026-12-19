@@ -1,5 +1,6 @@
 // หน้าทำโจทย์ (จับเวลา + ตอบ) · หน้าดูเฉลย · สไลด์นำเสนอ · ประเมินตัวเองหลังทำ
-import { allQuestions, foldersOf, hasSolution, store, isDev } from './data.js';
+import { allQuestions, foldersOf, hasSolution, store } from './data.js';
+import { canSaveQ } from './cloud.js';
 import { esc, tex, renderMath, fmt } from './util.js';
 import { playScene, stopScene } from './scenes.js';
 import { AXES, radarSVG } from './radar.js';
@@ -75,7 +76,7 @@ export function practicePage(app, id, { easy = false } = {}) {
   return () => { clearInterval(iv); stopHint(); extra.forEach(f => f()); };
 }
 
-export const noSolution = id => `<p class="card">⬜ ข้อนี้ยังไม่มีเฉลย${isDev() ? ` — <a href="#/edit/${encodeURIComponent(id)}">เพิ่มเฉลย</a>` : ''}</p>`;
+export const noSolution = id => `<p class="card">⬜ ข้อนี้ยังไม่มีเฉลย${canSaveQ(id) ? ` — <a href="#/edit/${encodeURIComponent(id)}">เพิ่มเฉลย</a>` : ''}</p>`;
 
 // ---------- หน้าดูเฉลยอย่างเดียว ----------
 export function solutionPage(app, id) {
@@ -83,12 +84,14 @@ export function solutionPage(app, id) {
   app.innerHTML = header(id, q, '#/bank', 'คลังโจทย์') + `
     <div class="row-links">
       <a href="#/q/${encodeURIComponent(id)}">📝 ลองทำข้อนี้</a>
-      ${isDev() ? `<a href="#/edit/${encodeURIComponent(id)}">✏️ แก้ไขโจทย์/เฉลย</a>` : ''}
+      <span id="s-edit"></span>
     </div>
     <div id="slides"></div>`;
   renderMath(app.querySelector('.question'));
-  if (!hasSolution(q)) { app.querySelector('#slides').innerHTML = noSolution(id); return; }
-  return slideshow(app.querySelector('#slides'), q);
+  const edit = () => { app.querySelector('#s-edit').innerHTML = canSaveQ(id) ? `<a href="#/edit/${encodeURIComponent(id)}">✏️ แก้ไขโจทย์/เฉลย</a>` : ''; if (!hasSolution(q)) app.querySelector('#slides').innerHTML = noSolution(id); };
+  const stop = hasSolution(q) ? slideshow(app.querySelector('#slides'), q) : () => {};
+  edit(); window.addEventListener('cloud-user', edit); // ต่อฐานข้อมูลเสร็จ → ปุ่มแก้ไขเพิ่งขึ้นได้
+  return () => { window.removeEventListener('cloud-user', edit); stop(); };
 }
 
 // ---------- สไลด์นำเสนอเฉลย ----------
@@ -183,21 +186,21 @@ export function slideshow(box, q, start = 0) {
 // onSaved = ทำแทนการล้างร่างคำตอบของหน้าฝึกทำ (ใช้ในผลสอบ)
 export function selfEvaluation(box, id, getResult, onSaved = () => store.setDraft(id, '')) {
   const prevAttempt = store.attempts(id).filter(a => a.scores).at(-1);
-  const scores = AXES.map(() => 3);
+  const scores = AXES.map(() => 3); // เก็บ 0–5 (ทีละ 0.5) · แถบเลื่อนแสดงเต็ม 10
   box.innerHTML = `
     <div class="eval">
       <div class="radar"></div>
       <div class="sliders">
-        <p class="muted">ให้คะแนนตัวเอง 0–5 หลังเทียบกับเฉลย
+        <p class="muted">ให้คะแนนตัวเอง 0–10 หลังเทียบกับเฉลย
           ${prevAttempt ? '<br>เส้นประ = ครั้งก่อน' : ''}<br>(เฟสถัดไป: ให้ AI ประเมินแทน)</p>
-        ${AXES.map((a, k) => `<label>${a}<input type="range" min="0" max="5" step="1" value="3" data-k="${k}"><b>3</b></label>`).join('')}
+        ${AXES.map((a, k) => `<label>${a}<input type="range" min="0" max="10" step="1" value="6" data-k="${k}"><b>6</b></label>`).join('')}
         <button id="save" class="primary">💾 บันทึกผลครั้งนี้</button>
       </div>
     </div>`;
   const radar = box.querySelector('.radar');
   const draw = () => radar.innerHTML = radarSVG(scores, prevAttempt?.scores);
   box.querySelectorAll('input').forEach(inp => inp.oninput = () => {
-    scores[inp.dataset.k] = +inp.value; inp.nextElementSibling.textContent = inp.value; draw();
+    scores[inp.dataset.k] = inp.value / 2; inp.nextElementSibling.textContent = inp.value; draw();
   });
   box.querySelector('#save').onclick = e => {
     store.addAttempt(id, { date: new Date().toISOString(), ...getResult(), scores: [...scores] });

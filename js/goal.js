@@ -74,19 +74,19 @@ export function progressPage(app) {
     const hard = [...sc.filter(a => mean(a.scores) < 3 || a.hints).map(a => +new Date(a.date)), ...acts.filter(a => a.id === id && a.hints).map(a => a.t)];
     const now = sc.at(-1);
     if (hard.length && now && mean(now.scores) >= 3 && !now.hints && +new Date(now.date) > Math.min(...hard)) won.push([id, q]);
-    if (sc.length > 1) again.push({ id, q, a: sc[0], b: now });
+    if (sc.length) again.push({ id, q, n: sc.length, a: sc[0], b: now, best: { scores: AXES.map((_, i) => Math.max(...sc.map(x => x.scores[i]))) } });
   }
   const avg = k => AXES.map((_, i) => mean(again.map(x => x[k].scores[i])));
-  const up = again.filter(x => mean(x.b.scores) > mean(x.a.scores)), h = Math.floor(secs / 3600), min = Math.round(secs % 3600 / 60);
+  const twice = again.filter(x => x.n > 1), up = again.filter(x => mean(x.b.scores) > mean(x.a.scores)), h = Math.floor(secs / 3600), min = Math.round(secs % 3600 / 60);
   const link = (id, q, t) => `<li><a href="#/sol/${enc(id)}"><span>${esc(q.title)}</span><small>${t}</small></a></li>`;
   app.innerHTML = `${tabs(2)}
     <div class="stats"><div class="card"><b>${done.size}</b>ข้อที่เคยทำ</div><div class="card"><b>${days.size}</b>วันที่มาทำ</div><div class="card"><b>${h ? h + ' ชม. ' : ''}${min} นาที</b>เวลาที่จับไว้</div></div>
     <h2>💪 เคยติด แต่ตอนนี้ทำได้แล้ว</h2>
     ${won.length ? `<ul class="qlist">${won.map(([id, q]) => link(id, q, '✅ ผ่านแล้ว')).join('')}</ul>` : '<p class="card muted">ข้อที่เคยขอคำใบ้หรือให้คะแนนตัวเองต่ำ พอกลับมาทำได้เองจะขึ้นที่นี่ — ลองกลับไปทำข้อที่เคยติดดูสักข้อ</p>'}
     <h2>📈 เทียบกับตัวเองครั้งแรก</h2>
-    ${again.length ? `<div class="eval"><div class="radar">${radarSVG(avg('b'), avg('a'))}</div><div><p class="muted">เส้นประ = ครั้งแรก · เส้นทึบ = ครั้งล่าสุด<br>จาก ${again.length} ข้อที่ทำมากกว่า 1 ครั้ง</p>
-        ${up.length ? `<ul class="qlist">${up.map(x => link(x.id, x.q, `${mean(x.a.scores).toFixed(1)} → <b>${mean(x.b.scores).toFixed(1)}</b>`)).join('')}</ul>` : '<p>คะแนนยังไม่ขยับ ไม่เป็นไรนะ การกลับมาทำซ้ำก็ช่วยให้จำได้นานขึ้นแล้ว</p>'}</div></div>`
-      : '<p class="card muted">ทำข้อเดิมซ้ำและกด "บันทึกผล" ครบ 2 ครั้ง จะเห็นเส้นเทียบว่าเก่งขึ้นตรงไหน</p>'}`;
+    ${again.length ? `<div class="eval"><div class="radar">${radarSVG(avg('b'), avg('a'), avg('best'))}</div><div><ul class="legend">${[['a', 'ครั้งแรก'], ['b', 'ครั้งล่าสุด'], ['best', 'ดีที่สุดที่เคยได้']].map(([k, t]) => `<li><i class="lg-${k}"></i>${t} <b>${(mean(avg(k)) * 2).toFixed(1)}</b> / 10</li>`).join('')}</ul><p class="muted">เฉลี่ยจากทุกข้อที่เคยประเมิน ${again.length} ข้อ (ทำซ้ำแล้ว ${twice.length} ข้อ)</p>
+        ${up.length ? `<ul class="qlist">${up.map(x => link(x.id, x.q, `${(mean(x.a.scores) * 2).toFixed(1)} → <b>${(mean(x.b.scores) * 2).toFixed(1)}</b>`)).join('')}</ul>` : !twice.length ? '<p>กลับไปทำข้อเดิมอีกครั้ง แล้วเส้นจะเริ่มแยกจากกัน</p>' : '<p>คะแนนยังไม่ขยับ ไม่เป็นไรนะ การกลับมาทำซ้ำก็ช่วยให้จำได้นานขึ้นแล้ว</p>'}</div></div>`
+      : '<p class="card muted">ทำโจทย์แล้วกด "บันทึกผล" จะเห็นเส้นเทียบครั้งแรก ครั้งล่าสุด และครั้งที่ดีที่สุด</p>'}`;
 }
 
 

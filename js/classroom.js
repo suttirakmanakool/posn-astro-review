@@ -1,19 +1,22 @@
 // 🔐 หน้าเข้าสู่ระบบ · 👤 บัญชี · 🏫 ห้องเรียนของฉัน · 🛡️ จัดการผู้ใช้ (แอดมิน) — ข้อมูลทั้งหมดผ่าน cloud.js
-import { me, isStaff, viewRole, ROLES, CODE, explain, loadCloud, loadProfile, connect, useLocal, examOn, login, logout, sync, checkGuest, takeGuest, allRooms, getUser, unread, markSeen, refreshRooms, coTeach, peek, editTeachers, leaving, listPosts, addPost, editPost, removePost, findRoom, joinRoom, leaveRoom, rename, myRooms, makeRoom, members, removeMember, deleteRoom, studentData, listUsers, setRole, deleteMe } from './cloud.js';
-import { allQuestions, hasServer } from './data.js';
+import { me, isStaff, viewRole, ROLES, CODE, explain, loadCloud, loadProfile, connect, useLocal, examOn, login, logout, sync, checkGuest, takeGuest, allRooms, getUser, unread, markSeen, refreshRooms, coTeach, peek, editTeachers, leaving, listPosts, addPost, editPost, removePost, findRoom, joinRoom, leaveRoom, rename, myRooms, makeRoom, setRanking, members, removeMember, deleteRoom, studentData, listUsers, setRole, claimMain, renameUser, forgetFor, removeUser, deleteMe } from './cloud.js';
+import { allQuestions, hasServer, goneKey } from './data.js';
 import { esc, renderMath, toast, ask, fmt } from './util.js';
 import { AXES, radarSVG } from './radar.js';
-import { testsBox } from './test.js';
+import { skyOn, setSky } from './sky.js';
+import { testsBox, scoresBox, topHTML } from './test.js';
+import { syncBoard, checkBoard, topBoard } from './testdata.js';
 
 const enc = encodeURIComponent;
 export const when = t => (t ? new Date(t).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) : '-');
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
+const ten = v => (v * 2).toFixed(1); // เก็บเป็น 0–5 แสดงเป็นเต็ม 10
 const dur = s => (s == null ? 'ไม่จับเวลา' : fmt(Math.round(s)));
 export const loading = '<p class="muted">กำลังโหลด...</p>';
 export const oops = e => `<p class="card warn">${esc(explain(e))}</p>`;
 /** กดปุ่มแล้วทำงานทีละครั้ง · ผิดพลาดแจ้งเป็นข้อความ */
 export const act = (btn, fn) => { if (btn) btn.onclick = async () => { if (btn.disabled) return; btn.disabled = true; try { await fn(); } catch (e) { console.error(e); const m = explain(e); if (m) toast(m, 'err'); } finally { btn.disabled = false; } }; };
-const SEES = 'ครูของห้อง (รวมครูร่วมที่เพิ่มทีหลัง) จะเห็น: ชื่อ ข้อที่ทำ วันเวลา คำตอบ คำใบ้ที่ใช้ คะแนนที่ประเมินตัวเอง ผล Practice (รวมที่ทำก่อนเข้าห้อง) และคำตอบ รูป คะแนนใน Test ของห้อง\nแอดมินของเว็บเห็นเหมือนครู และเห็นอีเมลด้วย\nไม่มีใครเห็น: โน้ตใน Goal แบบร่าง และแฟ้มของฉัน';
+const SEES = 'ครูของห้อง (รวมครูร่วมที่เพิ่มทีหลัง) จะเห็น: ชื่อ ข้อที่ทำ วันเวลา คำตอบ คำใบ้ที่ใช้ คะแนนที่ประเมินตัวเอง ผล Practice (รวมที่ทำก่อนเข้าห้อง) และคำตอบ รูป คะแนนใน Test ของห้อง\nถ้าครูเปิดอันดับในห้อง เพื่อนในห้องเห็นชื่อและคะแนน Test ของ 10 อันดับแรก\nแอดมินของเว็บเห็นเหมือนครู และเห็นอีเมลด้วย\nไม่มีใครเห็น: โน้ตใน Goal แบบร่าง และแฟ้มของฉัน';
 
 /** ต้อง login ก่อน → แสดงการ์ดแทนหน้า แล้วคืน true */
 export function gate(app, title) {
@@ -60,9 +63,11 @@ export function accountPage(app) {
       <div class="row-btns add-row"><button id="a-save" class="primary" ${me.role ? '' : 'disabled'}>💾 บันทึกชื่อ</button></div></div>
     <div class="card" style="margin-top:14px"><p id="a-sync" role="status"></p><div class="row-btns add-row"><button id="a-now">🔄 ซิงก์ตอนนี้</button>${viewRole() === 'admin' ? '<a class="btn" href="#/admin">🛡️ จัดการผู้ใช้</a>' : ''}<button id="a-old">📦 หาข้อมูลเดิมในเครื่องนี้</button><button id="a-out">🚪 ออกจากระบบ</button></div>
       <p class="muted">ผลการทำโจทย์ ผล Practice ปฏิทิน และแฟ้มของฉัน ตามไปทุกเครื่องที่ใช้บัญชีนี้ · แบบร่าง โน้ตใน Goal และดาว เห็นเฉพาะบัญชีนี้ แต่อยู่ในเครื่องที่ทำไว้ (ย้ายเครื่องด้วยปุ่มส่งออก/สำรอง)<br>ใช้เครื่องส่วนรวม? อย่าลืมออกจากระบบ</p></div>
+    <label class="chk card" style="margin-top:14px"><input type="checkbox" id="a-sky" ${skyOn() ? 'checked' : ''}> ✨ ท้องฟ้าดาวเคลื่อนไหวด้านหลัง <small class="muted">ปิดได้ถ้าเครื่องช้าหรือรบกวนสายตา</small></label>
     <details class="card" style="margin-top:14px"><summary>ลบบัญชีและข้อมูลบนคลาวด์</summary><p class="muted">ลบชื่อ อีเมล ผลการทำโจทย์ คำตอบ รูป และคะแนนใน Test และการเข้าห้องทั้งหมดออกจากฐานข้อมูล รวมถึงแบบร่างและโน้ตของบัญชีนี้ในเครื่องนี้${isStaff() ? '<br>ห้องที่มีครูร่วม: ยกให้ครูร่วมดูแลต่อ นักเรียนและประกาศอยู่ครบ · ห้องที่ไม่มีครูร่วม: ถูกลบ<br>โจทย์และแฟ้มมาตรฐาน: อยู่เหมือนเดิม แต่เอาชื่อคุณออก (หลังจากนั้นแอดมินเป็นคนแก้แฟ้ม)' : ''}</p><button id="a-del" class="danger">🗑 ลบบัญชีของฉัน</button></details>`;
   const $ = s => app.querySelector(s);
   const status = () => { const e = $('#a-sync'); if (e) e.textContent = me.syncError ? '⚠ ยังไม่ได้ซิงก์: ' + me.syncError : me.synced ? `☁️ ซิงก์แล้ว ${when(me.synced)}` : '☁️ กำลังซิงก์...'; };
+  $('#a-sky').onchange = e => setSky(e.target.checked);
   status(); window.addEventListener('cloud-sync', status);
   if ($('#again')) $('#again').onclick = connect;
   act($('#a-old'), async () => { await checkGuest(true); if (me.guest) accountRefresh(); else toast('ไม่มีข้อมูลเดิมในเครื่องนี้', 'info'); });
@@ -193,8 +198,8 @@ async function postsBox(box, r, own) {
 
 /** ห้องในมุมของนักเรียน */
 function memberRoom(box, r) {
-  box.innerHTML = `<h1>🏫 ${esc(r.name)}</h1><p class="muted">ครู ${esc([r.ownerName, ...Object.values(r.teachers)].join(', '))}</p>${peek(r) ? '<p class="card">👁 ตัวอย่างหน้าห้องที่นักเรียนเห็น — คุณไม่ได้เป็นนักเรียนในห้องนี้ จึงไม่มีชื่อในรายชื่อและทำ Test ไม่ได้</p>' : ''}${me.rooms.find(x => x.id === r.id)?.staff ? '<p class="card">⏳ ส่งคำขอเป็นครูร่วมแล้ว — รอเจ้าของห้องเปิดหน้าห้องนี้แล้วกดรับ</p>' : ''}<div id="r-tests"></div><div id="r-posts"></div>${peek(r) ? '' : '<div class="actions"><button id="r-leave">🚪 ออกจากห้อง</button></div>'}`;
-  testsBox(box.querySelector('#r-tests'), r, false); postsBox(box.querySelector('#r-posts'), r, false);
+  box.innerHTML = `<h1>🏫 ${esc(r.name)}</h1><p class="muted">ครู ${esc([r.ownerName, ...Object.values(r.teachers)].join(', '))}</p>${peek(r) ? '<p class="card">👁 ตัวอย่างหน้าห้องที่นักเรียนเห็น — คุณไม่ได้เป็นนักเรียนในห้องนี้ จึงไม่มีชื่อในรายชื่อและทำ Test ไม่ได้</p>' : ''}${me.rooms.find(x => x.id === r.id)?.staff ? '<p class="card">⏳ ส่งคำขอเป็นครูร่วมแล้ว — รอเจ้าของห้องเปิดหน้าห้องนี้แล้วกดรับ</p>' : ''}<div id="r-scores"></div><div id="r-tests"></div><div id="r-posts"></div>${peek(r) ? '' : '<div class="actions"><button id="r-leave">🚪 ออกจากห้อง</button></div>'}`;
+  testsBox(box.querySelector('#r-tests'), r, false).then(x => x && box.querySelector('#r-scores') && scoresBox(box.querySelector('#r-scores'), r, x)).catch(console.error); postsBox(box.querySelector('#r-posts'), r, false);
   act(box.querySelector('#r-leave'), async () => {
     if (await ask(`ออกจากห้อง "${r.name}"? ครูจะไม่เห็นผลการทำโจทย์ของคุณอีก (งานที่ส่งใน Test แล้ว ครูยังเก็บไว้)`, { ok: 'ออกจากห้อง' })) { await leaveRoom(r.id); if (me.syncError) toast('ออกแล้ว แต่ยังซิงก์ไม่สำเร็จ: ' + me.syncError, 'err'); location.hash = '#/classroom'; }
   });
@@ -228,16 +233,22 @@ export function roomPage(app, path) {
     box.innerHTML = `<h1>🏫 ${esc(r.name)}</h1>${own ? '' : `<p class="muted">ห้องของครู ${esc(r.ownerName)} — ${teach ? 'คุณเป็นครูร่วม' : 'แอดมินดูได้อย่างเดียว'}</p>`}
       <div class="card one-card"><div><span class="muted">รหัสเข้าห้อง</span><br><b class="room-code">${esc(id)}</b></div><span class="row-btns"><button id="r-copy" class="primary">🔗 คัดลอกลิงก์เข้าห้อง</button><button id="r-new">🔄 โหลดใหม่</button></span></div>
       ${local ? '<p class="muted">ลิงก์จากเครื่องนี้ใช้ได้เฉพาะในเครื่อง — ส่งให้นักเรียนจากเว็บจริง หรือบอกรหัสแทน</p>' : ''}
-      <div id="r-tests"></div><div id="r-posts"></div>
+      <div id="r-tests"></div>
+      ${teach ? `<div class="card one-card plain"><div><b>🏆 อันดับในห้อง: ${r.ranking ? 'เปิดอยู่' : 'ปิดอยู่'}</b><p class="muted">${r.ranking ? 'นักเรียนในห้องเห็นชื่อและคะแนน Test ของ 10 อันดับแรก' : 'นักเรียนเห็นแค่อันดับของตัวเอง ไม่เห็นของเพื่อน'}</p></div><button id="r-rank">${r.ranking ? 'ปิดอันดับ' : 'เปิดอันดับ'}</button></div>` : ''}<div id="r-top"></div><div id="r-posts"></div>
       <h2>🧑‍🏫 ครูในห้อง</h2><ul class="qlist"><li><div class="card room"><span>${esc(r.ownerName)} <small>เจ้าของห้อง</small></span></div></li>${co.map(([u, n]) => `<li><div class="card room"><span>${esc(n)} <small>ครูร่วม</small></span>${own ? `<button data-co="${esc(u)}">เอาออก</button>` : ''}</div></li>`).join('')}${asking.map((m, k) => `<li><div class="card room"><span>${esc(m.name)} <small>ขอเป็นครูร่วม</small></span>${own ? `<span class="row-btns"><button data-yes="${k}" class="primary">✓ รับ</button><button data-no="${k}">ไม่รับ</button></span>` : ''}</div></li>`).join('')}</ul>
       ${own ? '<p class="muted">เพิ่มครูร่วม: ส่งรหัสหรือลิงก์ห้องให้ครูอีกคน ให้เลือก "ขอเป็นครูร่วม" แล้วกดรับที่นี่ · ถ้าคุณลบบัญชี ห้องจะอยู่ต่อกับครูร่วม</p>' : ''}
       <h2>นักเรียน ${list.length} คน</h2>
       ${list.length ? `<div class="table-wrap"><table class="history"><thead><tr><th>ชื่อ</th><th>ทำแล้ว</th><th>ประเมินตัวเอง</th><th>ทำล่าสุด</th><th></th></tr></thead><tbody>${list.map((m, k) => {
         const s = summary(data[k]);
-        return `<tr><td><a href="#/classroom/${id}/${enc(m.uid)}">${esc(m.name)}</a></td><td>${data[k] ? s.n + ' ข้อ' : 'ยังไม่มีข้อมูล'}</td><td>${s.avg == null ? '-' : s.avg.toFixed(1) + ' / 5'}</td><td>${when(s.last)}</td><td>${own ? `<button data-rm="${k}" aria-label="เอา ${esc(m.name)} ออกจากห้อง">✕</button>` : ''}</td></tr>`;
+        return `<tr><td><a href="#/classroom/${id}/${enc(m.uid)}">${esc(m.name)}</a></td><td>${data[k] ? s.n + ' ข้อ' : 'ยังไม่มีข้อมูล'}</td><td>${s.avg == null ? '-' : ten(s.avg) + ' / 10'}</td><td>${when(s.last)}</td><td>${own ? `<button data-rm="${k}" aria-label="เอา ${esc(m.name)} ออกจากห้อง">✕</button>` : ''}</td></tr>`;
       }).join('')}</tbody></table></div><p class="muted">"ประเมินตัวเอง" คือคะแนนที่นักเรียนให้ตัวเอง ใช้ดูว่าใครต้องการความช่วยเหลือ ไม่ควรใช้ตัดเกรด</p>` : '<p class="card muted">ยังไม่มีใครเข้าห้อง — ส่งรหัสหรือลิงก์ให้นักเรียน</p>'}
       ${own ? '<div class="actions"><button id="r-del" class="danger">🗑 ลบห้องนี้</button></div>' : me.classes.includes(id) ? '<div class="actions"><button id="r-quit">🚪 ออกจากห้อง</button></div>' : ''}`;
     const $ = s => box.querySelector(s); testsBox($('#r-tests'), r, teach); postsBox($('#r-posts'), r, teach);
+    (async () => { if (teach) await checkBoard(id, list); if (r.ranking) { const t = await topBoard(id); if (t && $('#r-top')) $('#r-top').innerHTML = topHTML(t); } })().catch(console.error);
+    act($('#r-rank'), async () => {
+      if (!r.ranking && !(await ask('เปิดอันดับในห้อง? นักเรียนทุกคนในห้องจะเห็นชื่อและคะแนน Test ของ 10 อันดับแรก', { ok: 'เปิดอันดับ' }))) return;
+      if (!r.ranking) await syncBoard(id, list); await setRanking(id, !r.ranking); accountRefresh();
+    });
     act($('#r-quit'), async () => { if (await ask(`ออกจากห้อง "${r.name}"?${teach ? ' คุณจะไม่เห็นผลของนักเรียนในห้องนี้อีก' : ''}`, { ok: 'ออกจากห้อง' })) { await leaveRoom(id); location.hash = '#/classroom'; } });
     const drop = uid => editTeachers(id, t => { delete t[uid]; }).then(() => removeMember(id, uid));
     box.querySelectorAll('[data-yes]').forEach(b => act(b, async () => { const m = asking[b.dataset.yes]; if (await ask(`รับ "${m.name}" เป็นครูร่วม? จะเห็นผลการทำของนักเรียนทุกคนในห้อง และเขียนประกาศได้`, { ok: 'รับ' })) { await editTeachers(id, t => { t[m.uid] = m.name; }); toast('เพิ่มครูร่วมแล้ว ✓'); accountRefresh(); } }));
@@ -251,20 +262,40 @@ export function roomPage(app, path) {
   return () => { dead = true; };
 }
 
-function studentView(app, back, m, d) {
+/** แอดมินหลัก: เปลี่ยนชื่อ ล้างประวัติ ลบผู้ใช้ */
+function manageBox(box, m, d, again) {
+  const n = d ? d.acts.length + d.exams.length + [...d.attempts.values()].flat().length : 0;
+  box.innerHTML = `<div class="card form manage"><b>🛡️ จัดการข้อมูลผู้ใช้</b> <small class="muted">เห็นเฉพาะแอดมินหลัก</small>
+    <label style="margin-top:10px">ชื่อ <span class="inline-form"><input id="m-name" maxlength="80" value="${esc(m.name)}"><button id="m-save">💾 เปลี่ยนชื่อ</button></span></label>
+    <div class="row-btns add-row"><button id="m-clear" class="danger" ${n ? '' : 'disabled'}>🗑 ล้างประวัติทั้งหมด</button><button id="m-del" class="danger">🗑 ลบผู้ใช้นี้</button></div></div>`;
+  const $ = s => box.querySelector(s);
+  act($('#m-save'), async () => { const v = $('#m-name').value.trim(); if (!v) { toast('ใส่ชื่อก่อน', 'err'); return; } await renameUser(m.uid, v); toast('เปลี่ยนชื่อแล้ว ✓'); again(); });
+  act($('#m-clear'), async () => { if (await ask(`ล้างประวัติการทำโจทย์และ Practice ทั้งหมดของ "${m.name}"? กู้คืนไม่ได้\nเครื่องของเขาจะลบตามเมื่อเปิดเว็บครั้งถัดไป`, { ok: '🗑 ล้างประวัติ', danger: true })) { await forgetFor(m.uid, null); toast('ล้างแล้ว ✓'); again(); } });
+  act($('#m-del'), async () => {
+    if (m.role !== 'student') { toast('ลบได้เฉพาะนักเรียน — เปลี่ยนประเภทเป็นนักเรียนก่อน', 'err'); return; }
+    if (!(await ask(`ลบผู้ใช้ "${m.name}"? กู้คืนไม่ได้\nลบชื่อ อีเมล ประวัติการทำ แฟ้มส่วนตัว และเอาออกจากทุกห้อง · งานที่ส่งใน Test ยังอยู่กับครู\nถ้าเขาเข้าสู่ระบบอีก จะเริ่มเป็นบัญชีนักเรียนใหม่`, { ok: '🗑 ลบผู้ใช้', danger: true }))) return;
+    await removeUser(m.uid); toast('ลบแล้ว ✓'); location.hash = '#/admin';
+  });
+}
+
+/** again = มีค่าเมื่อแอดมินหลักเปิด (ลบและแก้ข้อมูลได้) */
+function studentView(app, back, m, d, again) {
   if (!m) { app.innerHTML = back + '<h1>ไม่พบผู้ใช้คนนี้</h1>'; return; }
-  if (!d) { app.innerHTML = `${back}<h1>🎒 ${esc(m.name)}</h1><p class="card">ยังไม่มีข้อมูล — จะขึ้นเมื่อนักเรียนเปิดเว็บและซิงก์</p>`; return; }
+  if (!d) { app.innerHTML = `${back}<h1>🎒 ${esc(m.name)}</h1><div id="m-box"></div><p class="card">ยังไม่มีข้อมูล — จะขึ้นเมื่อนักเรียนเปิดเว็บและซิงก์</p>`; if (again) manageBox(app.querySelector('#m-box'), m, d, again); return; }
+  const drop = [], del = (what, keys) => (again ? `<button class="danger m-rm" data-d="${drop.push({ what, keys }) - 1}">🗑 ลบรายการนี้</button>` : '');
   const qs = allQuestions(), name = (id, t) => esc(qs[id]?.title ?? t ?? id), s = summary(d);
   const ans = a => (a?.trim() ? `<div class="card preview ans">${esc(a)}</div>` : '<p class="muted">ไม่มีคำตอบ</p>');
   const all = [...d.attempts].flatMap(([id, l]) => l.map(a => ({ id, a }))).sort((x, y) => y.a.date.localeCompare(x.a.date));
   const rated = new Set(all.map(x => x.id)), only = [...new Map(d.acts.filter(a => !rated.has(a.id)).map(a => [a.id, a])).values()].reverse();
-  app.innerHTML = `${back}<h1>🎒 ${esc(m.name)}</h1>
+  app.innerHTML = `${back}<h1>🎒 ${esc(m.name)}</h1><div id="m-box"></div>
     <div class="stats"><div class="card"><b>${s.n}</b>ข้อที่ทำ</div><div class="card"><b>${d.exams.length}</b>ครั้งที่ Practice</div><div class="card"><b>${when(s.last)}</b>ทำล่าสุด</div></div>
     ${s.latest.length ? `<h2>🕸️ ประเมินตัวเอง (ครั้งล่าสุดของแต่ละข้อ)</h2><div class="radar solo">${radarSVG(AXES.map((_, i) => mean(s.latest.map(x => x[i]))))}</div>` : ''}
-    <h2>✍️ โจทย์ที่ทำ</h2>${all.slice(0, 100).map(({ id, a }) => `<details class="card work"><summary><b>${name(id)}</b> <small class="muted">${when(a.date)} · ${dur(a.seconds)}${a.hints ? ` · 💡 ${a.hints} คำใบ้` : ''}${a.scores ? ` · ${mean(a.scores).toFixed(1)} / 5` : ''}</small></summary>${ans(a.answer)}</details>`).join('') || '<p class="card muted">ยังไม่มีข้อที่บันทึกผล</p>'}
+    <h2>✍️ โจทย์ที่ทำ</h2>${all.slice(0, 100).map(({ id, a }) => { const l2 = d.attempts.get(id).map(x => Date.parse(x.date)); return `<details class="card work"><summary><b>${name(id)}</b> <small class="muted">${when(a.date)} · ${dur(a.seconds)}${a.hints ? ` · 💡 ${a.hints} คำใบ้` : ''}${a.scores ? ` · ${ten(mean(a.scores))} / 10` : ''}</small></summary>${ans(a.answer)}${del(`"${qs[id]?.title ?? id}" (${when(a.date)})`, [goneKey.attempt(id, a.date), ...d.acts.filter(x => x.id === id && x.t <= Date.parse(a.date) && !l2.some(t => t < Date.parse(a.date) && x.t <= t)).map(goneKey.act)])}</details>`; }).join('') || '<p class="card muted">ยังไม่มีข้อที่บันทึกผล</p>'}
     ${only.length ? `<p class="muted">ส่งแล้วแต่ไม่ได้บันทึกผล: ${only.slice(0, 50).map(a => `${name(a.id)} (${when(a.t)})`).join(' · ')}</p>` : ''}
-    ${d.exams.length ? `<h2>📝 ผล Practice</h2>${d.exams.map(x => `<details class="card work"><summary><b>${esc(x.folder)}</b> <small class="muted">${when(x.start)} · ตอบ ${x.ids.filter(i => x.answers[i]?.trim()).length}/${x.ids.length} ข้อ · ${dur(x.used)}${x.reason === 'time' ? ' · หมดเวลา' : ''}</small></summary>${x.ids.map((i, k) => `<p><b>${k + 1}. ${name(i, x.titles[i])}</b></p>${ans(x.answers[i])}`).join('')}</details>`).join('')}` : ''}
+    ${d.exams.length ? `<h2>📝 ผล Practice</h2>${d.exams.map(x => `<details class="card work"><summary><b>${esc(x.folder)}</b> <small class="muted">${when(x.start)} · ตอบ ${x.ids.filter(i => x.answers[i]?.trim()).length}/${x.ids.length} ข้อ · ${dur(x.used)}${x.reason === 'time' ? ' · หมดเวลา' : ''}</small></summary>${x.ids.map((i, k) => `<p><b>${k + 1}. ${name(i, x.titles[i])}</b></p>${ans(x.answers[i])}`).join('')}${del(`Practice "${x.folder}" (${when(x.start)})`, [goneKey.exam(x), ...d.acts.filter(a => x.ids.includes(a.id) && a.t >= x.start && a.t <= x.start + x.limit * 60000).map(goneKey.act)])}</details>`).join('')}` : ''}
     <p class="muted">ข้อมูลล่าสุดที่นักเรียนซิงก์: ${when(d.updated)}</p>`;
+  if (again) manageBox(app.querySelector('#m-box'), m, d, again);
+  app.querySelectorAll('.m-rm').forEach(b => act(b, async () => { const x = drop[b.dataset.d]; if (await ask(`ลบ ${x.what} ของ "${m.name}"? กู้คืนไม่ได้`, { ok: '🗑 ลบ', danger: true })) { await forgetFor(m.uid, x.keys); toast('ลบแล้ว ✓'); again(); } }));
   app.querySelectorAll('details.work').forEach(x => x.addEventListener('toggle', () => x.querySelectorAll('.ans').forEach(renderMath), { once: true }));
 }
 
@@ -275,20 +306,23 @@ export function adminPage(app, uid) {
   let dead = false;
   if (uid) {
     const back = '<a href="#/admin" class="back">← ผู้ใช้ทั้งหมด</a>'; app.innerHTML = back + loading;
-    Promise.all([getUser(uid), studentData(uid)]).then(([u, d]) => { if (!dead) studentView(app, back, u, d); }, e => { if (!dead) app.innerHTML = back + oops(e); });
+    const load = () => Promise.all([getUser(uid), studentData(uid)]).then(([u, d]) => { if (!dead) studentView(app, back, u, d, me.main && uid !== me.user.uid ? load : null); }).catch(e => { console.error(e); if (!dead) app.innerHTML = back + oops(e); });
+    load();
     return () => { dead = true; };
   }
   app.innerHTML = `<a href="#/account" class="back">← บัญชีของฉัน</a><h1>🛡️ จัดการผู้ใช้</h1>
+    ${me.noMain ? '<div class="card one-card"><div><b>ยังไม่มีแอดมินหลัก</b><p class="muted">แอดมินหลักมีได้คนเดียว เป็นคนเดียวที่แต่งตั้งหรือถอดแอดมิน และลบประวัติของผู้ใช้ได้ · กดแล้วคนอื่นแย่งหรือถอดคุณไม่ได้</p></div><button id="u-main" class="primary">🛡️ ฉันคือแอดมินหลัก</button></div>'
+    : `<p class="muted">${me.main ? '🛡️ คุณคือแอดมินหลัก — กดชื่อผู้ใช้เพื่อดู แก้ชื่อ หรือลบประวัติ' : 'เปลี่ยนได้แค่นักเรียน/ครู — แต่งตั้งหรือถอดแอดมินทำได้เฉพาะแอดมินหลัก'}</p>`}
     <form id="u-find" class="card join-row"><label>ค้นหาด้วยอีเมล <small>เว้นว่าง = 200 คนล่าสุด</small><input id="u-mail" type="email" autocomplete="off"></label><button class="primary">🔍 ค้นหา</button></form><div id="u-list"></div>`;
   const $ = s => app.querySelector(s);
   const draw = async () => {
     $('#u-list').innerHTML = loading; let list;
     try { list = await listUsers($('#u-mail').value.trim().toLowerCase()); } catch (e) { if (!dead) $('#u-list').innerHTML = oops(e); return; }
     if (dead) return;
-    $('#u-list').innerHTML = list.length ? `<div class="table-wrap"><table class="history"><thead><tr><th>ชื่อ</th><th>อีเมล</th><th>ประเภท</th></tr></thead><tbody>${list.map((u, k) => `<tr><td><a href="#/admin/${enc(u.uid)}">${esc(u.name)}</a></td><td>${esc(u.email)}</td><td>${u.uid === me.user.uid ? ROLES[u.role] + ' (คุณ)' : `<select data-k="${k}" aria-label="ประเภทของ ${esc(u.name)}">${Object.entries(ROLES).map(([r, t]) => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${t}</option>`).join('')}</select>`}</td></tr>`).join('')}</tbody></table></div>` : '<p class="card muted">ไม่พบผู้ใช้ — ต้องเคยเข้าสู่ระบบในเว็บนี้อย่างน้อย 1 ครั้งก่อน</p>';
+    $('#u-list').innerHTML = list.length ? `<div class="table-wrap"><table class="history"><thead><tr><th>ชื่อ</th><th>อีเมล</th><th>ประเภท</th></tr></thead><tbody>${list.map((u, k) => `<tr><td><a href="#/admin/${enc(u.uid)}">${esc(u.name)}</a></td><td>${esc(u.email)}</td><td>${u.uid === me.user.uid ? (me.main ? '🛡️ แอดมินหลัก' : ROLES[u.role]) + ' (คุณ)' : u.role === 'admin' && !me.main ? ROLES.admin : `<select data-k="${k}" aria-label="ประเภทของ ${esc(u.name)}">${Object.entries(ROLES).filter(([r]) => r !== 'admin' || me.main).map(([r, t]) => `<option value="${r}" ${r === u.role ? 'selected' : ''}>${t}</option>`).join('')}</select>`}</td></tr>`).join('')}</tbody></table></div>` : '<p class="card muted">ไม่พบผู้ใช้ — ต้องเคยเข้าสู่ระบบในเว็บนี้อย่างน้อย 1 ครั้งก่อน</p>';
     $('#u-list').querySelectorAll('select').forEach(s => s.onchange = async () => {
       const u = list[s.dataset.k], to = s.value;
-      const note = { admin: '\nแอดมินเห็นอีเมลทุกคน และเปลี่ยนประเภทของทุกคนได้ รวมถึงคุณ', teacher: '\nครูสร้างห้อง และดูผลของนักเรียนที่เข้าห้องตัวเองได้', student: '' }[to];
+      const note = { admin: '\nแอดมินเห็นอีเมลทุกคน และเปลี่ยนนักเรียนเป็นครูได้ (แต่ถอดแอดมินคนอื่นหรือแอดมินหลักไม่ได้)', teacher: '\nครูสร้างห้อง และดูผลของนักเรียนที่เข้าห้องตัวเองได้', student: '' }[to];
       if (!(await ask(`เปลี่ยน ${u.name} (${u.email}) เป็น ${ROLES[to]}?${note}`, { ok: 'เปลี่ยน', danger: to === 'admin' }))) { s.value = u.role; return; }
       s.disabled = true;
       try { await setRole(u.uid, to); u.role = to; toast('เปลี่ยนแล้ว ✓ มีผลเมื่อผู้ใช้เปิดเว็บใหม่'); } catch (e) { s.value = u.role; toast(explain(e), 'err'); }
@@ -296,6 +330,7 @@ export function adminPage(app, uid) {
     });
   };
   $('#u-find').onsubmit = e => { e.preventDefault(); draw(); };
+  act($('#u-main'), async () => { if (await ask('ตั้งบัญชีนี้เป็นแอดมินหลัก? มีได้คนเดียว และเปลี่ยนภายหลังได้จาก Firebase เท่านั้น', { ok: '🛡️ ยืนยัน' })) { await claimMain(); toast('คุณเป็นแอดมินหลักแล้ว ✓'); } });
   draw();
   return () => { dead = true; };
 }

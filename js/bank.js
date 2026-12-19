@@ -1,7 +1,7 @@
 // ❓ โจทย์ (เพิ่มโจทย์ / คลังโจทย์) และ 📁 แฟ้มโจทย์
 // โจทย์ 1 ข้อ = ไฟล์ questions/<ชื่อ>.js · แฟ้มเก็บแยกจากตัวโจทย์ (ข้อเดียวอยู่ได้หลายแฟ้ม)
 import { allQuestions, folderList, stdFolders, myFolders, findFolder, foldersOf, addMine, editMine, removeMine, allTags, hasSolution, isStar, toggleStar, updateBank, store, isDev } from './data.js';
-import { me, isStaff, viewRole, explain, refreshStd, addStd, editStd, removeStd } from './cloud.js';
+import { me, isStaff, viewRole, explain, refreshStd, refreshQuestions, canSaveQ, addStd, editStd, removeStd } from './cloud.js';
 import { esc, fmt, toast, ask, askText } from './util.js';
 
 const enc = encodeURIComponent;
@@ -120,7 +120,7 @@ export function questionsHub(app) {
 // ---------- 🗃️ คลังโจทย์ ----------
 const F = { text: '', tags: [], sol: '', star: false, folder: '' }; // จำตัวกรองไว้ตอนกดเข้าไปดูแล้วกลับมา
 export function bankPage(app) {
-  const dev = isDev();
+  refreshQuestions(); // มีโจทย์ใหม่จากครูคนอื่น → หน้านี้วาดใหม่เอง
   app.innerHTML = `<div class="page-head"><h1>🗃️ คลังโจทย์</h1>
       <span class="row-btns"><a href="#/scenes" class="btn">📽 Presentation</a><a href="#/add" class="btn primary">＋ เพิ่มโจทย์</a></span></div>
     <input id="k-q" type="search" placeholder="🔍 ค้นหาชื่อ เนื้อโจทย์ แท็ก หรือแฟ้ม" aria-label="ค้นหาโจทย์" autocomplete="off">
@@ -145,10 +145,10 @@ export function bankPage(app) {
     $('#k-tags').querySelectorAll('button').forEach(b => b.onclick = () => { const t = b.dataset.tag, k = F.tags.indexOf(t); k < 0 ? F.tags.push(t) : F.tags.splice(k, 1); draw(); });
     const filtered = F.text || F.tags.length || F.sol || F.star || F.folder;
     $('#k-n').innerHTML = `${hit.length}${filtered ? ` จาก ${all.length}` : ''} ข้อ${filtered ? ' · <button id="k-clear">ล้างตัวกรอง</button>' : ''}`;
-    if (filtered) $('#k-clear').onclick = () => { Object.assign(F, { text: '', tags: [], sol: '', star: false, folder: '' }); bankPage(app); };
+    if (filtered) $('#k-clear').onclick = () => { Object.assign(F, { text: '', tags: [], sol: '', star: false, folder: '' }); $('#k-q').value = $('#k-sol').value = $('#k-folder').value = ''; draw(); };
     $('#k-list').innerHTML = hit.map(([id, q]) => `<li>${starBtn('q', id, q.title)}
         <a href="#/sol/${enc(id)}"><span>${q.images?.length ? '🖼️ ' : ''}${esc(q.title)} ${tagsHTML(q)}${foldersOf(id).length ? `<small class="in-f">📁 ${esc(foldersOf(id).join(', '))}</small>` : ''}</span><small>${solBadge(q)}</small></a>
-        ${dev ? `<a href="#/edit/${enc(id)}" class="btn edit" title="แก้ไขโจทย์ แท็ก แฟ้ม และเฉลย" aria-label="แก้ไข ${esc(q.title)}">✏️</a>` : ''}</li>`).join('')
+        ${canSaveQ(id) ? `<a href="#/edit/${enc(id)}" class="btn edit" title="แก้ไขโจทย์ แท็ก แฟ้ม และเฉลย" aria-label="แก้ไข ${esc(q.title)}">✏️</a>` : ''}</li>`).join('')
       || `<li class="card">${all.length ? 'ไม่พบโจทย์ที่ตรงกับตัวกรอง' : 'ยังไม่มีโจทย์ในคลัง — กด ＋ เพิ่มโจทย์'}</li>`;
     wireStars($('#k-list'), draw);
   };
@@ -156,7 +156,8 @@ export function bankPage(app) {
   $('#k-sol').onchange = e => { F.sol = e.target.value; draw(); };
   $('#k-folder').onchange = e => { F.folder = e.target.value; draw(); };
   $('#k-star').onclick = () => { F.star = !F.star; draw(); };
-  draw();
+  draw(); window.addEventListener('cloud-user', draw); // ต่อฐานข้อมูลเสร็จ → ปุ่มแก้ไขของข้อที่เราเป็นเจ้าของเพิ่งขึ้นได้
+  return () => window.removeEventListener('cloud-user', draw);
 }
 
 // ---------- 📁 แฟ้มโจทย์: มาตรฐาน (ครูสร้าง ทุกคนเห็น) / ของฉัน (ส่วนตัว) ----------

@@ -3,8 +3,8 @@
 // · ค่าใน CONFIG เปิดเผยได้ (ไม่ใช่รหัสลับ) ตัวที่ป้องกันข้อมูลคือไฟล์ firestore.rules
 import { AXES } from './radar.js';
 import { notesOf } from './notes.js';
-import { setCloudFolders, goneKey } from './data.js';
-import { removeAllTests, wipeMine } from './testdata.js';
+import { setCloudFolders, setCloudQuestions, cloudQ, isDev, goneKey } from './data.js';
+import { removeAllTests, wipeMine, wipeBoard, photoData } from './testdata.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/12.8.0/';
 const CONFIG = {
@@ -20,7 +20,7 @@ export const ROLES = { student: '🎒 นักเรียน', teacher: '🧑�
 /** สถานะปัจจุบัน · user = null คือยังไม่ได้ login · role = null คือยังโหลดข้อมูลไม่เสร็จหรือผิดพลาด (ดู error) */
 // online = คุยกับฐานข้อมูลได้แล้ว (ก่อนหน้านั้นใช้ประเภทผู้ใช้ที่จำไว้ในเครื่อง เปิดเว็บได้ทันทีแม้เน็ตหลุด)
 // local = เจ้าของคอมใช้แบบไม่ login (มีเฉพาะตอนรัน server ในเครื่อง) · guest = ข้อมูลที่ทำไว้ก่อน login ที่รอให้เลือก
-export const me = { user: null, role: null, name: '', classes: [], rooms: [], busy: false, online: false, local: false, guest: null, error: '', synced: 0, syncError: '', folderError: '', tests: [], bugs: 0 };
+export const me = { user: null, role: null, name: '', classes: [], rooms: [], busy: false, online: false, local: false, guest: null, error: '', synced: 0, syncError: '', folderError: '', tests: [], bugs: 0, main: false, noMain: false };
 /** ประเภทที่ใช้แสดงหน้าเว็บ: แอดมินสลับไปดูแบบครู/นักเรียนได้ */
 export const viewRole = () => (me.local ? 'teacher' : me.role === 'admin' ? (sessionStorage.getItem('view-as') || 'admin') : me.role);
 export function setView(role) { if (role === 'admin') sessionStorage.removeItem('view-as'); else sessionStorage.setItem('view-as', role); tell('cloud-user'); }
@@ -168,8 +168,9 @@ export async function startCloud(hasServer) {
   window.addEventListener('results-changed', () => { clearTimeout(timer); timer = setTimeout(sync, 2500); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && timer) sync(); });
   window.addEventListener('online', () => { if (me.user && !me.online) connect(); else if (me.syncError) sync(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshRooms(3e5); refreshStd(3e5); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshRooms(3e5); refreshStd(3e5); refreshQuestions(3e5); } });
   setCloudFolders(parse(localStorage.getItem('std-folders'), []));
+  Q = { at: num(obj(parse(localStorage.getItem('cloud-q'), {})).at), list: arr(obj(parse(localStorage.getItem('cloud-q'), {})).list).map(x => ({ ...x, q: cleanQ(x.q) })) }; setCloudQuestions(Q.list);
   const uid = owner();
   if (uid === 'guest') { me.local = hasServer && sessionStorage.getItem('local-mode') === '1'; return; }
   const c = parse(localStorage.getItem(CACHE(uid)), null);
@@ -193,7 +194,7 @@ async function onUser(u) {
   if (closing) return;
   const before = me.user?.uid;
   if (!u) {
-    Object.assign(me, { user: null, role: null, name: '', classes: [], rooms: [], online: false, guest: null, error: '', synced: 0, syncError: '', bugs: 0 });
+    Object.assign(me, { user: null, role: null, name: '', classes: [], rooms: [], online: false, guest: null, error: '', synced: 0, syncError: '', bugs: 0, main: false, noMain: false });
     sessionStorage.removeItem('view-as');
     await locked(() => switchOwner('guest'));
     tell('cloud-user'); if (before) tell('cloud-data'); return;
@@ -219,7 +220,8 @@ export async function loadProfile() {
     const d = s.data();
     Object.assign(me, { role: d.role in ROLES ? d.role : 'student', name: str(d.name, 80), classes: arr(d.classes), tests: arr(d.tests).filter(x => typeof x === 'string') });
     await checkRooms(); remember();
-    me.online = true; tell('cloud-user'); sync(); refreshStd(0);
+    if (me.role === 'admin') { const m = await F.getDoc(ref('config', 'main')).catch(() => null); me.main = m?.exists() ? m.data().uid === u.uid : false; me.noMain = !!m && !m.exists(); } else me.main = me.noMain = false;
+    me.online = true; tell('cloud-user'); sync(); refreshStd(0); refreshQuestions(0);
     if (me.role === 'admin') listBugs().catch(console.error); // จุดแดงถ้ามีรายงานค้าง + ลบอันที่ครบกำหนด
   } catch (e) { console.error(e); me.error = explain(e); tell('cloud-user'); }
 }
@@ -304,9 +306,71 @@ export async function editStd(id, fn) {
 }
 export async function removeStd(id) { await F.deleteDoc(ref('folders', id)); await reloadStd(); }
 
+// ---------- ❓ โจทย์ที่ครูบันทึกผ่านเว็บ ----------
+// questions/<id> = { json, owner, ownerName, updated, gone } · รูปแยกเก็บที่ qphotos/<pid> · โหลดเฉพาะข้อที่เปลี่ยนตั้งแต่ครั้งก่อน (ประหยัดโควตา)
+let Q = { at: 0, list: [] }, qAt = 0;
+const PIXEL = 'R0lGODlhAQABAAAAACwAAAAAAQABAAA=', cloudSrc = pid => `data:image/gif;x=cloud-${pid};base64,${PIXEL}`; // รูปใส 1 จุด มีรหัสรูปจริงติดไว้ · live.js เปลี่ยนเป็นรูปจริงให้
+const okImg = u => typeof u === 'string' && u.length < 2000 && /^(https:\/\/|images\/|questions\/|data:image\/gif;x=cloud-)[^\s"'<>]+$/.test(u);
+function cleanQ(x) {
+  x = obj(x); const steps = arr(x.steps).slice(0, 100).map(obj).map(s => ({ text: str(s.text, 20000), ...(s.math ? { math: str(s.math, 5000) } : {}), ...(okImg(s.image) ? { image: s.image } : {}), ...(/^[\w-]{1,80}$/.test(s.scene) ? { scene: s.scene } : {}), ...(s.deck ? { deck: str(s.deck, 80) } : {}), ...(s.params ? { params: obj(s.params) } : {}) }));
+  const tags = arr(x.tags).map(t => str(t, 60)).filter(Boolean).slice(0, 50), images = arr(x.images).filter(okImg).slice(0, 20);
+  return { title: str(x.title, 300) || 'ไม่มีชื่อ', ...(tags.length ? { tags } : {}), question: str(x.question, 20000), ...(images.length ? { images } : {}), steps };
+}
+export async function refreshQuestions(age = 6e4) {
+  if (!me.online || Date.now() - qAt < age) return;
+  qAt = Date.now();
+  try {
+    let hit = false, n;
+    do {
+      const s = await F.getDocs(F.query(F.collection(db, 'questions'), F.where('updated', '>', F.Timestamp.fromMillis(Math.max(0, Q.at - (n ? 0 : 1e4)))), F.orderBy('updated'), F.limit(500)));
+      n = s.docs.length;
+      for (const d of s.docs) {
+        const x = d.data(), one = { id: d.id, owner: str(x.owner, 128), ownerName: str(x.ownerName, 80), q: cleanQ(parse(x.json, {})) }, old = Q.list.find(y => y.id === d.id);
+        if (x.gone === true ? old : JSON.stringify(old) !== JSON.stringify(one)) { hit = true; Q.list = Q.list.filter(y => y !== old); if (x.gone !== true) Q.list.push(one); }
+        Q.at = Math.max(Q.at, stamp(x.updated));
+      }
+    } while (n === 500);
+    if (hit) { setCloudQuestions(Q.list); tell('cloud-data'); tell('cloud-questions'); }
+    try { localStorage.setItem('cloud-q', JSON.stringify(Q)); } catch { localStorage.removeItem('cloud-q'); } // ที่เก็บเต็ม → โหลดใหม่ครั้งหน้า
+  } catch (e) { console.error(e); } // ยังใช้รายการที่จำไว้ได้
+}
+/** แก้โจทย์ข้อนี้ได้ไหม · 'cloud' = บันทึกขึ้นเว็บ · 'file' = บันทึกลงไฟล์ในคอม · '' = ไม่ได้ */
+export function canSaveQ(id) {
+  if (!isStaff()) return '';
+  const c = id && cloudQ(id);
+  if (c) return me.online && (c.owner === me.user?.uid || viewRole() === 'admin') ? 'cloud' : '';
+  if (id && isDev()) return 'file';
+  return me.online && (!id || viewRole() === 'admin') ? 'cloud' : isDev() ? 'file' : '';
+}
+export async function saveQuestion(id, data) {
+  const json = JSON.stringify(data); if (json.length > 190000) throw new Error('โจทย์ข้อนี้ยาวเกินไป');
+  id ||= 'c-' + newId().toLowerCase();
+  const doc = ref('questions', id), old = await F.getDoc(doc), t = F.serverTimestamp();
+  if (old.exists()) await F.updateDoc(doc, { json, gone: false, updated: t });
+  else await F.setDoc(doc, { json, owner: me.user.uid, ownerName: me.name, gone: false, updated: t });
+  await refreshQuestions(0); return id;
+}
+/** รูปไม่ลบตาม: Test ที่สร้างไปแล้วอาจยังใช้รูปเดียวกัน */
+export async function removeQuestion(id) { await F.updateDoc(ref('questions', id), { json: '{}', gone: true, updated: F.serverTimestamp() }); await refreshQuestions(0); }
+export async function uploadCloudImage(file) {
+  const data = await photoData(file), pid = newId() + newId();
+  await F.setDoc(ref('qphotos', pid), { data }); return cloudSrc(pid);
+}
+/** รูปจริงของโจทย์ → blob: URL · จำไว้ในเบราว์เซอร์ ไม่ต้องโหลดซ้ำ · null = ยังไม่ได้ต่อฐานข้อมูล */
+const pics = {};
+export const cloudImage = pid => pics[pid] ??= (async () => {
+  const box = await globalThis.caches?.open('qphotos').catch(() => null), key = new URL('qphotos/' + pid, location.href).href, hit = await box?.match(key);
+  if (hit) return URL.createObjectURL(await hit.blob());
+  if (!me.online) { delete pics[pid]; return null; }
+  const s = await F.getDoc(ref('qphotos', pid)), data = s.exists() ? s.data().data : '';
+  if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(data)) throw new Error('ไม่พบรูป');
+  const blob = await fetch(data).then(r => r.blob()); await box?.put(key, new Response(blob)).catch(() => {});
+  return URL.createObjectURL(blob);
+})().catch(e => { delete pics[pid]; throw e; });
+
 // ---------- ห้องเรียน ----------
 export const CODE = /^[A-Z0-9]{8}$/;
-const room = s => ({ id: s.id, name: str(s.data().name, 80), owner: str(s.data().owner, 128), ownerName: str(s.data().ownerName, 80), created: num(s.data().created), lastPost: num(s.data().lastPost),
+const room = s => ({ id: s.id, name: str(s.data().name, 80), owner: str(s.data().owner, 128), ownerName: str(s.data().ownerName, 80), created: num(s.data().created), lastPost: num(s.data().lastPost), ranking: s.data().ranking === true,
   teachers: Object.fromEntries(Object.entries(obj(s.data().teachers)).map(([u, n]) => [u, str(n, 80) || 'ไม่มีชื่อ'])) }); // ครูร่วม { uid: ชื่อ }
 /** ฉันเป็นครูร่วมของห้องนี้ */
 export const coTeach = r => Object.hasOwn(r.teachers || {}, me.user.uid);
@@ -314,6 +378,8 @@ export const coTeach = r => Object.hasOwn(r.teachers || {}, me.user.uid);
 export const peek = r => me.role === 'admin' && viewRole() === 'student' && !me.classes.includes(r.id);
 const saveMe = async patch => { await F.updateDoc(ref('users', me.user.uid), patch); Object.assign(me, patch); };
 export const saveTests = tests => saveMe({ tests }); // Test ที่เคยทำ ['ห้อง/tid'] ไว้ตามลบตอนลบบัญชี
+/** เปิด/ปิดอันดับ 10 คนแรกให้นักเรียนในห้องเห็น */
+export const setRanking = (id, ranking) => F.updateDoc(ref('classes', id), { ranking });
 /** บอกนักเรียนในห้องว่ามีของใหม่ (จุดแดง) */
 export const bumpRoom = id => F.updateDoc(ref('classes', id), { lastPost: Date.now() });
 
@@ -370,6 +436,7 @@ export const editTeachers = (id, fn) => F.runTransaction(db, async t => {
 async function stopTeach(id) { const r = await findRoom(id); if (r && coTeach(r)) await editTeachers(id, t => { delete t[me.user.uid]; }); }
 export async function leaveRoom(id) {
   await stopTeach(id);
+  await F.deleteDoc(ref('classes', id, 'ranks', me.user.uid)).catch(console.error); // ยังไม่ได้วางกฎใหม่ก็ยังออกได้
   await F.deleteDoc(ref('classes', id, 'members', me.user.uid));
   await saveMe({ classes: me.classes.filter(c => c !== id) });
   me.rooms = me.rooms.filter(r => r.id !== id); await sync();
@@ -387,7 +454,7 @@ export async function allRooms() {
   const s = await F.getDocs(F.query(F.collection(db, 'classes'), F.orderBy('created', 'desc'), F.limit(200)));
   return s.docs.map(room);
 }
-export async function getUser(uid) { const s = await F.getDoc(ref('users', uid)); return s.exists() ? { uid, name: str(s.data().name, 80) || 'ไม่มีชื่อ' } : null; }
+export async function getUser(uid) { const s = await F.getDoc(ref('users', uid)); return s.exists() ? { uid, name: str(s.data().name, 80) || 'ไม่มีชื่อ', role: s.data().role } : null; }
 export async function makeRoom(name) {
   const id = newId();
   await F.setDoc(ref('classes', id), { name, owner: me.user.uid, ownerName: me.name, created: Date.now() });
@@ -399,7 +466,7 @@ export async function members(id) {
 }
 export const removeMember = (id, uid) => F.deleteDoc(ref('classes', id, 'members', uid));
 export async function deleteRoom(id) {
-  await removeAllTests(id);
+  await removeAllTests(id); await wipeBoard(id);
   await Promise.all((await members(id)).map(m => removeMember(id, m.uid))); // ต้องลบสมาชิกก่อน กฎใช้ข้อมูลห้องเช็กสิทธิ์
   const ps = await F.getDocs(F.collection(db, 'classes', id, 'posts'));
   await Promise.all(ps.docs.map(p => removePost(id, p.id)));
@@ -418,6 +485,29 @@ export async function listUsers(email) {
   return s.docs.map(d => ({ uid: d.id, name: str(d.data().name, 80), email: str(d.data().email, 200), role: d.data().role in ROLES ? d.data().role : 'student', created: num(d.data().created) }));
 }
 export const setRole = (uid, role) => F.updateDoc(ref('users', uid), { role });
+// แอดมินหลัก (config/main): คนเดียวที่แต่งตั้ง/ถอดแอดมิน และจัดการข้อมูลของผู้ใช้ได้ · กฎในฐานข้อมูลบังคับจริง
+export async function claimMain() { await F.setDoc(ref('config', 'main'), { uid: me.user.uid, created: Date.now() }); me.main = true; me.noMain = false; tell('cloud-user'); }
+export const renameUser = (uid, name) => F.updateDoc(ref('users', uid), { name });
+/** ลบประวัติของผู้ใช้ตาม goneKey (keys = null → ทั้งหมด) · จดว่าลบอะไรไว้ในข้อมูลของเขา เครื่องของเขาจะลบตามตอนซิงก์ */
+export async function forgetFor(uid, keys) {
+  await F.runTransaction(db, async t => {
+    const doc = ref('progress', uid), s = await t.get(doc); if (!s.exists()) return;
+    const d = unpack(s.data().json), all = keys || [...[...d.attempts].flatMap(([id, l]) => l.map(a => goneKey.attempt(id, a.date))), ...d.acts.map(goneKey.act), ...d.exams.map(goneKey.exam)];
+    t.set(doc, { ...s.data(), json: pack(tidy(d.attempts, d.acts, d.exams, [...d.gone, ...all])), updated: Date.now() });
+  });
+}
+/** ลบผู้ใช้ (ต้องเป็นนักเรียน และไม่มีห้องของตัวเอง): เข้าเว็บอีกครั้งจะเป็นบัญชีใหม่ที่ว่างเปล่า */
+export async function removeUser(uid) {
+  const s = await F.getDoc(ref('users', uid)); if (!s.exists()) return;
+  if ((await F.getDocs(F.query(F.collection(db, 'classes'), F.where('owner', '==', uid)))).docs.length) throw new Error('ผู้ใช้นี้ยังมีห้องเรียนของตัวเองอยู่ — ให้เจ้าของลบหรือยกห้องก่อน');
+  await forgetFor(uid, null);
+  for (const c of arr(s.data().classes)) await F.deleteDoc(ref('classes', c, 'members', uid));
+  await F.deleteDoc(ref('personal', uid)); await F.deleteDoc(ref('users', uid));
+}
+
+// ---------- 🎲 โอกาสติด (แอดมินตั้งค่า ทุกคนอ่าน) ----------
+export async function getChance() { const s = await F.getDoc(ref('config', 'chance')); if (!s.exists()) return null; const d = s.data(); return { cut: num(d.cut), full: num(d.full), total: num(d.total), seats: num(d.seats), mean: num(d.mean), note: str(d.note, 300), updated: num(d.updated) }; }
+export const saveChance = c => F.setDoc(ref('config', 'chance'), { ...c, updated: Date.now() });
 
 // ---------- 🐞 รายงาน Debug ----------
 // bugs/<id> = { text, owner, photos: จำนวนรูป, created, fixed, fixedAt, note } ทุกคนที่ login อ่านได้ · files/p0–p4 (รูป) และ files/info (ข้อมูลเครื่อง) เห็นเฉพาะคนแจ้งกับแอดมิน
@@ -483,7 +573,10 @@ export async function deleteMe() {
     for (const r of mine.filter(shared)) await handOver(r);
     for (const r of mine.filter(r => !shared(r))) await deleteRoom(r.id);
     for (const d of await myStd()) await F.updateDoc(ref('folders', d.id), { owner: '', ownerName: '' });
+    for (const d of (await F.getDocs(F.query(F.collection(db, 'questions'), F.where('owner', '==', u.uid)))).docs) await F.updateDoc(ref('questions', d.id), { owner: '', ownerName: '', updated: F.serverTimestamp() });
+    if (me.main) await F.deleteDoc(ref('config', 'main')); // แอดมินคนอื่นกดรับตำแหน่งต่อได้
     for (const id of me.classes) await stopTeach(id);
+    for (const id of me.classes) await F.deleteDoc(ref('classes', id, 'ranks', u.uid));
     for (const id of me.classes) await F.deleteDoc(ref('classes', id, 'members', u.uid));
     await wipeMine(me.tests);
     for (const d of (await F.getDocs(F.query(F.collection(db, 'bugs'), F.where('owner', '==', u.uid)))).docs) await removeBug({ id: d.id, photos: num(d.data().photos, 5) });
