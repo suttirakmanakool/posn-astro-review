@@ -1,99 +1,146 @@
-// ∑ แป้นสมการ: กดแล้วได้ LaTeX ไม่ต้องจำคำสั่ง
+// ∑ แป้นสมการแบบ Desmos: พิมพ์แล้วเห็นเป็นสมการเลย ไม่ต้องพิมพ์ $ หรือจำคำสั่ง LaTeX
+// ช่องสมการด้านบนแป้นใช้ MathLive (โหลดจากเน็ตเมื่อเปิดแป้นครั้งแรก) · พิมพ์ / = เศษส่วน ^ = ยกกำลัง sqrt = รูท pi = π
+// ทุกครั้งที่แก้ สมการจะถูกเขียนลงช่องข้อความเป็น $...$ ให้เอง (ช่องสมการล้วน data-f=math ไม่ใส่ $)
 // มือถือ: ตอนแป้นนี้เปิด ช่องพิมพ์ถูกตั้ง inputmode="none" แป้นของเครื่องจึงไม่เด้งขึ้นมาทับ · กด "⌨ พิมพ์ข้อความ" เพื่อสลับกลับ
-// ในช่องข้อความ ระบบใส่ $...$ ให้เอง · ในช่องสมการล้วน (data-f=math) ไม่ใส่
-import { tex, esc } from './util.js';
+import { tex, esc, toast } from './util.js';
 
+const ML = 'https://cdn.jsdelivr.net/npm/mathlive@0.111.4/mathlive.min.mjs'; // MIT License
 const FIELDS = '#ans, #x-ans, .t-q textarea, #g-note, #f-question, #p-text, #n-text, .step-edit textarea, input[data-f=math]';
-// ปุ่ม = LaTeX ที่ใส่ · □ = ช่องที่ต้องเติม (เคอร์เซอร์ไปช่องแรก) · [ที่แสดงบนปุ่ม, ที่ใส่] ถ้าไม่เหมือนกัน
-const T = {
-  'พื้นฐาน': [...'789'].concat(['+', '-', '4', '5', '6', ['\\times', '\\times '], ['\\div', '\\div '], '1', '2', '3', '=', ['\\frac{a}{b}', '\\frac{□}{□}'], '0', '.', ['x^{n}', '^{□}'], ['x^{2}', '^{2}'], ['x_{n}', '_{□}'], ['(\\,)', '\\left(□\\right)'], ['\\sqrt{x}', '\\sqrt{□}'], ['\\sqrt[n]{x}', '\\sqrt[□]{□}'], ['\\times 10^{n}', '\\times 10^{□}'], ['\\pm', '\\pm '], 'x', 'y', 'a', 'r', 't', 'v', 'm', 'F', ',', ['\\%', '\\%'], ['^\\circ', '^\\circ '], '/', ['|x|', '\\left|□\\right|'], ['\\text{ข้อความ}', '\\text{□}']]),
-  'ดาราศาสตร์': [['M_\\odot', 'M_\\odot '], ['L_\\odot', 'L_\\odot '], ['R_\\odot', 'R_\\odot '], ['T_\\odot', 'T_\\odot '], ['M_\\oplus', 'M_\\oplus '], ['R_\\oplus', 'R_\\oplus '], ['\\text{AU}', '\\ \\text{AU}'], ['\\text{pc}', '\\ \\text{pc}'], ['\\text{ly}', '\\ \\text{ly}'], ['\\text{m/s}', '\\ \\text{m/s}'], ['\\text{W/m}^2', '\\ \\text{W/m}^2'], ['\\text{K}', '\\ \\text{K}'], ['30^\\circ', '^\\circ '], ["30'", "'"], ["30''", "''"], ['12^{h}', '^{\\text{h}}'], ['12^{m}', '^{\\text{m}}'], ['12^{s}', '^{\\text{s}}'],
-    ['T^2=a^3', 'T^2 = a^3'], ['\\frac{GMm}{r^2}', 'F = \\frac{GMm}{r^2}'], ['T^2=\\frac{4\\pi^2a^3}{GM}', 'T^2 = \\frac{4\\pi^2 a^3}{GM}'], ['v=\\sqrt{\\frac{GM}{r}}', 'v = \\sqrt{\\frac{GM}{r}}'], ['v=\\sqrt{\\frac{2GM}{r}}', 'v = \\sqrt{\\frac{2GM}{r}}'], ['v^2=GM(\\frac2r-\\frac1a)', 'v^2 = GM\\left(\\frac{2}{r} - \\frac{1}{a}\\right)'], ['r=\\frac{a(1-e^2)}{1+e\\cos\\theta}', 'r = \\frac{a(1-e^2)}{1+e\\cos\\theta}'], ['L=4\\pi R^2\\sigma T^4', 'L = 4\\pi R^2 \\sigma T^4'], ['F=\\frac{L}{4\\pi d^2}', 'F = \\frac{L}{4\\pi d^2}'], ['m_1-m_2=-2.5\\log\\frac{F_1}{F_2}', 'm_1 - m_2 = -2.5\\log\\frac{F_1}{F_2}'], ['m-M=5\\log d-5', 'm - M = 5\\log d - 5'], ['d=\\frac1p', 'd = \\frac{1}{p}'], ['\\lambda_{max}T=b', '\\lambda_{max} T = b'], ['\\frac{\\Delta\\lambda}{\\lambda}=\\frac vc', '\\frac{\\Delta\\lambda}{\\lambda} = \\frac{v}{c}'], ['v=H_0d', 'v = H_0 d'], ['\\theta=1.22\\frac\\lambda D', '\\theta = 1.22\\frac{\\lambda}{D}'], ['\\frac1S=\\left|\\frac1{P_1}-\\frac1{P_2}\\right|', '\\frac{1}{S} = \\left|\\frac{1}{P_1} - \\frac{1}{P_2}\\right|'], ['\\sin h=\\dots', '\\sin h = \\sin\\phi\\sin\\delta + \\cos\\phi\\cos\\delta\\cos H']],
-  'กรีก': ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'varepsilon', 'zeta', 'eta', 'theta', 'vartheta', 'iota', 'kappa', 'lambda', 'mu', 'nu', 'xi', 'pi', 'rho', 'sigma', 'tau', 'upsilon', 'phi', 'varphi', 'chi', 'psi', 'omega', 'Gamma', 'Delta', 'Theta', 'Lambda', 'Xi', 'Pi', 'Sigma', 'Phi', 'Psi', 'Omega'].map(n => ['\\' + n, '\\' + n + ' ']),
-  'ฟังก์ชัน': [...['sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh'].map(n => ['\\' + n, '\\' + n + ' ']), ['\\sin^2', '\\sin^2 '], ['\\cos^2', '\\cos^2 '], ['\\sin^{-1}', '\\sin^{-1} '], ['\\log', '\\log '], ['\\log_{a}', '\\log_{□} '], ['\\ln', '\\ln '], ['e^{x}', 'e^{□}'], ['10^{x}', '10^{□}'], ['\\max', '\\max '], ['\\min', '\\min ']],
-  'แคลคูลัส': [['\\int', '\\int □\\,dx'], ['\\int_a^b', '\\int_{□}^{□} □\\,dx'], ['\\oint', '\\oint '], ['\\iint', '\\iint '], ['\\sum_{i=1}^{n}', '\\sum_{□}^{□} '], ['\\prod', '\\prod_{□}^{□} '], ['\\lim_{x\\to a}', '\\lim_{□ \\to □} '], ['\\frac{d}{dx}', '\\frac{d□}{d□}'], ['\\frac{d^2y}{dx^2}', '\\frac{d^2□}{d□^2}'], ['\\frac{\\partial f}{\\partial x}', '\\frac{\\partial □}{\\partial □}'], ['\\dot{x}', '\\dot{□}'], ['\\ddot{x}', '\\ddot{□}'], ["f'", "'"], ['dx', '\\,dx'], ['\\nabla', '\\nabla '], ['\\Delta x', '\\Delta '], ['\\infty', '\\infty '], ['\\Big|_a^b', '\\Big|_{□}^{□}']],
-  'สัญลักษณ์': [...['ne', 'approx', 'sim', 'equiv', 'propto', 'cong', 'leq', 'geq', 'll', 'gg', 'cdot', 'mp', 'to', 'Rightarrow', 'Leftrightarrow', 'therefore', 'because', 'angle', 'triangle', 'perp', 'parallel', 'in', 'notin', 'subset', 'cup', 'cap', 'forall', 'exists', 'hbar', 'ell', 'odot', 'oplus'].map(n => ['\\' + n, '\\' + n + ' ']), ['<', '<'], ['>', '>'], ['\\dots', '\\dots '], ['!', '!'], [':', ':'], ['\\{\\,\\}', '\\{□\\}'], ['[\\,]', '\\left[□\\right]'], ['n!', '!'], ['\\binom{n}{r}', '\\binom{□}{□}']],
-  'เวกเตอร์/ตาราง': [['\\vec{v}', '\\vec{□}'], ['\\hat{r}', '\\hat{□}'], ['\\bar{x}', '\\bar{□}'], ['\\overrightarrow{AB}', '\\overrightarrow{□}'], ['\\overline{AB}', '\\overline{□}'], ['\\mathbf{F}', '\\mathbf{□}'], ['\\times', '\\times '], ['\\cdot', '\\cdot '], ['\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}', '\\begin{pmatrix} □ & □ \\\\ □ & □ \\end{pmatrix}'], ['\\begin{pmatrix}a\\\\b\\end{pmatrix}', '\\begin{pmatrix} □ \\\\ □ \\end{pmatrix}'], ['\\begin{cases}a\\\\b\\end{cases}', '\\begin{cases} □ \\\\ □ \\end{cases}'], ['\\begin{aligned}a&=b\\\\&=c\\end{aligned}', '\\begin{aligned} □ &= □ \\\\ &= □ \\end{aligned}'], ['\\underbrace{x}_{n}', '\\underbrace{□}_{□}'], ['\\boxed{x}', '\\boxed{□}'], ['\\cancel{x}', '\\cancel{□}']],
-  'abc': null,
+// ปุ่ม = [ที่แสดงบนปุ่ม (LaTeX), ที่ใส่] · □ = ช่องที่ต้องเติม (เคอร์เซอร์ไปช่องแรก) · ป้ายที่ขึ้นต้นด้วย ! = ตัวหนังสือธรรมดา
+const fn = n => ['\\' + n, `\\${n}\\left(□\\right)`], op = n => ['\\operatorname{' + n + '}', `\\operatorname{${n}}\\left(□\\right)`], sym = n => ['\\' + n, '\\' + n + ' '];
+const MAIN = [['x', 'x'], ['y', 'y'], ['a^2', '^2'], ['a^b', '^{□}'], ['(', '\\left(□\\right)'], [')', ')'], ['<', '<'], ['>', '>'], ['|a|', '\\left|□\\right|'], [',', ','], ['\\le', '\\le '], ['\\ge', '\\ge '], ['!ABC', 'abc'], ['\\frac{a}{b}', '\\frac{□}{□}'], ['\\sqrt{\\,}', '\\sqrt{□}'], ['\\pi', '\\pi ']];
+const NUM = [...'789', ['\\div', '\\div '], ...'456', ['\\times', '\\times '], ...'123', ['-', '-'], '0', '.', '=', ['+', '+']].map(k => (Array.isArray(k) ? k : [k, k]));
+const FN = {
+  'ตรีโกณมิติ': ['sin', 'cos', 'tan', 'csc', 'sec', 'cot'].map(fn),
+  'ตรีโกณมิติผกผัน': ['sin', 'cos', 'tan', 'csc', 'sec', 'cot'].map(n => [`\\${n}^{-1}`, `\\${n}^{-1}\\left(□\\right)`]),
+  'ไฮเพอร์โบลิก': ['sinh', 'cosh', 'tanh'].map(fn),
+  'ลอการิทึม · เลขยกกำลัง': [['\\log', '\\log\\left(□\\right)'], ['\\log_{a}', '\\log_{□}\\left(□\\right)'], ['\\ln', '\\ln\\left(□\\right)'], ['e^{x}', 'e^{□}'], ['10^{x}', '10^{□}'], ['\\times10^{n}', '\\times10^{□}'], ['\\sqrt[n]{x}', '\\sqrt[□]{□}'], ['x_{n}', '_{□}'], ['\\pm', '\\pm ']],
+  'แคลคูลัส': [['\\frac{d}{dx}', '\\frac{d}{d□}'], ['\\frac{dy}{dx}', '\\frac{d□}{d□}'], ['\\frac{d^2y}{dx^2}', '\\frac{d^2□}{d□^2}'], ['\\frac{\\partial f}{\\partial x}', '\\frac{\\partial □}{\\partial □}'], ['\\int', '\\int □\\,d□'], ['\\int_a^b', '\\int_{□}^{□}□\\,d□'], ['\\lim_{x\\to a}', '\\lim_{□\\to □}'], ['\\sum_{i=1}^{n}', '\\sum_{□}^{□}'], ['\\prod', '\\prod_{□}^{□}'], ['\\dot{x}', '\\dot{□}'], ['\\ddot{x}', '\\ddot{□}'], ["f'", "'"], ['\\Delta x', '\\Delta '], ['\\nabla', '\\nabla '], ['\\infty', '\\infty '], ['\\oint', '\\oint ']],
+  'สถิติ': [op('mean'), op('median'), fn('min'), fn('max'), op('stdev'), op('var'), ['\\bar{x}', '\\bar{□}'], ['\\hat{p}', '\\hat{□}'], ['\\mu', '\\mu '], ['\\sigma', '\\sigma '], ['\\sigma^2', '\\sigma^2'], ['s^2', 's^2'], ['P(A)', 'P\\left(□\\right)'], ['E(X)', 'E\\left(□\\right)'], ['\\binom{n}{r}', '\\binom{□}{□}'], ['n!', '!']],
+  'ทฤษฎีจำนวน': [['\\gcd', '\\gcd\\left(□\\right)'], op('lcm'), ['a\\bmod b', '\\bmod '], ['\\pmod{n}', '\\pmod{□}'], sym('equiv'), sym('mid'), sym('nmid'), ['\\lfloor x\\rfloor', '\\left\\lfloor □\\right\\rfloor'], ['\\lceil x\\rceil', '\\left\\lceil □\\right\\rceil'], ['n!', '!'], ['\\mathbb{N}', '\\mathbb{N}'], ['\\mathbb{Z}', '\\mathbb{Z}'], ['\\mathbb{Q}', '\\mathbb{Q}'], ['\\mathbb{R}', '\\mathbb{R}'], sym('in'), ['\\{\\,\\}', '\\left\\{□\\right\\}']],
+  'เมทริกซ์ · เวกเตอร์': [['\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}', '\\begin{pmatrix}□&□\\\\□&□\\end{pmatrix}'], ['\\begin{pmatrix}a&b&c\\\\d&e&f\\\\g&h&i\\end{pmatrix}', '\\begin{pmatrix}□&□&□\\\\□&□&□\\\\□&□&□\\end{pmatrix}'], ['\\begin{pmatrix}a\\\\b\\end{pmatrix}', '\\begin{pmatrix}□\\\\□\\end{pmatrix}'], ['\\begin{pmatrix}a\\\\b\\\\c\\end{pmatrix}', '\\begin{pmatrix}□\\\\□\\\\□\\end{pmatrix}'], ['\\begin{vmatrix}a&b\\\\c&d\\end{vmatrix}', '\\begin{vmatrix}□&□\\\\□&□\\end{vmatrix}'], ['A^{T}', '^{T}'], ['A^{-1}', '^{-1}'], ['\\vec{v}', '\\vec{□}'], ['\\hat{r}', '\\hat{□}'], ['\\overrightarrow{AB}', '\\overrightarrow{□}'], ['\\|v\\|', '\\left\\|□\\right\\|'], ['\\cdot', '\\cdot '], ['\\times', '\\times '], ['\\begin{cases}a\\\\b\\end{cases}', '\\begin{cases}□\\\\□\\end{cases}']],
+  'สัญลักษณ์': [...['ne', 'approx', 'sim', 'propto', 'cong', 'll', 'gg', 'to', 'Rightarrow', 'Leftrightarrow', 'therefore', 'because', 'angle', 'triangle', 'perp', 'parallel', 'subset', 'cup', 'cap', 'forall', 'exists', 'hbar', 'ell', 'dots'].map(sym), ['\\%', '\\%'], ['30^\\circ', '^\\circ'], ["30'", "'"], ["30''", "''"], ['[\\,]', '\\left[□\\right]'], ['\\boxed{x}', '\\boxed{□}'], ['\\text{abc}', '\\text{□}']],
+  'กรีก': ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta', 'iota', 'kappa', 'lambda', 'mu', 'nu', 'xi', 'pi', 'rho', 'sigma', 'tau', 'upsilon', 'phi', 'varphi', 'chi', 'psi', 'omega', 'Gamma', 'Delta', 'Theta', 'Lambda', 'Xi', 'Pi', 'Sigma', 'Phi', 'Psi', 'Omega'].map(sym),
+  'ดาราศาสตร์ · หน่วย': [['M_\\odot', 'M_\\odot '], ['L_\\odot', 'L_\\odot '], ['R_\\odot', 'R_\\odot '], ['T_\\odot', 'T_\\odot '], ['M_\\oplus', 'M_\\oplus '], ['R_\\oplus', 'R_\\oplus '], ['\\text{AU}', '\\ \\text{AU}'], ['\\text{pc}', '\\ \\text{pc}'], ['\\text{ly}', '\\ \\text{ly}'], ['\\text{m/s}', '\\ \\text{m/s}'], ['\\text{W/m}^2', '\\ \\text{W/m}^2'], ['\\text{K}', '\\ \\text{K}'], ['12^{h}', '^{\\text{h}}'], ['12^{m}', '^{\\text{m}}'], ['12^{s}', '^{\\text{s}}']],
+  'ดาราศาสตร์ · สูตร': [['T^2=a^3', 'T^2=a^3'], ['F=\\frac{GMm}{r^2}', 'F=\\frac{GMm}{r^2}'], ['T^2=\\frac{4\\pi^2a^3}{GM}', 'T^2=\\frac{4\\pi^2a^3}{GM}'], ['v=\\sqrt{\\frac{GM}{r}}', 'v=\\sqrt{\\frac{GM}{r}}'], ['v=\\sqrt{\\frac{2GM}{r}}', 'v=\\sqrt{\\frac{2GM}{r}}'], ['v^2=GM\\left(\\frac2r-\\frac1a\\right)', 'v^2=GM\\left(\\frac{2}{r}-\\frac{1}{a}\\right)'], ['r=\\frac{a(1-e^2)}{1+e\\cos\\theta}', 'r=\\frac{a(1-e^2)}{1+e\\cos\\theta}'], ['L=4\\pi R^2\\sigma T^4', 'L=4\\pi R^2\\sigma T^4'], ['F=\\frac{L}{4\\pi d^2}', 'F=\\frac{L}{4\\pi d^2}'], ['m_1-m_2=-2.5\\log\\frac{F_1}{F_2}', 'm_1-m_2=-2.5\\log\\frac{F_1}{F_2}'], ['m-M=5\\log d-5', 'm-M=5\\log d-5'], ['d=\\frac1p', 'd=\\frac{1}{p}'], ['\\lambda_{max}T=b', '\\lambda_{max}T=b'], ['\\frac{\\Delta\\lambda}{\\lambda}=\\frac vc', '\\frac{\\Delta\\lambda}{\\lambda}=\\frac{v}{c}'], ['v=H_0d', 'v=H_0d'], ['\\theta=1.22\\frac\\lambda D', '\\theta=1.22\\frac{\\lambda}{D}'], ['\\frac1S=\\left|\\frac1{P_1}-\\frac1{P_2}\\right|', '\\frac{1}{S}=\\left|\\frac{1}{P_1}-\\frac{1}{P_2}\\right|'], ['\\sin h=\\dots', '\\sin h=\\sin\\phi\\sin\\delta+\\cos\\phi\\cos\\delta\\cos H']],
 };
-let pad = null, el = null, tab = 'พื้นฐาน', caps = false;
+const WIDE = 'ดาราศาสตร์ · สูตร';
+let pad = null, el = null, mf = null, cur = null, abc = false, caps = false, lib = null, quiet = false;
 const raw = () => el?.matches('input[data-f=math]');
+const btn = ([show, code], cls = '') => `<button type="button" class="${cls}" data-in="${esc(code)}" aria-label="${esc(show.startsWith('!') ? show.slice(1) : code.replaceAll('□', ' '))}">${show.startsWith('!') ? esc(show.slice(1)) : tex(show)}</button>`;
 
-/** อยู่ใน $...$ ไหม → { in, from, to } ช่วงของสมการที่เคอร์เซอร์อยู่ */
+/** ช่วง $...$ ที่เคอร์เซอร์ในช่องข้อความอยู่ → { from, to } (ไม่รวม $) หรือ null */
 function zone() {
-  const s = el.value, at = el.selectionStart; if (raw()) return { in: true, from: 0, to: s.length };
+  const s = el.value, at = el.selectionStart; if (raw()) return { from: 0, to: s.length };
   let on = false, from = 0; for (let i = 0; i < at; i++) if (s[i] === '$' && s[i - 1] !== '\\') { if (s[i + 1] === '$' && i + 1 < at) i++; on = !on; from = i + 1; }
-  if (!on) return { in: false, from: at, to: at };
-  const end = s.indexOf('$', at); return { in: true, from, to: end < 0 ? s.length : end };
+  if (!on) return null;
+  const end = s.indexOf('$', at); return { from, to: end < 0 ? s.length : end };
 }
-/** ใส่ข้อความตรงเคอร์เซอร์ แบบที่กด Undo ได้ และหน้าเว็บรู้ว่ามีการพิมพ์ (event input) */
-function put(text) {
-  el.focus({ preventScroll: true });
-  const before = el.value; if (text ? document.execCommand('insertText', false, text) : document.execCommand('delete')) return;
-  if (el.value !== before) return;
-  const a = el.selectionStart, b = el.selectionEnd, n = el.value.length - (b - a) + text.length; if (text && el.maxLength > 0 && n > el.maxLength) return;
-  el.setRangeText(text, text || a !== b ? a : Math.max(0, a - 1), b, 'end'); el.dispatchEvent(new Event('input', { bubbles: true }));
+/** สมการในช่องบน → เขียนลงช่องข้อความ */
+function push() {
+  if (quiet || !el) return;
+  const latex = mf.getValue('latex').replace(/\\placeholder(\[[^\]]*\])?\{\}/g, '').replace(/^\\\s*$/, '');
+  if (!cur) {
+    if (!latex) return; const at = el.selectionEnd, s = el.value;
+    // ติด $ ของสมการข้างๆ จะกลายเป็น $$ (สมการบรรทัดเดี่ยว) → เว้นวรรคคั่น
+    const pre = !raw() && s[at - 1] === '$' ? ' ' : '', post = !raw() && s[at] === '$' ? ' ' : '';
+    el.setRangeText(raw() ? latex : `${pre}$${latex}$${post}`, at, at, 'end'); const f = at + (raw() ? 0 : 1 + pre.length); cur = { from: f, to: f + latex.length };
+  }
+  else if (!latex && !raw() && el.value[cur.from - 1] === '$' && el.value[cur.to] === '$') { // ลบหมด → เอา $ $ ออกด้วย
+    el.setRangeText('', cur.from - 1, cur.to + 1); el.setSelectionRange(cur.from - 1, cur.from - 1); cur = null; el.dispatchEvent(new Event('input', { bubbles: true })); return;
+  } else { el.setRangeText(latex, cur.from, cur.to); cur.to = cur.from + latex.length; }
+  const p = raw() ? cur.to : cur.to + 1; el.setSelectionRange(p, p);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
 }
+/** เคอร์เซอร์ในช่องข้อความย้ายไป → โหลดสมการตรงนั้นขึ้นมาแก้ (ไม่อยู่ในสมการ = เริ่มสมการใหม่) */
+function pull() {
+  if (!mf) return; cur = zone(); quiet = true; mf.setValue(cur ? el.value.slice(cur.from, cur.to) : '', { silenceNotifications: true }); quiet = false;
+}
+/** จบสมการนี้: เคอร์เซอร์ไปหลัง $ ปิด · ครั้งต่อไปเริ่มสมการใหม่ */
+function done() {
+  if (raw()) { close(); return; }
+  if (cur) { const p = Math.min(el.value.length, cur.to + 1); el.setSelectionRange(p, p); }
+  cur = null; quiet = true; mf.setValue('', { silenceNotifications: true }); quiet = false; focusMf();
+}
+function focusMf() { if (!mf) return; mf.focus({ preventScroll: true }); if (coarse()) mf.shadowRoot?.querySelector('textarea')?.setAttribute('inputmode', 'none'); }
+const coarse = () => matchMedia('(pointer: coarse)').matches;
 function insert(code) {
   if (el.readOnly || el.disabled) return;
-  const z = zone(), sel = el.value.slice(el.selectionStart, el.selectionEnd), start = el.selectionStart, wrap = !z.in;
-  let text = code; if (sel && text.includes('□')) text = text.replace('□', () => sel); // เลือกข้อความไว้ → ใส่ในช่องแรก
-  const hole = text.indexOf('□'), clean = text.replaceAll('□', ''), len = el.value.length;
-  put(wrap ? `$${clean}$` : clean); if (el.value.length === len && !sel) return; // ยาวเกินที่ช่องรับได้
-  const p = start + (wrap ? 1 : 0) + (hole < 0 ? clean.length : hole); el.setSelectionRange(p, p); paint();
+  if (code === 'abc') { abc = !abc; keys(); return; }
+  focusMf(); mf.insert(code.replaceAll('□', '#?'), { selectionMode: 'placeholder', format: 'latex' }); fnPanel(false);
 }
-// ช่องที่ยังว่าง: {} [] · ช่องในตาราง (เว้นวรรคสองครั้ง) · d/dx · ลิมิต · ตัวที่จะอินทิเกรต — เคอร์เซอร์ไปอยู่ก่อนตัวอักษรสุดท้ายของที่เจอ
-const HOLE = /\{\}|\[\]| {2}|\{d\}|\{d\^2\}|\{\\partial \}|\\to \}|\} (?=\\,dx)/;
-/** ไปช่องว่างถัดไป ไม่มีแล้ว = ออกจากวงเล็บ/สมการ */
-function next() {
-  const s = el.value, at = el.selectionStart, z = zone(); if (!z.in) return;
-  const rest = s.slice(at, z.to), h = rest.slice(1).match(HOLE), m = h ? h.index + h[0].length - 2 : -1, close = rest.search(/[}\])]/);
-  let p = h ? at + 1 + m + 1 : close >= 0 ? at + close + 1 : raw() ? z.to : Math.min(s.length, z.to + 1);
-  if (!h && close < 0 && !raw() && s[z.to] !== '$') { el.setSelectionRange(z.to, z.to); put('$'); p = el.selectionStart; }
-  el.setSelectionRange(p, p); paint();
+const ACT = {
+  left: () => { focusMf(); mf.executeCommand('moveToPreviousChar'); },
+  right: () => { focusMf(); mf.executeCommand('moveToNextChar'); },
+  back: () => { focusMf(); mf.executeCommand('deleteBackward'); },
+  next: () => { focusMf(); if (mf.getValue('latex').includes('\\placeholder')) mf.executeCommand('moveToNextPlaceholder'); else done(); },
+  caps: () => { caps = !caps; keys(); },
+  fn: () => fnPanel(),
+  close: () => close(),
+  text: () => { const t = el; close(); t.blur(); setTimeout(() => t.focus(), 60); },
+};
+const REPEAT = new Set(['left', 'right', 'back']); // กดค้างได้
+
+function keys() {
+  const box = pad.querySelector('.mp-main');
+  const letters = [...'qwertyuiopasdfghjklzxcvbnm'].map(c => (caps ? c.toUpperCase() : c));
+  box.className = 'mp-main' + (abc ? ' abc' : '');
+  box.innerHTML = abc
+    ? `<div class="mp-abc">${letters.map(c => btn([c, c])).join('')}<button type="button" data-do="caps" class="${caps ? 'on' : ''}" aria-pressed="${caps}" aria-label="ตัวพิมพ์ใหญ่">⇧</button>${btn(['!123', 'abc'], 'dark')}</div>`
+    : `<div class="mp-a">${MAIN.map(k => btn(k, k[1] === 'abc' ? 'dark' : '')).join('')}</div><div class="mp-b">${NUM.map(k => btn(k, /^[\d.]$/.test(k[1]) ? 'num' : '')).join('')}</div>`;
 }
-const move = d => { const p = Math.max(0, Math.min(el.value.length, el.selectionStart + d)); el.setSelectionRange(p, p); paint(); };
-/** ลบทีละคำสั่ง: \theta หายทั้งคำ · $$ ที่ว่างหายทั้งคู่ */
-function back() {
-  const a = el.selectionStart, b = el.selectionEnd, s = el.value; if (a !== b) { put(''); paint(); return; } if (!a) return;
-  const cmd = s.slice(0, a).match(/\\(?:[a-zA-Z]+ ?|.)$/), pair = /^(\$\$|\{\}|\[\])$/.test(s.slice(a - 1, a + 1));
-  el.setSelectionRange(a - (cmd ? cmd[0].length : 1), a + (pair ? 1 : 0)); put(''); paint();
+function fnPanel(on = !pad.querySelector('.mp-fn').classList.contains('open')) {
+  const p = pad.querySelector('.mp-fn'); p.classList.toggle('open', on); pad.querySelector('[data-do=fn]').setAttribute('aria-expanded', on);
+  if (on && !p.innerHTML) p.innerHTML = Object.entries(FN).map(([t, list]) => `<h4>${t}</h4><div class="mp-grid${t === WIDE ? ' wide' : ''}">${list.map(k => btn(k)).join('')}</div>`).join('');
 }
 
-function paint() {
-  if (!pad || !el) return; const z = zone(), s = el.value.slice(z.from, z.to);
-  const p = pad.querySelector('.mp-prev'); p.innerHTML = z.in && s.trim() ? tex(s) : `<span class="muted">${z.in ? 'พิมพ์สมการได้เลย' : 'กดปุ่มด้านล่างเพื่อเริ่มสมการ'}</span>`;
-}
-function keys() {
-  const box = pad.querySelector('.mp-keys'), list = T[tab] || [...'qwertyuiopasdfghjklzxcvbnm'].map(c => (caps ? c.toUpperCase() : c));
-  pad.querySelectorAll('[data-tab]').forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
-  box.className = 'mp-keys' + (tab === 'พื้นฐาน' ? ' five' : tab === 'ดาราศาสตร์' ? ' wide' : ''); box.scrollTop = 0;
-  box.innerHTML = (tab === 'abc' ? `<button type="button" data-do="caps" class="${caps ? 'on' : ''}" aria-label="ตัวพิมพ์ใหญ่">⇧</button>` : '') + list.map(k => { const [show, code] = Array.isArray(k) ? k : [k, k]; return `<button type="button" data-in="${esc(code)}" aria-label="${esc(code.replaceAll('□', ' '))}">${tex(show)}</button>`; }).join('');
-}
-function open(target) {
+async function open(target) {
   if (el && el !== target) el.removeAttribute('inputmode');
-  el = target;
+  el = target; cur = null;
   if (!pad) {
     pad = document.createElement('div'); pad.id = 'mathpad'; pad.setAttribute('role', 'group'); pad.setAttribute('aria-label', 'แป้นสมการ');
-    pad.innerHTML = `<div class="mp-top"><div class="mp-prev" aria-live="off"></div><button type="button" data-do="text">⌨ พิมพ์ข้อความ</button><button type="button" data-do="close" aria-label="ปิดแป้นสมการ">✕</button></div>
-      <div class="mp-tabs">${Object.keys(T).map(t => `<button type="button" data-tab="${t}">${t}</button>`).join('')}</div><div class="mp-keys"></div>
-      <div class="mp-foot"><button type="button" data-do="left" aria-label="เลื่อนซ้าย">◀</button><button type="button" data-do="right" aria-label="เลื่อนขวา">▶︎</button><button type="button" data-do="next" class="primary">ช่องถัดไป ⇥</button><button type="button" data-do="space">เว้นวรรค</button><button type="button" data-do="line" aria-label="ขึ้นบรรทัดใหม่">↵</button><button type="button" data-do="back" aria-label="ลบ">⌫</button></div>`;
-    pad.addEventListener('pointerdown', e => { if (e.target.closest('button')) e.preventDefault(); }); // ไม่ให้ช่องพิมพ์เสียโฟกัส
-    pad.addEventListener('mousedown', e => e.preventDefault());
-    pad.addEventListener('click', e => {
-      const b = e.target.closest('button'); if (!b || !el?.isConnected) return; const d = b.dataset;
-      if (d.in) return insert(d.in);
-      if (d.tab) { tab = d.tab; keys(); return; }
-      ({ caps: () => { caps = !caps; keys(); }, left: () => move(-1), right: () => move(1), next, back, close, text: () => { const t = el; close(); t.blur(); setTimeout(() => t.focus(), 60); },
-        space: () => { put(zone().in ? '\\ ' : ' '); paint(); }, line: () => { if (raw()) return; const z = zone(); if (z.in) { const p = Math.min(el.value.length, z.to + 1); el.setSelectionRange(p, p); } put('\n'); paint(); } })[d.do]?.();
+    pad.innerHTML = `<div class="mp-top"><div class="mp-field"><span class="muted">กำลังโหลด...</span></div><button type="button" data-do="text">⌨ พิมพ์ข้อความ</button><button type="button" data-do="close" aria-label="ปิดแป้นสมการ">✕</button></div>
+      <div class="mp-body"><div class="mp-main"></div>
+      <div class="mp-c"><button type="button" data-do="fn" class="mp-fnbtn" aria-expanded="false">ฟังก์ชัน ▴</button><button type="button" data-do="left" aria-label="เลื่อนซ้าย">←</button><button type="button" data-do="right" aria-label="เลื่อนขวา">→</button><button type="button" data-do="back" class="mp-back" aria-label="ลบ">⌫</button><button type="button" data-do="next" class="primary mp-next" title="ไปช่องถัดไป · ไม่มีช่องว่างแล้ว = จบสมการนี้">↵</button></div></div><div class="mp-fn" role="region" aria-label="ฟังก์ชันทั้งหมด"></div>`;
+    let hold = 0;
+    const stop = () => { clearTimeout(hold); clearInterval(hold); hold = 0; };
+    pad.addEventListener('pointerdown', e => {
+      const b = e.target.closest('button'); if (!b) { if (!e.target.closest('.mp-fn, .mp-field')) fnPanel(false); return; }
+      e.preventDefault(); // ไม่ให้ช่องพิมพ์เสียโฟกัส
+      const a = b.dataset.do; if (!REPEAT.has(a) || !el?.isConnected || !mf) return;
+      ACT[a](); stop(); hold = setTimeout(() => { hold = setInterval(ACT[a], 60); }, 420); // กดค้าง = ทำซ้ำ
     });
-    document.body.append(pad);
+    for (const t of ['pointerup', 'pointercancel', 'pointerleave', 'contextmenu']) pad.addEventListener(t, stop);
+    pad.addEventListener('mousedown', e => { if (!e.target.closest('.mp-field')) e.preventDefault(); });
+    pad.addEventListener('click', e => {
+      const b = e.target.closest('button'); if (!b || !el?.isConnected || !mf) return; const d = b.dataset;
+      if (d.in) return insert(d.in);
+      if (REPEAT.has(d.do) && e.detail) return; // ทำไปแล้วตอนกดลง
+      ACT[d.do]?.();
+    });
+    document.body.append(pad); keys();
   }
-  document.body.classList.add('pad-open'); keys();
-  el.setAttribute('inputmode', 'none'); el.blur(); // ปิดแป้นของเครื่องก่อน แล้วโฟกัสใหม่แบบไม่เรียกแป้นขึ้นมา
-  setTimeout(() => { if (!pad) return; el.focus({ preventScroll: true }); paint(); const r = el.getBoundingClientRect(), room = innerHeight - pad.offsetHeight; if (r.top < 60 || r.top + Math.min(r.height, 120) > room) scrollBy({ top: r.top - Math.max(60, room - Math.min(r.height, room - 80) - 16), behavior: 'smooth' }); }, 60);
+  document.body.classList.add('pad-open');
+  el.setAttribute('inputmode', 'none'); el.blur(); // ปิดแป้นของเครื่องก่อน
+  try { await load(); } catch (err) { console.error(err); toast('โหลดแป้นสมการไม่ได้ — เช็กอินเทอร์เน็ตแล้วลองใหม่', 'err'); close(); return; }
+  if (!pad || el !== target) return;
+  pull(); focusMf();
+  const r = el.getBoundingClientRect(), room = innerHeight - pad.offsetHeight; if (r.top < 60 || r.top + Math.min(r.height, 120) > room) scrollBy({ top: r.top - Math.max(60, room - Math.min(r.height, room - 80) - 16), behavior: 'smooth' });
 }
-function close() { if (!pad) return; pad.remove(); pad = null; el?.removeAttribute('inputmode'); document.body.classList.remove('pad-open'); document.querySelectorAll('.mp-open.on').forEach(b => b.classList.remove('on')); }
+/** โหลด MathLive แล้วสร้างช่องสมการ (ครั้งเดียวต่อแป้น) */
+async function load() {
+  lib ??= import(ML).catch(e => { lib = null; throw e; });
+  const { MathfieldElement } = await lib; if (!pad) return;
+  if (mf && pad.contains(mf)) return;
+  MathfieldElement.soundsDirectory = null; MathfieldElement.keypressSound = null; MathfieldElement.plonkSound = null;
+  mf = new MathfieldElement(); mf.mathVirtualKeyboardPolicy = 'manual'; mf.smartFence = true; mf.placeholder = '\\text{พิมพ์สมการได้เลย เช่น x^2 หรือ a/b}';
+  mf.setAttribute('aria-label', 'ช่องสมการ');
+  mf.addEventListener('input', push);
+  mf.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); ACT.next(); } else if (e.key === 'Escape') close(); }, { capture: true });
+  pad.querySelector('.mp-field').replaceChildren(mf);
+  try { mf.menuItems = []; } catch { /* เมนูคลิกขวาของ MathLive ไม่จำเป็น */ }
+}
+function close() { if (!pad) return; pad.remove(); pad = null; mf = null; cur = null; el?.removeAttribute('inputmode'); document.body.classList.remove('pad-open'); document.querySelectorAll('.mp-open.on').forEach(b => b.classList.remove('on')); }
 
 export function addPadButtons(root) {
   if (root.id === 'mathpad') return;
@@ -106,7 +153,8 @@ export function addPadButtons(root) {
     f.before(b);
   }
 }
-document.addEventListener('selectionchange', () => { if (pad && document.activeElement === el) paint(); });
-document.addEventListener('focusin', e => { if (pad && e.target !== el && !pad.contains(e.target) && e.target.matches('input, textarea, select')) { if (e.target.matches(FIELDS)) e.target.previousElementSibling?.click(); else close(); } });
+// แตะช่องข้อความ = ย้ายไปแก้สมการตรงนั้น
+document.addEventListener('selectionchange', () => { if (pad && mf && document.activeElement === el) pull(); });
+document.addEventListener('focusin', e => { if (pad && e.target !== el && !pad.contains(e.target) && e.target !== mf && e.target.matches('input, textarea, select')) { if (e.target.matches(FIELDS)) e.target.previousElementSibling?.click(); else close(); } });
 document.addEventListener('keydown', e => { if (pad && e.key === 'Escape') close(); });
 new MutationObserver(() => { if (pad && (!el.isConnected || el.readOnly)) close(); }).observe(document.getElementById('app'), { childList: true, subtree: true });
