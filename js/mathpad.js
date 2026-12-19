@@ -8,7 +8,7 @@ const ML = 'https://cdn.jsdelivr.net/npm/mathlive@0.111.4/mathlive.min.mjs'; // 
 const FIELDS = '#ans, #x-ans, .t-q textarea, #g-note, #f-question, #p-text, #n-text, .step-edit textarea, input[data-f=math]';
 // ปุ่ม = [ที่แสดงบนปุ่ม (LaTeX), ที่ใส่] · □ = ช่องที่ต้องเติม (เคอร์เซอร์ไปช่องแรก) · ป้ายที่ขึ้นต้นด้วย ! = ตัวหนังสือธรรมดา
 const fn = n => ['\\' + n, `\\${n}\\left(□\\right)`], op = n => ['\\operatorname{' + n + '}', `\\operatorname{${n}}\\left(□\\right)`], sym = n => ['\\' + n, '\\' + n + ' '];
-const MAIN = [['x', 'x'], ['y', 'y'], ['a^2', '^2'], ['a^b', '^{□}'], ['\\theta', '\\theta '], ['(', '\\left(□\\right)'], [')', ')'], ['<', '<'], ['>', '>'], ['30^\\circ', '^{\\circ}'], ['|a|', '\\left|□\\right|'], [',', ','], ['\\le', '\\le '], ['\\ge', '\\ge '], ["30'", '^{\\prime}'], ['!ABC', 'abc'], ['\\frac{a}{b}', '\\frac{□}{□}'], ['\\sqrt{\\,}', '\\sqrt{□}'], ['\\pi', '\\pi '], ["30''", '^{\\prime\\prime}']];
+const MAIN = [['x', 'x'], ['y', 'y'], ['a^2', '^2'], ['a^b', '^{□}'], ['!αβγ', 'greek'], ['(', '\\left(□\\right)'], [')', ')'], ['<', '<'], ['>', '>'], ['30^\\circ', '^{\\circ}'], ['|a|', '\\left|□\\right|'], [',', ','], ['\\le', '\\le '], ['\\ge', '\\ge '], ["30'", '^{\\prime}'], ['!ABC', 'abc'], ['\\frac{a}{b}', '\\frac{□}{□}'], ['\\sqrt{\\,}', '\\sqrt{□}'], ['\\pi', '\\pi '], ["30''", '^{\\prime\\prime}']];
 const NUM = [...'789', ['\\div', '\\div '], ...'456', ['\\times', '\\times '], ...'123', ['-', '-'], '0', '.', '=', ['+', '+']].map(k => (Array.isArray(k) ? k : [k, k]));
 const FN = {
   'ตรีโกณมิติ': ['sin', 'cos', 'tan', 'csc', 'sec', 'cot'].map(fn),
@@ -20,10 +20,26 @@ const FN = {
   'ทฤษฎีจำนวน': [['\\gcd', '\\gcd\\left(□\\right)'], op('lcm'), ['a\\bmod b', '\\bmod '], ['\\pmod{n}', '\\pmod{□}'], sym('equiv'), sym('mid'), sym('nmid'), ['\\lfloor x\\rfloor', '\\left\\lfloor □\\right\\rfloor'], ['\\lceil x\\rceil', '\\left\\lceil □\\right\\rceil'], ['n!', '!'], ['\\mathbb{N}', '\\mathbb{N}'], ['\\mathbb{Z}', '\\mathbb{Z}'], ['\\mathbb{Q}', '\\mathbb{Q}'], ['\\mathbb{R}', '\\mathbb{R}'], sym('in'), ['\\{\\,\\}', '\\left\\{□\\right\\}']],
   'เมทริกซ์ · เวกเตอร์': [['\\begin{pmatrix}a&b\\\\c&d\\end{pmatrix}', '\\begin{pmatrix}□&□\\\\□&□\\end{pmatrix}'], ['\\begin{pmatrix}a&b&c\\\\d&e&f\\\\g&h&i\\end{pmatrix}', '\\begin{pmatrix}□&□&□\\\\□&□&□\\\\□&□&□\\end{pmatrix}'], ['\\begin{pmatrix}a\\\\b\\end{pmatrix}', '\\begin{pmatrix}□\\\\□\\end{pmatrix}'], ['\\begin{pmatrix}a\\\\b\\\\c\\end{pmatrix}', '\\begin{pmatrix}□\\\\□\\\\□\\end{pmatrix}'], ['\\begin{vmatrix}a&b\\\\c&d\\end{vmatrix}', '\\begin{vmatrix}□&□\\\\□&□\\end{vmatrix}'], ['A^{T}', '^{T}'], ['A^{-1}', '^{-1}'], ['\\vec{v}', '\\vec{□}'], ['\\hat{r}', '\\hat{□}'], ['\\overrightarrow{AB}', '\\overrightarrow{□}'], ['\\|v\\|', '\\left\\|□\\right\\|'], ['\\cdot', '\\cdot '], ['\\times', '\\times '], ['\\begin{cases}a\\\\b\\end{cases}', '\\begin{cases}□\\\\□\\end{cases}']],
   'สัญลักษณ์': [...['ne', 'approx', 'sim', 'propto', 'cong', 'll', 'gg', 'to', 'Rightarrow', 'Leftrightarrow', 'therefore', 'because', 'angle', 'triangle', 'perp', 'parallel', 'subset', 'cup', 'cap', 'forall', 'exists', 'hbar', 'ell', 'dots'].map(sym), ['\\%', '\\%'], ['30^\\circ', '^\\circ'], ["30'", "'"], ["30''", "''"], ['[\\,]', '\\left[□\\right]'], ['\\boxed{x}', '\\boxed{□}'], ['\\text{abc}', '\\text{□}']],
-  'กรีก': ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta', 'iota', 'kappa', 'lambda', 'mu', 'nu', 'xi', 'pi', 'rho', 'sigma', 'tau', 'upsilon', 'phi', 'varphi', 'chi', 'psi', 'omega', 'Gamma', 'Delta', 'Theta', 'Lambda', 'Xi', 'Pi', 'Sigma', 'Phi', 'Psi', 'Omega'].map(sym),
+};
+const GREEK = ['alpha', 'beta', 'gamma', 'delta', 'epsilon', 'zeta', 'eta', 'theta', 'iota', 'kappa', 'lambda', 'mu', 'nu', 'xi', 'pi', 'rho', 'sigma', 'tau', 'upsilon', 'phi', 'varphi', 'chi', 'psi', 'omega', 'Gamma', 'Delta', 'Theta', 'Lambda', 'Xi', 'Pi', 'Sigma', 'Phi', 'Psi', 'Omega'].map(sym);
+const FN2 = {
   'ดาราศาสตร์ · หน่วย': [['M_\\odot', 'M_\\odot '], ['L_\\odot', 'L_\\odot '], ['R_\\odot', 'R_\\odot '], ['T_\\odot', 'T_\\odot '], ['M_\\oplus', 'M_\\oplus '], ['R_\\oplus', 'R_\\oplus '], ['\\text{AU}', '\\ \\text{AU}'], ['\\text{pc}', '\\ \\text{pc}'], ['\\text{ly}', '\\ \\text{ly}'], ['\\text{m/s}', '\\ \\text{m/s}'], ['\\text{W/m}^2', '\\ \\text{W/m}^2'], ['\\text{K}', '\\ \\text{K}'], ['12^{h}', '^{\\text{h}}'], ['12^{m}', '^{\\text{m}}'], ['12^{s}', '^{\\text{s}}']],
 };
-let pad = null, el = null, mf = null, cur = null, pos = 0, abc = false, caps = false, lib = null, quiet = false, chipAt = 0;
+Object.assign(FN, FN2);
+// คำที่พิมพ์จากแป้นตัวอักษรแล้วเปลี่ยนเป็นรูปเอง (ยาวก่อน)
+const WORDS = ['arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh', 'sin', 'cos', 'tan', 'csc', 'sec', 'cot', 'log', 'ln', 'exp', 'lim', 'max', 'min', 'gcd', 'det', 'sqrt',
+  ...GREEK.map(([g]) => g.slice(1))].sort((a, b) => b.length - a.length);
+function autoWord() {
+  const before = mf.getValue(0, mf.position, 'latex');
+  const h = before.match(/\\(sin|cos|tan)\s*h$/); // sin แล้วพิมพ์ h ต่อ = sinh
+  if (h) { mf.executeCommand('deleteBackward'); mf.executeCommand('deleteBackward'); mf.insert(`\\${h[1]}h`, { format: 'latex' }); return; }
+  const m = before.match(/(\\?)([a-zA-Z]+)$/); if (!m || m[1]) return;
+  const run = m[2], name = WORDS.find(w => run.endsWith(w)); if (!name) return;
+  if (WORDS.some(w => w.length > name.length + 1 && w.startsWith(run))) return; // เช่น epsi กำลังจะเป็น epsilon ไม่ใช่ e+psi
+  for (let i = 0; i < name.length; i++) mf.executeCommand('deleteBackward');
+  mf.insert(name === 'sqrt' ? '\\sqrt{#?}' : '\\' + name + (name.length > 2 && !GREEK.some(([g]) => g.slice(1) === name) ? '' : ' '), { format: 'latex', selectionMode: 'placeholder' });
+}
+let pad = null, el = null, mf = null, cur = null, pos = 0, page = 'main', caps = false, lib = null, quiet = false, chipAt = 0;
 const raw = () => el?.matches('input[data-f=math]');
 const btn = ([show, code], cls = '') => `<button type="button" class="${cls}" data-in="${esc(code)}" aria-label="${esc(show.startsWith('!') ? show.slice(1) : code.replaceAll('□', ' '))}">${show.startsWith('!') ? esc(show.slice(1)) : tex(show)}</button>`;
 
@@ -170,8 +186,11 @@ function focusMf() { if (!mf) return; mf.focus({ preventScroll: true }); if (coa
 const coarse = () => matchMedia('(pointer: coarse)').matches;
 function insert(code) {
   if (el.readOnly || el.disabled) return;
-  if (code === 'abc') { abc = !abc; keys(); return; }
-  focusMf(); mf.insert(code.replaceAll('□', '#?'), { selectionMode: 'placeholder', format: 'latex' }); fnPanel(false);
+  if (code === 'abc' || code === 'greek' || code === 'main') { page = code; keys(); return; }
+  focusMf();
+  // ตัวอักษรเดี่ยว = พิมพ์เหมือนแป้นจริง → s i n กลายเป็น sin (ฟังก์ชัน) เอง
+  if (/^[a-zA-Z]$/.test(code)) { mf.insert(code, { format: 'latex' }); autoWord(); return; }
+  mf.insert(code.replaceAll('□', '#?'), { selectionMode: 'placeholder', format: 'latex' }); fnPanel(false);
 }
 const ACT = {
   left: () => { focusMf(); mf.executeCommand('moveToPreviousChar'); },
@@ -188,10 +207,12 @@ const REPEAT = new Set(['left', 'right', 'back']); // กดค้างได�
 function keys() {
   const box = pad.querySelector('.mp-main');
   const letters = [...'qwertyuiopasdfghjklzxcvbnm'].map(c => (caps ? c.toUpperCase() : c));
-  box.className = 'mp-main' + (abc ? ' abc' : '');
-  box.innerHTML = abc
-    ? `<div class="mp-abc">${letters.map(c => btn([c, c])).join('')}<button type="button" data-do="caps" class="${caps ? 'on' : ''}" aria-pressed="${caps}" aria-label="ตัวพิมพ์ใหญ่">⇧</button>${btn(['!123', 'abc'], 'dark')}</div>`
-    : `<div class="mp-a">${MAIN.map(k => btn(k, k[1] === 'abc' ? 'dark' : '')).join('')}</div><div class="mp-b">${NUM.map(k => btn(k, /^[\d.]$/.test(k[1]) ? 'num' : '')).join('')}</div>`;
+  box.className = 'mp-main' + (page !== 'main' ? ' abc' : '');
+  box.innerHTML = page === 'abc'
+    ? `<div class="mp-abc">${letters.map(c => btn([c, c])).join('')}<button type="button" data-do="caps" class="${caps ? 'on' : ''}" aria-pressed="${caps}" aria-label="ตัวพิมพ์ใหญ่">⇧</button>${btn(['!αβγ', 'greek'], 'dark')}${btn(['!123', 'main'], 'dark')}</div>`
+    : page === 'greek'
+    ? `<div class="mp-abc">${GREEK.map(k => btn(k)).join('')}${btn(['!ABC', 'abc'], 'dark')}${btn(['!123', 'main'], 'dark')}</div>`
+    : `<div class="mp-a">${MAIN.map(k => btn(k, k[1] === 'abc' || k[1] === 'greek' ? 'dark' : '')).join('')}</div><div class="mp-b">${NUM.map(k => btn(k, /^[\d.]$/.test(k[1]) ? 'num' : '')).join('')}</div>`;
 }
 function fnPanel(on = !pad.querySelector('.mp-fn').classList.contains('open')) {
   const p = pad.querySelector('.mp-fn'); p.classList.toggle('open', on); pad.querySelector('[data-do=fn]').setAttribute('aria-expanded', on);
