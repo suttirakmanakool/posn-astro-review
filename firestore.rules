@@ -14,9 +14,9 @@ service cloud.firestore {
     function isMain() { return isAdmin() && exists(mainDoc()) && get(mainDoc()).data.uid == request.auth.uid; }
     function text(v, n) { return v is string && v.size() <= n; }
 
-    // main: แอดมินคนแรกที่กดรับ = แอดมินหลัก (คนอื่นแย่งหรือแก้ทีหลังไม่ได้) · chance: ค่าที่ใช้คำนวณโอกาสติด
+    // main: แอดมินคนแรกที่กดรับ = แอดมินหลัก (คนอื่นแย่งหรือแก้ทีหลังไม่ได้) · chance: ค่าที่ใช้คำนวณโอกาสติด · exams: วันสอบในปฏิทิน
     match /config/{name} {
-      allow get: if signed() && (name == 'chance' || isAdmin());
+      allow get: if signed() && (name in ['chance', 'exams'] || isAdmin());
       allow create: if name == 'main' && isAdmin()
         && request.resource.data.keys().hasOnly(['uid', 'created'])
         && request.resource.data.uid == request.auth.uid;
@@ -26,6 +26,9 @@ service cloud.firestore {
         && request.resource.data.total is number && request.resource.data.seats is number
         && request.resource.data.mean is number && text(request.resource.data.note, 300)
         && request.resource.data.updated is number;
+      allow create, update: if name == 'exams' && isAdmin()
+        && request.resource.data.keys().hasOnly(['json', 'updated'])
+        && text(request.resource.data.json, 30000) && request.resource.data.updated is number;
       allow delete: if name == 'main' && isMain();
     }
 

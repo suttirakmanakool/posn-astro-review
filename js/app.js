@@ -20,6 +20,7 @@ import { draftsPage } from './drafts.js';
 import { ask } from './util.js';
 import './live.js';
 import { skyPage } from './sky.js';
+import { countdown } from './examdays.js';
 
 const app = document.getElementById('app');
 
@@ -210,6 +211,7 @@ function homePage() {
       <h1>ทวน สอวน. ดาราศาสตร์ 🔭</h1>
       <p class="muted">เลือกหมวดที่ต้องการ${isDev() ? ' · <span class="dev-badge">โหมดนักพัฒนา</span>' : ''}</p>
     </div>
+    <div id="countdown"></div>
     <div class="home-grid">${cards.map(([href, ic, title, stat, desc]) => `
       <a class="home-card" href="${href}">
         <span class="home-ic">${ic}</span>
@@ -218,4 +220,5 @@ function homePage() {
         <small>${desc}</small>
       </a>`).join('')}
     </div>`;
+  return countdown(app.querySelector('#countdown'));
 }

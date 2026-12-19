@@ -168,7 +168,7 @@ export async function startCloud(hasServer) {
   window.addEventListener('results-changed', () => { clearTimeout(timer); timer = setTimeout(sync, 2500); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && timer) sync(); });
   window.addEventListener('online', () => { if (me.user && !me.online) connect(); else if (me.syncError) sync(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshRooms(3e5); refreshStd(3e5); refreshQuestions(3e5); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshRooms(3e5); refreshStd(3e5); refreshQuestions(3e5); refreshExamDays(3e5); } });
   setCloudFolders(parse(localStorage.getItem('std-folders'), []));
   Q = { at: num(obj(parse(localStorage.getItem('cloud-q'), {})).at), list: arr(obj(parse(localStorage.getItem('cloud-q'), {})).list).map(x => ({ ...x, q: cleanQ(x.q) })) }; setCloudQuestions(Q.list);
   const uid = owner();
@@ -221,7 +221,7 @@ export async function loadProfile() {
     Object.assign(me, { role: d.role in ROLES ? d.role : 'student', name: str(d.name, 80), classes: arr(d.classes), tests: arr(d.tests).filter(x => typeof x === 'string') });
     await checkRooms(); remember();
     if (me.role === 'admin') { const m = await F.getDoc(ref('config', 'main')).catch(() => null); me.main = m?.exists() ? m.data().uid === u.uid : false; me.noMain = !!m && !m.exists(); } else me.main = me.noMain = false;
-    me.online = true; tell('cloud-user'); sync(); refreshStd(0); refreshQuestions(0);
+    me.online = true; tell('cloud-user'); sync(); refreshStd(0); refreshQuestions(0); refreshExamDays(0);
     if (me.role === 'admin') listBugs().catch(console.error); // จุดแดงถ้ามีรายงานค้าง + ลบอันที่ครบกำหนด
   } catch (e) { console.error(e); me.error = explain(e); tell('cloud-user'); }
 }
@@ -305,6 +305,27 @@ export async function editStd(id, fn) {
   await reloadStd();
 }
 export async function removeStd(id) { await F.deleteDoc(ref('folders', id)); await reloadStd(); }
+
+// ---------- 📅 วันสอบ (config/exams · แอดมินแก้ ทุกคนเห็น) ----------
+let daysAt = 0;
+const cleanDays = list => arr(list).map(obj).map(x => ({ id: str(x.id, 40), title: str(x.title, 80), date: str(x.date, 10), time: /^([01]\d|2[0-3]):[0-5]\d$/.test(x.time) ? x.time : '' }))
+  .filter(x => x.id && x.title && /^\d{4}-\d\d-\d\d$/.test(x.date) && !Number.isNaN(Date.parse(x.date))).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1)).slice(-60);
+/** รายการที่จำไว้ในเครื่อง (เปิดเว็บเห็นทันที) · เปลี่ยน → 'exam-days' */
+export const examDays = () => cleanDays(parse(localStorage.getItem('exam-days'), []));
+const keepDays = list => { const s = JSON.stringify(list); if (s !== localStorage.getItem('exam-days')) { localStorage.setItem('exam-days', s); tell('exam-days'); } };
+export async function refreshExamDays(age = 6e4) {
+  if (!me.online || Date.now() - daysAt < age) return;
+  daysAt = Date.now();
+  try { const s = await F.getDoc(ref('config', 'exams')); keepDays(cleanDays(s.exists() ? parse(s.data().json, []) : [])); } catch (e) { console.warn(e); } // ยังใช้รายการที่จำไว้ได้
+}
+export async function editExamDays(fn) {
+  if (!me.online) throw new Error('ต้องเข้าสู่ระบบและต่ออินเทอร์เน็ตก่อน');
+  const list = await F.runTransaction(db, async t => {
+    const s = await t.get(ref('config', 'exams')), next = cleanDays(fn(cleanDays(s.exists() ? parse(s.data().json, []) : [])));
+    t.set(ref('config', 'exams'), { json: JSON.stringify(next), updated: Date.now() }); return next;
+  });
+  keepDays(list);
+}
 
 // ---------- ❓ โจทย์ที่ครูบันทึกผ่านเว็บ ----------
 // questions/<id> = { json, owner, ownerName, updated, gone } · รูปแยกเก็บที่ qphotos/<pid> · โหลดเฉพาะข้อที่เปลี่ยนตั้งแต่ครั้งก่อน (ประหยัดโควตา)

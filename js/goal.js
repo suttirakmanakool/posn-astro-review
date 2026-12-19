@@ -6,7 +6,8 @@ import { esc, renderMath, toast, ask } from './util.js';
 import { examLocked } from './exam.js';
 import { AXES, radarSVG } from './radar.js';
 import { notesOf } from './notes.js';
-import { owner, isStaff } from './cloud.js';
+import { owner, isStaff, examDays } from './cloud.js';
+import { canMark, markDialog, nice } from './examdays.js';
 
 const enc = encodeURIComponent;
 const dayKey = t => new Date(t).toLocaleDateString('sv'); // 2026-12-18 ตามเวลาเครื่อง
@@ -43,25 +44,33 @@ export function goalPage(app) {
     <div class="card one-card ${today ? 'done' : ''}"><div><b>${head}</b><p class="muted">${sub}</p></div><a class="btn primary" href="#/one">${today ? '🌱 อีกสักข้อ' : '🌱 เริ่มเลย'}</a></div>
     <div id="g-pin"></div>
     <div id="g-cal" class="card"></div>`;
-  calendar(app.querySelector('#g-cal'), days);
-  return showNotes(app.querySelector('#g-pin'), n => n.pinned && !n.done, '');
+  const stop = calendar(app.querySelector('#g-cal'), days), off = showNotes(app.querySelector('#g-pin'), n => n.pinned && !n.done, '');
+  return () => { stop(); off(); };
 }
 
 function calendar(box, days) {
-  const now = new Date(); let y = now.getFullYear(), m = now.getMonth();
+  let y = new Date().getFullYear(), m = new Date().getMonth();
   const draw = () => {
-    const first = new Date(y, m, 1), n = new Date(y, m + 1, 0).getDate(), cur = y === now.getFullYear() && m === now.getMonth(); let hit = 0;
+    const now = new Date(), at = y * 12 + m, here = now.getFullYear() * 12 + now.getMonth(), exams = examDays(), edit = canMark();
+    const [ly, lm] = (exams.at(-1)?.date || dayKey(now)).split('-').map(Number), last = Math.max(here, edit ? here + 36 : 0, ly * 12 + lm - 1); // เลื่อนไปข้างหน้าได้ถึงเดือนที่มีวันสอบ
+    const first = new Date(y, m, 1), n = new Date(y, m + 1, 0).getDate(), cur = at === here; let hit = 0;
     const cells = Array.from({ length: n }, (_, i) => {
-      const c = days.get(dayKey(new Date(y, m, i + 1)))?.size || 0; if (c) hit++;
-      const label = `${i + 1}${c ? ` ทำ ${c} ข้อ` : ''}`;
-      return `<span class="${c ? 'hit' : ''} ${cur && i + 1 === now.getDate() ? 'today' : ''}" title="${label}" aria-label="${label}">${i + 1}${c ? `<i>${c} ข้อ</i>` : ''}</span>`;
+      const key = dayKey(new Date(y, m, i + 1)), c = days.get(key)?.size || 0, ex = exams.filter(x => x.date === key); if (c) hit++;
+      const label = esc(`${i + 1}${c ? ` ทำ ${c} ข้อ` : ''}${ex.map(x => ` · สอบ ${x.title}${x.time ? ' ' + x.time + ' น.' : ''}`).join('')}${edit ? (ex.length ? ' · กดเพื่อแก้' : ' · กดเพื่อเพิ่มวันสอบ') : ''}`), tag = edit ? 'button' : 'span';
+      return `<${tag} class="day ${c ? 'hit' : ''} ${ex.length ? 'exam' : ''} ${cur && i + 1 === now.getDate() ? 'today' : ''}" ${edit ? `type="button" data-day="${key}"` : ''} title="${label}" aria-label="${label}">${i + 1}${ex.length ? '<i class="ex">สอบ</i>' : ''}${c ? `<i>${c} ข้อ</i>` : ''}</${tag}>`;
     }).join('');
-    box.innerHTML = `<div class="cal-head"><button data-d="-1" aria-label="เดือนก่อน">◀</button><b>📅 ${first.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' })}</b><button data-d="1" aria-label="เดือนถัดไป" ${cur ? 'disabled' : ''}>▶</button></div>
-      <p class="muted">${cur ? 'เดือนนี้' : 'เดือนนั้น'}มาทำ <b>${hit}</b> วัน · สะสมทั้งหมด <b>${days.size}</b> วัน (ขาดไปกี่วัน ของเดิมก็ไม่หาย)</p>
-      <div class="cal">${['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map(d => `<small>${d}</small>`).join('')}${'<em></em>'.repeat(first.getDay())}${cells}</div>`;
+    box.innerHTML = `<div class="cal-head"><button data-d="-1" aria-label="เดือนก่อน">◀</button><b>📅 ${first.toLocaleDateString('th-TH', { month: 'long', year: 'numeric' })}</b><button data-d="1" aria-label="เดือนถัดไป" ${at >= last ? 'disabled' : ''}>▶</button></div>
+      <p class="muted">${at > here ? '' : `${cur ? 'เดือนนี้' : 'เดือนนั้น'}มาทำ <b>${hit}</b> วัน · `}สะสมทั้งหมด <b>${days.size}</b> วัน (ขาดไปกี่วัน ของเดิมก็ไม่หาย)</p>
+      <div class="cal">${['อา', 'จ', 'อ', 'พ', 'พฤ', 'ศ', 'ส'].map(d => `<small>${d}</small>`).join('')}${'<em></em>'.repeat(first.getDay())}${cells}</div>
+      ${(l => l.length ? `<ul class="ex-list">${l.map(x => `<li><span><b>${esc(x.title)}</b><small>${nice(x.date)}${x.time ? ` เวลา ${x.time} น.` : ''}</small></span>${edit ? `<button type="button" data-ex="${esc(x.id)}">✏️ แก้</button>` : ''}</li>`).join('')}</ul>` : '')(exams.filter(x => x.date.startsWith(`${y}-${String(m + 1).padStart(2, '0')}`)))}
+      ${edit ? '<div class="row-btns ex-add"><button type="button" id="ex-add">➕ เพิ่มวันสอบ</button><small class="muted">หรือกดที่วันในปฏิทิน · เห็นปุ่มนี้เฉพาะแอดมิน</small></div>' : ''}`;
+    box.querySelectorAll('[data-day]').forEach(b => b.onclick = () => markDialog(exams.find(x => x.date === b.dataset.day) || { date: b.dataset.day }));
+    box.querySelectorAll('[data-ex]').forEach(b => b.onclick = () => markDialog(exams.find(x => x.id === b.dataset.ex)));
+    if (edit) box.querySelector('#ex-add').onclick = () => markDialog({});
     box.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const d = new Date(y, m + +b.dataset.d, 1); y = d.getFullYear(); m = d.getMonth(); draw(); });
   };
-  draw();
+  draw(); addEventListener('exam-days', draw);
+  return () => removeEventListener('exam-days', draw);
 }
 
 // ---------- ⛰️ มาไกลแค่ไหน (เทียบกับตัวเองเท่านั้น) ----------
