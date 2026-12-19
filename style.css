@@ -761,3 +761,10 @@ body.grading main { max-width: 1500px; } @media (min-width: 1300px) { body.gradi
 #g-key .nav { flex-wrap: wrap; gap: 8px; padding: 10px 12px 12px; } #g-key .nav button { padding: 7px 11px; white-space: nowrap; } #g-key .slide-body { min-height: 0; padding: 12px 14px 4px; }
 @media (min-width: 1001px) { .g-split:not(.no-key) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; } .g-split #g-key { grid-column: 2; grid-row: 1; } .g-split .g-main { grid-column: 1; grid-row: 1; } .no-key .g-main { grid-column: auto; } }
 @media (max-width: 1000px) { #g-key { max-height: 46vh; box-shadow: 0 10px 24px #000a; } #g-key .stage svg { max-height: 26vh; } }
+
+/* โหมดดูดาว (#/sky) */
+body.gaze { overflow: hidden; } body.gaze :is(#sidebar, #topbar, #view-bar, .scrim) { display: none !important; }
+#gaze { position: fixed; inset: 0; z-index: 30; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; outline: none; } #gaze.drag { cursor: grabbing !important; }
+.gaze-top { position: fixed; z-index: 31; top: calc(14px + env(safe-area-inset-top)); left: 14px; right: 14px; display: flex; justify-content: space-between; gap: 8px; pointer-events: none; } .gaze-top > * { pointer-events: auto; } .gaze-tools { display: flex; gap: 8px; } .gaze-tools button { min-width: 42px; }
+.gaze-tip { position: fixed; z-index: 31; left: 0; right: 0; bottom: calc(22px + env(safe-area-inset-bottom)); margin: 0; padding: 0 14px; text-align: center; color: var(--muted); pointer-events: none; transition: opacity .6s; } .gaze-tip.off { opacity: 0; }
+.gaze-btn { float: right; margin: 6px 0 6px 12px; } @media (max-width: 760px) { .gaze-btn { float: none; display: inline-block; margin: 0 0 10px; } } .sky-set { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; } .sky-set .seg button { white-space: nowrap; }

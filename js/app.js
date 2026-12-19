@@ -19,7 +19,7 @@ import { codePage } from './code.js';
 import { draftsPage } from './drafts.js';
 import { ask } from './util.js';
 import './live.js';
-import './sky.js';
+import { skyPage } from './sky.js';
 
 const app = document.getElementById('app');
 
@@ -41,6 +41,7 @@ const has = id => id in allQuestions();
 // หน้าสร้าง/แก้ไข เปิดได้ทุกที่ (รวมมือถือ) — ไม่มี server = บันทึกได้แค่แบบร่าง
 const ROUTES = [
   [/^#?\/?$/,         () => homePage(),                     'home'],
+  [/^#\/sky$/,        () => skyPage(app),                   'home'],
   [/^#\/goal$/,       () => goalPage(app),                  'goal'],
   [/^#\/goal\/notes$/, () => notesPage(app),              'goal'],
   [/^#\/goal\/progress$/, () => progressPage(app),        'goal'],
@@ -205,6 +206,7 @@ function homePage() {
   ];
   app.innerHTML = `
     <div class="hero">
+      <a class="btn gaze-btn" href="#/sky" title="ลากเลื่อนท้องฟ้าเอง ชี้หรือแตะเพื่อดูชื่อกลุ่มดาว">✨ โหมดดูดาว</a>
       <h1>ทวน สอวน. ดาราศาสตร์ 🔭</h1>
       <p class="muted">เลือกหมวดที่ต้องการ${isDev() ? ' · <span class="dev-badge">โหมดนักพัฒนา</span>' : ''}</p>
     </div>
