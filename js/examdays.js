@@ -7,8 +7,8 @@ const DAY = 864e5;
 export const canMark = () => viewRole() === 'admin';
 const begin = x => Date.parse(`${x.date}T${x.time || '00:00'}:00+07:00`), close = x => Date.parse(`${x.date}T00:00:00+07:00`) + DAY; // แสดงจนจบวันสอบ
 export const nice = date => new Date(date + 'T00:00:00').toLocaleDateString('th-TH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-/** สีตามเวลาที่เหลือ: มากกว่า 3 เดือน ฟ้า · 2–3 เดือน เขียว · ต่ำกว่า 2 เดือน เหลือง · 1 สัปดาห์ ส้ม · 3 วัน แดง */
-export const tone = ms => { const d = ms / DAY; return d > 90 ? 'far' : d > 60 ? 'ok' : d > 7 ? 'mid' : d > 3 ? 'near' : 'now'; };
+/** สีตามเวลาที่เหลือ: ดูจากเลข "วัน" ที่แสดง: มากกว่า 90 ฟ้า · 61–90 เขียว · 11–60 ส้ม · 0–10 แดง */
+export const tone = ms => { const d = Math.floor(ms / DAY); return d > 90 ? 'far' : d > 60 ? 'ok' : d > 10 ? 'near' : 'now'; };
 
 /** ตัวนับถอยหลังหน้าแรก · คืนฟังก์ชันหยุด */
 export function countdown(box) {

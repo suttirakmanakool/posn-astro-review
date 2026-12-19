@@ -770,7 +770,7 @@ body.gaze { overflow: hidden; } body.gaze :is(#sidebar, #topbar, #view-bar, .scr
 .gaze-btn { float: right; margin: 6px 0 6px 12px; } @media (max-width: 760px) { .gaze-btn { float: none; display: inline-block; margin: 0 0 10px; } } .sky-set { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; } .sky-set .seg button { white-space: nowrap; }
 
 /* วันสอบ: ปฏิทินและตัวนับถอยหลัง */
-.far { --tone: #7cc4ff; } .ok { --tone: #6fe0a0; } .mid { --tone: #ffdc5c; } .near { --tone: #ff9f45; } .now { --tone: #ff6b6b; }
+.far { --tone: #7cc4ff; } .ok { --tone: #6fe0a0; } .near { --tone: #ff9f45; } .now { --tone: #ff6b6b; }
 .cd { margin: 14px 0 0; border: 1px solid var(--tone); border-left-width: 5px; } .cd-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 14px; flex-wrap: wrap; } .cd-head b { font-size: 1.2rem; overflow-wrap: anywhere; } .cd-head small { color: var(--muted); }
 .cd-nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; text-align: center; max-width: 520px; } .cd-nums b { display: block; font-size: clamp(1.9rem, 8vw, 3rem); line-height: 1.15; color: var(--tone); font-variant-numeric: tabular-nums; } .cd-nums small { color: var(--muted); }
 .cd-today { font-size: 1.5rem; font-weight: 700; color: var(--tone); margin: 10px 0 0; } .cd-none { margin: 10px 0 0; }
