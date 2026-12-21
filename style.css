@@ -729,6 +729,13 @@ article.result { display: grid; grid-template-columns: minmax(0, 260px) minmax(0
 .c-top + .card, .c-plot + .card, .c-plot ~ .card { margin-top: 14px; }
 .c-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; margin-top: 10px; } .c-nums b { display: block; font-size: 1.7rem; line-height: 1.25; font-variant-numeric: tabular-nums; } .c-nums span { color: var(--muted); font-size: .85rem; }
 .c-seg { display: flex; flex-wrap: wrap; margin-top: 8px; width: 100%; } .c-seg button { flex: 1 1 auto; padding: 9px 10px; } .c-seg button[aria-pressed="true"] { background: var(--accent); color: #0b1020; font-weight: 700; }
+.c-for { margin: 4px 0 8px; font-size: .9rem; } .c-sv { margin: 12px 0 0; } .c-okc { color: var(--good); } .c-noc { color: #ff8f6e; }
+.c-tk { stroke: var(--muted); } .c-tkp { stroke: var(--good); } .c-tkf { stroke: #ff8f6e; }
+.c-survey { margin-bottom: 14px; border-color: var(--accent); } .c-survey .c-seg { max-width: 420px; }
+.c-adm { margin-top: 18px; } .c-tbl { overflow-x: auto; } .c-tbl table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; } .c-tbl th, .c-tbl td { text-align: left; padding: 7px 8px 7px 0; border-top: 1px solid var(--line); vertical-align: middle; white-space: nowrap; } .c-tbl th { font-weight: 400; color: var(--muted); font-size: .85rem; border: 0; }
+.c-tbl button { padding: 4px 9px; font-size: .85rem; } .c-tbl button.on { border-color: var(--accent); color: var(--accent); } .c-tbl td.row-btns { display: table-cell; } .c-tbl td.row-btns button + button { margin-left: 4px; }
+.c-yform { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; } .c-ans { list-style: none; padding: 0; margin: 6px 0 0; columns: 2 220px; } .c-ans li { padding: 4px 0; break-inside: avoid; } .c-ans button { padding: 2px 8px; }
+.c-nums b small { font-size: .9rem; color: var(--muted); font-weight: 400; }
 .c-slide { display: flex; gap: 14px; align-items: center; margin-top: 6px; } .c-slide input { flex: 1; accent-color: var(--accent); } .c-slide b { min-width: 46px; font-size: 1.3rem; text-align: right; }
 .sc-row .seg button { padding: 6px 9px; min-width: 32px; } @media (max-width: 700px) { .sc-row .seg { width: 100%; } .sc-row .seg button { flex: 1; min-width: 0; padding: 8px 0; text-align: center; } }
 .manage { margin-bottom: 16px; } #f-idbox[hidden] { display: none; }

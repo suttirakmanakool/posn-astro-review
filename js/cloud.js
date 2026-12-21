@@ -562,6 +562,7 @@ export async function removeUser(uid) {
   const s = await F.getDoc(ref('users', uid)); if (!s.exists()) return;
   if ((await F.getDocs(F.query(F.collection(db, 'classes'), F.where('owner', '==', uid)))).docs.length) throw new Error('ผู้ใช้นี้ยังมีห้องเรียนของตัวเองอยู่ — ให้เจ้าของลบหรือยกห้องก่อน');
   await forgetFor(uid, null);
+  await dropAnswersOf(uid);
   for (const c of arr(s.data().classes)) await F.deleteDoc(ref('classes', c, 'members', uid));
   await F.deleteDoc(ref('personal', uid)); await F.deleteDoc(ref('users', uid));
 }
@@ -569,6 +570,33 @@ export async function removeUser(uid) {
 // ---------- 🎲 โอกาสติด (แอดมินตั้งค่า ทุกคนอ่าน) ----------
 export async function getChance() { const s = await F.getDoc(ref('config', 'chance')); if (!s.exists()) return null; const d = s.data(); return { cut: num(d.cut), full: num(d.full), total: num(d.total), seats: num(d.seats), mean: num(d.mean), note: str(d.note, 300), updated: num(d.updated) }; }
 export const saveChance = c => F.setDoc(ref('config', 'chance'), { ...c, updated: Date.now() });
+
+// ข้อมูลรายปี chanceYears/<ปี พ.ศ.> = { full, total, seats, cut (0 = ยังไม่ประกาศ), mean (0 = ไม่รู้), note, open (เปิดแบบสอบถาม), askResult (ถามติด/ไม่ติด),
+//   pts/res = ผลสำรวจแบบไม่ระบุตัวตน (คะแนนเรียงจากน้อยไปมาก กับผลแต่ละคน p = ติด f = ไม่ติด - = ไม่ตอบ) ที่หน้าแอดมินสรุปให้ }
+// คำตอบรายคน chanceYears/<ปี>/answers/<uid> = { score, result: '' | 'pass' | 'fail', updated } · เห็นเฉพาะเจ้าของกับแอดมิน
+const cleanYear = (id, d) => ({
+  year: +id, full: num(d.full) || 100, total: num(d.total), seats: num(d.seats), cut: num(d.cut), mean: num(d.mean), note: str(d.note, 300),
+  open: d.open === true, askResult: d.askResult === true, pts: (Array.isArray(d.pts) ? d.pts : []).filter(Number.isFinite).slice(0, 3000), res: str(d.res, 3000), sumAt: num(d.sumAt), updated: num(d.updated),
+});
+const YEAR_KEYS = ['full', 'total', 'seats', 'cut', 'mean', 'note', 'open', 'askResult', 'pts', 'res', 'sumAt'];
+export async function getYears() {
+  const s = await F.getDocs(F.query(F.collection(db, 'chanceYears'), F.limit(60)));
+  return s.docs.filter(d => /^\d{4}$/.test(d.id)).map(d => cleanYear(d.id, d.data())).sort((a, b) => a.year - b.year);
+}
+export const saveYear = y => F.setDoc(ref('chanceYears', String(y.year)), { ...Object.fromEntries(YEAR_KEYS.map(k => [k, y[k] ?? (k === 'note' || k === 'res' ? '' : k === 'pts' ? [] : k === 'open' || k === 'askResult' ? false : 0)])), updated: Date.now() });
+export const patchYear = (year, x) => F.updateDoc(ref('chanceYears', String(year)), { ...x, updated: Date.now() });
+/** คำตอบทุกคนของปีนั้น (แอดมิน) */
+export async function yearAnswers(year) {
+  const s = await F.getDocs(F.collection(db, 'chanceYears', String(year), 'answers'));
+  return s.docs.map(d => { const x = d.data(); return { uid: d.id, score: Number.isFinite(x.score) ? x.score : NaN, result: ['pass', 'fail'].includes(x.result) ? x.result : '', updated: stamp(x.updated) }; }).filter(a => Number.isFinite(a.score));
+}
+export async function myAnswer(year) { const s = await F.getDoc(ref('chanceYears', String(year), 'answers', me.user.uid)); if (!s.exists()) return null; const x = s.data(); return { score: x.score, result: x.result || '', updated: stamp(x.updated) }; }
+export const sendAnswer = (year, score, result) => F.setDoc(ref('chanceYears', String(year), 'answers', me.user.uid), { score, result, updated: F.serverTimestamp() });
+export const dropAnswer = (year, uid = me.user.uid) => F.deleteDoc(ref('chanceYears', String(year), 'answers', uid));
+/** ลบทั้งปี: ลบคำตอบก่อน แล้วค่อยลบปี */
+export async function removeYear(year) { for (const a of await yearAnswers(year)) await dropAnswer(year, a.uid); await F.deleteDoc(ref('chanceYears', String(year))); }
+/** ลบคำตอบแบบสอบถามของคนนี้ทุกปี (ตอนลบบัญชี) */
+async function dropAnswersOf(uid) { for (const d of (await F.getDocs(F.query(F.collection(db, 'chanceYears'), F.limit(60)))).docs) await F.deleteDoc(ref('chanceYears', d.id, 'answers', uid)).catch(() => {}); }
 
 // ---------- 🐞 รายงาน Debug ----------
 // bugs/<id> = { text, owner, photos: จำนวนรูป, created, fixed, fixedAt, note } ทุกคนที่ login อ่านได้ · files/p0–p4 (รูป) และ files/info (ข้อมูลเครื่อง) เห็นเฉพาะคนแจ้งกับแอดมิน
@@ -641,6 +669,7 @@ export async function deleteMe() {
     for (const id of me.classes) await F.deleteDoc(ref('classes', id, 'ranks', u.uid));
     for (const id of me.classes) await F.deleteDoc(ref('classes', id, 'members', u.uid));
     await wipeMine(me.tests);
+    await dropAnswersOf(u.uid);
     for (const d of (await F.getDocs(F.query(F.collection(db, 'bugs'), F.where('owner', '==', u.uid)))).docs) await removeBug({ id: d.id, photos: num(d.data().photos, 5) });
     await F.deleteDoc(ref('personal', u.uid)); await F.deleteDoc(ref('progress', u.uid)); await F.deleteDoc(ref('users', u.uid));
     await locked(() => { myKeys().forEach(k => localStorage.removeItem(k)); switchOwner('guest'); localStorage.removeItem('stash:' + u.uid); localStorage.removeItem('guest-no:' + u.uid); localStorage.removeItem(CACHE(u.uid)); });
