@@ -721,6 +721,14 @@ article.result { display: grid; grid-template-columns: minmax(0, 260px) minmax(0
 .boards { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; } .top10 { list-style: none; margin: 8px 0 0; padding: 0; } .top10 li { display: flex; gap: 10px; padding: 5px 0; border-top: 1px solid var(--line); } .top10 i { width: 22px; font-style: normal; color: var(--muted); } .top10 span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 /* โอกาสติด */
 .chance-svg { display: block; width: 100%; margin: 8px 0; } .c-all { fill: #35407a; } .c-in { fill: var(--accent); } .c-cut { stroke: var(--sun); stroke-width: 2; stroke-dasharray: 5 4; } .c-me { stroke: #fff; stroke-width: 2; } .c-t { fill: var(--text); font-size: 14px; }
+.c-top { display: grid; grid-template-columns: auto 1fr; gap: 6px 26px; align-items: center; } @media (max-width: 560px) { .c-top { grid-template-columns: 1fr; } }
+.c-big { font-size: clamp(3.4rem, 13vw, 5.6rem); line-height: 1.05; font-weight: 700; font-variant-numeric: tabular-nums; } .c-big.good { color: var(--good); } .c-big.mid { color: var(--sun); } .c-big.low { color: #ff8f6e; }
+.c-me label { font-size: 1.1rem; } .c-me label b { font-size: 1.5rem; font-variant-numeric: tabular-nums; } .c-me input { width: 100%; height: 38px; accent-color: var(--accent); } .c-me p { margin: 2px 0 4px; } .c-me small { display: block; font-size: .85rem; }
+.c-plot { margin-top: 14px; padding-bottom: 8px; } .c-plot svg { display: block; width: 100%; height: 240px; } .c-cap { font-size: .85rem; margin: 4px 0 0; } .c-hi { color: var(--text); }
+.c-lo { stroke: #4a5a9a; } .c-in2 { stroke: var(--accent); } .c-band { fill: #ffffff; opacity: .09; }
+.c-top + .card, .c-plot + .card, .c-plot ~ .card { margin-top: 14px; }
+.c-nums { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 12px; margin-top: 10px; } .c-nums b { display: block; font-size: 1.7rem; line-height: 1.25; font-variant-numeric: tabular-nums; } .c-nums span { color: var(--muted); font-size: .85rem; }
+.c-seg { display: flex; flex-wrap: wrap; margin-top: 8px; width: 100%; } .c-seg button { flex: 1 1 auto; padding: 9px 10px; } .c-seg button[aria-pressed="true"] { background: var(--accent); color: #0b1020; font-weight: 700; }
 .c-slide { display: flex; gap: 14px; align-items: center; margin-top: 6px; } .c-slide input { flex: 1; accent-color: var(--accent); } .c-slide b { min-width: 46px; font-size: 1.3rem; text-align: right; }
 .sc-row .seg button { padding: 6px 9px; min-width: 32px; } @media (max-width: 700px) { .sc-row .seg { width: 100%; } .sc-row .seg button { flex: 1; min-width: 0; padding: 8px 0; text-align: center; } }
 .manage { margin-bottom: 16px; } #f-idbox[hidden] { display: none; }
@@ -799,3 +807,6 @@ textarea.rich-src { display: none !important; }
 /* ถามว่าจะเลือกรูปจากไหน (มือถือ/แท็บเล็ต) */
 dialog.pick-src { width: min(340px, calc(100vw - 32px)); padding: 16px; color: var(--text); background: #151a36; border: 1px solid var(--line); border-radius: 16px; }
 dialog.pick-src::backdrop { background: #0008; } dialog.pick-src h3 { margin: 0 0 10px; } dialog.pick-src button { display: block; width: 100%; margin: 6px 0; min-height: 48px; text-align: left; } dialog.pick-src .muted { text-align: center; background: none; }
+
+/* ไอคอนในปุ่มบนจอฉาก (เช่น 📷 ใช้มุมนี้) ไม่ให้ขยายเต็มจอตามกฎ .stage svg */
+.stage .i, .slides:fullscreen .stage .i { display: inline-block; width: 1.15em; height: 1.15em; max-width: none; max-height: none; }
