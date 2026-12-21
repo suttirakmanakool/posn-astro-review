@@ -150,7 +150,7 @@ const redraw = re => () => {
   if (state() !== shown) route();
   else if (re.test(location.hash) && !document.body.classList.contains('gated')) route({ keepScroll: true });
 };
-window.addEventListener('cloud-user', redraw(/^#\/(account|admin|classroom|join|eval|bugs)\b/));
+window.addEventListener('cloud-user', redraw(/^#\/(account|admin|classroom|join|eval|bugs|chance)\b/));
 window.addEventListener('cloud-data', redraw(/^(#\/?)?$|^#\/(goal|goal\/progress|eval|eval\/.+|folders|folders\/mine)$/));
 window.addEventListener('cloud-questions', () => { if (missing === location.hash || /^#\/(questions|bank|solutions)$/.test(location.hash)) { missing = ''; route({ keepScroll: true }); } }); // โจทย์จากคลาวด์มาถึงทีหลัง
 window.addEventListener('cloud-lessons', () => { if (missing === location.hash || location.hash === '#/teach') { missing = ''; route({ keepScroll: true }); } }); // บทเรียนจากคลาวด์มาถึงทีหลัง

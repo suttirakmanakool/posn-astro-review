@@ -207,15 +207,17 @@ const summarize = list => { const s = [...list].sort((x, y) => x.score - y.score
 
 export function chancePage(app) {
   if (gate(app, '🎲 โอกาสติด')) return;
-  const admin = viewRole() === 'admin', back = '<a href="#/eval" class="back">← ประเมิน</a><h1>🎲 โอกาสติด</h1>'; let dead = false, ro = null;
+  const admin = viewRole() === 'admin', back = '<a href="#/eval" class="back">← ประเมิน</a><h1>🎲 โอกาสติด</h1>'; let dead = false, ro = null, noRules = false;
   app.innerHTML = back + loading;
   load().catch(e => { console.error(e); if (!dead) app.innerHTML = back + oops(e); });
 
   async function load() {
-    const [years, old] = await Promise.all([getYears(), getChance().catch(() => null)]);
+    // ยังไม่ได้ Publish กฎส่วน chanceYears → ใช้ข้อมูลแบบเดิม (ปีเดียว) ไปก่อน หน้าไม่พัง
+    noRules = false;
+    const [years, old] = await Promise.all([getYears().catch(e => { if (e?.code !== 'permission-denied') throw e; noRules = true; return []; }), getChance().catch(() => null)]);
     let P = prepare(years, old);
     // แอดมินเปิดหน้า → สรุปคำตอบล่าสุดของปีที่เปิดแบบสอบถาม/ปีเป้าหมาย ให้นักเรียนเห็น (นักเรียนอ่านคำตอบรายคนไม่ได้)
-    if (admin) {
+    if (admin && !noRules) {
       for (const y of years.filter(y => y.open || y.year === P.target?.year)) {
         const s = summarize(await yearAnswers(y.year));
         if (s.res !== y.res || s.pts.join() !== y.pts.join()) { await patchYear(y.year, { ...s, sumAt: Date.now() }); Object.assign(y, s, { sumAt: Date.now() }); }
@@ -330,6 +332,7 @@ export function chancePage(app) {
   /* ---------- แอดมิน: ข้อมูลรายปี ---------- */
   function adminUI(years, old) {
     const box = app.querySelector('#c-admin'); if (!box) return;
+    if (noRules) { box.innerHTML = '<p class="card warn">⚙ ข้อมูลรายปีและแบบสอบถามยังใช้ไม่ได้ — ต้องคัดลอกไฟล์ firestore.rules ล่าสุด ไปวางที่ Firebase → Firestore → Rules แล้วกด Publish ก่อน (ตอนนี้หน้านี้ใช้ข้อมูลแบบเดิมไปก่อน)</p>'; return; }
     const BE = new Date().getFullYear() + 543, n = y => (y.pts.length ? `${y.pts.length} คน` : '—');
     box.innerHTML = `<div class="card c-adm"><p><b>⚙ ข้อมูลรายปี</b> <span class="muted">แก้ได้เฉพาะแอดมิน · ดูจากประกาศผลของศูนย์ที่จะสอบ ต้องเป็นศูนย์และระดับชั้นเดียวกันทุกปี</span></p>
       ${!years.length && old?.cut > 0 ? `<p class="muted">มีข้อมูลแบบเดิม (ปีเดียว) อยู่ ${r1(old.cut)}/${old.full} — กด "＋ เพิ่มปี" แล้วข้อมูลเดิมจะใส่ให้ก่อน</p>` : ''}
