@@ -96,6 +96,7 @@ export function chancePage(app) {
   getChance().then(c => { if (dead) return; if (c?.cut > 0) show(c); else if (admin) form(c); else app.innerHTML = back + '<p class="card">แอดมินยังไม่ได้ใส่ข้อมูลการสอบปีก่อน — ใส่แล้วจะคำนวณได้ที่หน้านี้</p>'; }).catch(e => { console.error(e); if (!dead) app.innerHTML = back + oops(e); });
 
   function form(c) {
+    ro?.disconnect();
     const f = (k, t, hint, v) => `<label>${t} <small>${hint}</small><input id="c-${k}" type="number" min="0" step="any" inputmode="decimal" value="${v || ''}"></label>`;
     app.innerHTML = `${back}<form class="card form"><p><b>⚙ ข้อมูลการสอบปีก่อน</b> <span class="muted">แก้ได้เฉพาะแอดมิน · ดูจากประกาศผลของศูนย์ที่จะสอบ ต้องเป็นศูนย์และระดับชั้นเดียวกัน</span></p>
       ${f('cut', 'คะแนนของคนสุดท้ายที่ติด', 'คะแนนต่ำสุดที่ติด ปีล่าสุด', c?.cut)}${f('full', 'คะแนนเต็ม', '', c?.full || 100)}
@@ -157,7 +158,7 @@ export function chancePage(app) {
       dots(); save();
     }
     function dots() {
-      const v = $('#c-dots'), W = v.clientWidth || 600, H = 240, T = 34, B = H - 24, x = s => 10 + s / 100 * (W - 20), nb = Math.max(40, Math.min(100, Math.floor((W - 20) / 7))), h = [];
+      const v = $('#c-dots'); if (!v) return; const W = v.clientWidth || 600, H = 240, T = 34, B = H - 24, x = s => 10 + s / 100 * (W - 20), nb = Math.max(40, Math.min(100, Math.floor((W - 20) / 7))), h = [];
       let prev = 0;
       for (let i = nb - 1; i >= 0; i--) { const cum = Math.round(S.N * tail(R.a, R.b, i / nb)), hot = Math.max(0, Math.min(cum, S.K) - prev); h[i] = [cum - prev, hot]; prev = cum; }
       const px = (W - 20) / nb, py = Math.min(px, (B - T) / Math.max(1, ...h.map(a => a[0]))), r = Math.max(1.6, Math.min(px, py) * 0.8); let d0 = '', d1 = '';
