@@ -102,6 +102,29 @@ service cloud.firestore {
           && request.resource.data.owner == '' && request.resource.data.ownerName == ''
           && request.resource.data.updated == request.time);
     }
+    // บทเรียน (สไลด์การสอน) ที่ครูบันทึกผ่านเว็บ · กติกาเดียวกับโจทย์
+    match /lessons/{lid} {
+      function goodL() {
+        return text(request.resource.data.json, 200000)
+          && request.resource.data.updated == request.time
+          && request.resource.data.gone is bool;
+      }
+      allow read: if signed();
+      allow create: if isStaff() && goodL()
+        && lid.matches('^[a-z0-9][a-z0-9-]{0,63}$')
+        && (lid.matches('^c-.*$') || isAdmin())
+        && request.resource.data.keys().hasOnly(['json', 'owner', 'ownerName', 'updated', 'gone'])
+        && request.resource.data.owner == request.auth.uid
+        && text(request.resource.data.ownerName, 80);
+      allow update: if (isStaff() && goodL()
+          && (resource.data.owner == request.auth.uid || isAdmin())
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['json', 'updated', 'gone']))
+        // คนสร้างลบบัญชี: บทเรียนอยู่ต่อ แค่เอาชื่อออก
+        || (signed() && resource.data.owner == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['owner', 'ownerName', 'updated'])
+          && request.resource.data.owner == '' && request.resource.data.ownerName == ''
+          && request.resource.data.updated == request.time);
+    }
     // รูปของโจทย์ · แก้ไม่ได้ (เปลี่ยนรูป = เพิ่มรูปใหม่) เครื่องที่เคยโหลดแล้วจึงจำไว้ได้ตลอด
     match /qphotos/{pid} {
       allow get: if signed();

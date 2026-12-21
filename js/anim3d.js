@@ -109,7 +109,9 @@ export function createView3d(s, { from, ctx, vNo, ease, color, svg }, opts = {})
     return `url(#${id})`;
   };
   const shade = c => gradient('ball-' + rgb(c).join('-'), [[0, blend(c, '#ffffff', 0.55)], [0.45, c], [1, blend(c, '#05070f', 0.72)]], { cx: 0.36, cy: 0.32, r: 0.78 });
-  const halo = c => gradient('halo-' + rgb(c).join('-'), [[0, c, 0.75], [0.35, c, 0.28], [1, c, 0]]);
+  const halo = c => gradient('halo-' + rgb(c).join('-'), [[0, blend(c, '#ffffff', 0.4), 0.9], [0.18, c, 0.5], [0.45, c, 0.16], [0.75, c, 0.05], [1, c, 0]]);
+  // ดาวฤกษ์เปล่งแสงเอง: กลางขาวร้อน ขอบมืดลงนิดหน่อย (limb darkening) ไม่มีเงาแบบดาวเคราะห์
+  const emit = c => gradient('emit-' + rgb(c).join('-'), [[0, '#ffffff'], [0.3, blend(c, '#ffffff', 0.6)], [0.75, c], [1, blend(c, '#3a1a00', 0.25)]], { cx: 0.5, cy: 0.5, r: 0.5 });
   const circ = (el, x, y, r) => { el.setAttribute('cx', x.toFixed(2)); el.setAttribute('cy', y.toFixed(2)); el.setAttribute('r', r.toFixed(2)); };
   // ฟังก์ชันที่รับเวลา t เป็นตัวสุดท้าย → ขยับเองตลอด (ไม่ต้อง await)
   const animate = (g, on) => { if (on) s.loop(t => { g.t = t; g.update3d(); }); return g; };
@@ -269,7 +271,7 @@ export function createView3d(s, { from, ctx, vNo, ease, color, svg }, opts = {})
     ball(p, r = 0.2, { color: c = color.sun, glow = 0, min = 1.5 } = {}) {
       const g = s.add('g', { 'data-ball': `${r}|${c}|${glow}` }, solidLayer());
       const hl = glow ? s.add('circle', { fill: halo(c), r: 1 }, g) : null;
-      const b = s.add('circle', { fill: shade(c), r: 1 }, g);
+      const b = s.add('circle', { fill: glow ? emit(c) : shade(c), r: 1 }, g);
       g.at = p; g.r = r;
       return reg(g, () => {
         const [x, y, d, f] = v.project(g.at), R = Math.max(min, g.r * scale * f);
@@ -289,6 +291,7 @@ export function createView3d(s, { from, ctx, vNo, ease, color, svg }, opts = {})
       const lp = s.add('path', { fill: landColor, 'fill-opacity': 0.9, stroke: 'none', 'data-k': 'land' }, g);
       const gp = s.add('path', { fill: 'none', stroke: '#ffffff', width: 0.8, opacity: 0.28, 'data-k': 'grid' }, g);
       const np = s.add('path', { fill: '#03050d', 'fill-opacity': 0.62, stroke: 'none', 'data-k': 'night' }, g);
+      const atm = s.add('circle', { fill: gradient('atmo', [[0, '#7cc4ff', 0], [0.88, '#7cc4ff', 0], [0.93, '#a8dcff', 0.5], [1, '#a8dcff', 0]]), 'data-k': 'air' }, g); // ชั้นบรรยากาศเรืองที่ขอบ
       const ct = Math.cos(tilt * rad), st = Math.sin(tilt * rad);
       const dir = (lon, lat) => {
         const a = (lon + g.rot) * rad, b = lat * rad, x = Math.cos(b) * Math.cos(a), y = Math.cos(b) * Math.sin(a), z = Math.sin(b);
@@ -306,7 +309,7 @@ export function createView3d(s, { from, ctx, vNo, ease, color, svg }, opts = {})
       }
       return reg(g, () => {
         const c = where(g.at), [x, y, d, f] = v.project(c), R = Math.max(min, g.r * scale * f);
-        g.__d = d; circ(disc, x, y, R);
+        g.__d = d; circ(disc, x, y, R); circ(atm, x, y, R * 1.08);
         const on = (X, U) => `${(x + X * R).toFixed(1)},${(y - U * R).toFixed(1)}`;
         let L = '', G = '';
         if (land && R > 5) for (const poly of LAND) {
@@ -464,15 +467,17 @@ export function createView3d(s, { from, ctx, vNo, ease, color, svg }, opts = {})
      */
     blackhole({ r = 0.2, at = [0, 0, 0], inner = 3, outer = 8, speed = 1, bend = 2.4 } = {}) {
       const NR = 9, NP = 64, half = (NP / 2 + 2) * NR;
-      const g = s.group({ 'data-bh': r });
+      const g = s.group({ 'data-bh': r, style: 'filter: blur(0.9px)' }); // เบลอนิดๆ ให้จานแก๊สดูนุ่มเหมือนภาพจริง ไม่เป็นแผ่นๆ
       const glow = s.add('circle', { fill: halo('#ff9a3c'), opacity: 0.5 }, g);
       const mk = k => Array.from({ length: half }, (_, i) => s.add('path', { 'stroke-width': 0.9, 'data-q': k + i }, g));
-      const back = mk('b'), hole = s.add('circle', { fill: '#000' }, g), ph = s.add('circle', { fill: 'none', stroke: '#ffe9c0', width: 1.6, opacity: 0.9 }, g), front = mk('f');
+      const back = mk('b'), hole = s.add('circle', { fill: '#000' }, g);
+      const bloom = s.add('circle', { fill: 'none', stroke: '#ffcf8a', width: 7, opacity: 0.18 }, g); // แสงฟุ้งรอบวงแหวนโฟตอน
+      const ph = s.add('circle', { fill: 'none', stroke: '#fff1d6', width: 1.4, opacity: 0.95 }, g), front = mk('f');
       const hot = ['#2a0603', '#8a2408', '#e8641a', '#ffb54a', '#fff3d6'];
       g.at = at; g.t = 0;
       reg(g, () => {
         const [cx, cy, , f] = v.project(where(g.at)), K = scale * f;
-        circ(glow, cx, cy, r * outer * 1.25 * K); circ(hole, cx, cy, r * 2.6 * K); circ(ph, cx, cy, r * 2.66 * K);
+        circ(glow, cx, cy, r * outer * 1.25 * K); circ(hole, cx, cy, r * 2.6 * K); circ(ph, cx, cy, r * 2.66 * K); circ(bloom, cx, cy, r * 2.75 * K);
         // มุมของจานเทียบกับกล้อง → ครึ่งหลัง/ครึ่งหน้าแบ่งลงตัวเสมอ
         const bend2 = (X, U, D) => {
           const b = Math.hypot(X, U) || 1e-6;
@@ -499,7 +504,7 @@ export function createView3d(s, { from, ctx, vNo, ease, color, svg }, opts = {})
             if (!el) continue;
             const toward = turn(-Math.sin(a), Math.cos(a), 0)[2]; // ความเร็วเข้าหาผู้ดู
             const b = a - w * g.t, tex = 0.8 + 0.2 * Math.sin(3 * b + 7 * q) * Math.cos(5 * b - 4 * q);
-            const I = (1.05 - 0.75 * q) * tex * (1 + 0.5 * toward), c = ramp(hot, I);
+            const I = (1.05 - 0.75 * q) * tex * (1 + 0.7 * toward), c = ramp(hot, I); // ฝั่งที่วิ่งเข้าหาเราสว่างกว่า (doppler beaming)
             el.setAttribute('d', `M${G[i][j]}L${G[i][j2]}L${G[i + 1][j2]}L${G[i + 1][j]}Z`);
             el.setAttribute('fill', c); el.setAttribute('stroke', c);
             el.setAttribute('opacity', Math.min(1, (1 - q) * 2.6).toFixed(2));

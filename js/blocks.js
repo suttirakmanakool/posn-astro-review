@@ -18,6 +18,7 @@ export const CATS = {
   inout: { icon: '👁', label: 'ปรากฏ / หายไป' },
   emph: { icon: '✨', label: 'เน้นให้เห็น' },
   cam: { icon: '🔍', label: 'กล้อง 2 มิติ', dim: '2d' },
+  film: { icon: '🎞', label: 'ติดฟิล์มหน้ากล้อง' },
   time: { icon: '⏱', label: 'เวลาและตัวแปร' },
   code: { icon: '🧩', label: 'โค้ดของฉันเอง' },
 };
@@ -648,6 +649,11 @@ export const CMDS = {
     cat: 'cam', icon: '🏎', label: 'กล้องตามวัตถุตลอด', kw: 'camera follow',
     fields: [f.obj(TWO), f.num('k', 'ขยาย (เท่า)', 2, { min: 0.2, max: 12, step: 0.1 }), f.sec(1.2)],
     code: (v, o, c) => ({ setup: [], anim: `s.camFollow(${c.ref(v.obj)}, ${N(v.k) || 1}, ${N(v.sec)})` }),
+  },
+  pin: {
+    cat: 'film', icon: '📌', label: 'ติดฟิล์มหน้ากล้อง (อยู่นิ่งบนจอ)', kw: 'pin fixed in frame hud overlay manim ฟิล์ม ติดจอ ไม่ขยับตามกล้อง', help: 'ฉากหลังเลื่อน/ซูม/หมุนกล้องได้ตามปกติ แต่ของที่ติดฟิล์มจะอยู่ที่เดิมบนจอเสมอ และอยู่หน้าสุด (เหมือน fixed in frame ของ Manim)',
+    fields: [f.objs('เลือกวัตถุที่จะติดฟิล์ม')],
+    code: (v, o, c) => ({ setup: [`s.pin(${c.list(v.objs).join(', ')});`] }),
   },
   resetCam: {
     cat: 'cam', icon: '↩️', label: 'กล้องกลับมุมปกติ', kw: 'reset camera',

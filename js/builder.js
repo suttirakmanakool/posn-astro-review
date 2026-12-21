@@ -203,7 +203,7 @@ function builderInner(app, deck) {
             <button id="b-play" class="primary" title="เล่นตั้งแต่ต้น">▶ เล่นทั้งหมด</button>
             <button id="b-play1" class="blocks-only" title="ข้ามไปเล่นตั้งแต่บล็อกที่เลือก">⏩ จากบล็อกที่เลือก</button>
             <select id="b-speed" title="ความเร็วตอนลองเล่น"><option value="0.5">🐢 ช้า</option><option value="1" selected>ปกติ</option><option value="2">🐇 เร็ว</option></select>
-            <label class="chk" id="b-gridlab"><input type="checkbox" id="b-showgrid" checked> ตาราง</label>
+            <label class="chk" id="b-gridlab" title="เส้นช่วยวางตำแหน่ง เห็นเฉพาะตอนแก้ — ตอนนำเสนอและในเฉลยไม่มี"><input type="checkbox" id="b-showgrid" ${localStorage.getItem('b-grid') === '0' ? '' : 'checked'}> เส้นตาราง <small class="muted">(เห็นแค่ตอนแก้)</small></label>
             <span id="b-xy" class="mono"></span>
           </div>
           <p class="muted tip blocks-only" id="b-tip"></p>
@@ -238,7 +238,7 @@ function builderInner(app, deck) {
       if ((dirty || !page.scene) && !(await save())) return; // VS Code อ่านจากไฟล์
       try { await api(`open?path=scenes/${page.scene}.js`, { method: 'POST' }); toast('เปิดใน VS Code แล้ว — แก้แล้วกด Ctrl+S จากนั้นรีเฟรชหน้านี้ก่อนแก้ต่อในเว็บ', 'info'); } catch (e) { toast(e.message, 'err'); }
     };
-    $('#b-showgrid').onchange = e => $('#b-grid').style.display = e.target.checked && model.mode === '2d' ? '' : 'none';
+    $('#b-showgrid').onchange = e => { localStorage.setItem('b-grid', e.target.checked ? '1' : '0'); $('#b-grid').style.display = e.target.checked && model.mode === '2d' ? '' : 'none'; };
     $('#b-play').onclick = () => run();
     $('#b-play1').onclick = () => run(active);
     $('#b-speed').onchange = e => { speed = +e.target.value; run(); };
@@ -269,6 +269,7 @@ function builderInner(app, deck) {
     box.innerHTML = `${deck.pages.map((p, i) => { const t = i === k ? (tab === 'code' && ed ? pageDesc(ed.value) : model.desc) : pageDesc(p.code); return `<button class="pg ${i === k ? 'on' : ''}" data-pg="${i}" ${i === k ? 'aria-current="page"' : ''} title="${esc(t)}">หน้า ${i + 1}${t ? ' · ' + esc(t) : ''}</button>`; }).join('')}
       <button data-p="add" class="primary" title="เพิ่มหน้าว่างต่อจากหน้านี้">＋ เพิ่มหน้า</button>
       <button data-p="dup" title="คัดลอกหน้านี้ไปทำต่อ — ของที่เหมือนเดิมจะอยู่ต่อข้ามหน้า">⧉ ต่อจากหน้านี้</button>
+      <button data-p="clear" title="เอาทุกอย่างในหน้านี้ออก เหลือหน้าว่าง">🧹 ล้างหน้า</button>
       ${n > 1 ? `<i class="sp"></i><button data-p="left" ${k ? '' : 'disabled'} title="เลื่อนหน้านี้ไปก่อนหน้า" aria-label="เลื่อนหน้านี้ไปก่อนหน้า">◀</button><button data-p="right" ${k < n - 1 ? '' : 'disabled'} title="เลื่อนหน้านี้ไปถัดไป" aria-label="เลื่อนหน้านี้ไปถัดไป">▶</button>
       <button data-p="rm" class="danger">🗑 ลบหน้านี้</button>` : ''}<i class="sp"></i><button data-p="show">📽 นำเสนอ</button>`;
     box.querySelectorAll('[data-pg]').forEach(b => b.onclick = () => { if (+b.dataset.pg !== k) go(+b.dataset.pg); });
@@ -278,6 +279,7 @@ function builderInner(app, deck) {
       dup: () => change(() => deck.pages.splice(k + 1, 0, { code: page.code, tab, scene: null }), k + 1),
       left: () => swap(k - 1), right: () => swap(k + 1),
       rm: async () => { if (await ask(`ลบหน้า ${k + 1} ออกจาก presentation?`, { ok: '🗑 ลบหน้า', danger: true })) change(() => deck.pages.splice(k, 1), Math.max(0, k - 1)); },
+      clear: async () => { if (await ask(`ล้างหน้า ${k + 1} ให้เป็นหน้าว่าง? (กดย้อนกลับไม่ได้)`, { ok: '🧹 ล้างหน้า', danger: true })) change(() => { deck.pages[k] = { code: null, scene: null, tab, three: model.mode === '3d' }; }, k); },
       show: present,
     };
     box.querySelectorAll('[data-p]').forEach(b => b.onclick = acts[b.dataset.p]);
@@ -330,8 +332,8 @@ function builderInner(app, deck) {
   }
 
   // ---------- คลังบล็อก ----------
-  const okCat = k => !CATS[k].dim || CATS[k].dim === model.mode || (k === 'phys' && model.mode === '3d');
-  const okItem = d => !d.old && (!dimOf(d) || dimOf(d) === model.mode);
+  const okCat = k => !CATS[k].dim || CATS[k].dim === model.mode || ((k === 'phys' || k === 'shape') && model.mode === '3d');
+  const okItem = d => !d.old && (!dimOf(d) || dimOf(d) === model.mode || (d.cat === 'shape' && model.mode === '3d')); // รูปทรง 2 มิติในฉาก 3 มิติ = วาดบนจอ ไม่หมุนตามกล้อง
   function renderLib() {
     const q = $('#b-q').value.trim().toLowerCase(), cats = Object.keys(CATS).filter(k => okCat(k) && Object.values(CMDS).some(d => d.cat === k && okItem(d)));
     if (!cats.includes(cat)) cat = cats[0];

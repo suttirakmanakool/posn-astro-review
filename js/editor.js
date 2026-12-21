@@ -1,8 +1,8 @@
 // หน้าเพิ่ม/แก้ไขโจทย์+เฉลย และบทเรียน (ใช้ได้ตอนรัน server.js)
 // กดบันทึก → server เขียนไฟล์ questions/<ชื่อไฟล์>.js (หรือ lessons/...) และรูปลง <โฟลเดอร์>/images/ ให้เลย
-import { allQuestions, stdFolders, updateBank, loadQuestions, allLessons, topics, loadLessons, allDecks, api, isDev } from './data.js';
+import { allQuestions, stdFolders, updateBank, loadQuestions, allLessons, topics, loadLessons, allDecks, api, isDev, cloudL } from './data.js';
 import { folderPicker, tagInput, editFolder, canEdit } from './bank.js';
-import { me, explain, canSaveQ, saveQuestion, removeQuestion, uploadCloudImage, addStd } from './cloud.js';
+import { me, explain, canSaveQ, saveQuestion, removeQuestion, canSaveL, saveLesson, removeLesson, uploadCloudImage, addStd } from './cloud.js';
 import { draftBar, draftKey, takeOpenDraft, drafts } from './drafts.js';
 
 // ข้อความ/ที่อยู่ ที่ต่างกันระหว่าง "โจทย์" กับ "บทเรียน"
@@ -86,12 +86,13 @@ function editorInner(app, id, kind, init, restart) {
   const K = KINDS[kind];
   const src = id ? K.all()[id] : null;
   // โจทย์: บันทึกขึ้นเว็บ (cloud) ทุกคนเห็นทันที หรือลงไฟล์ในคอมที่รัน server (file) · บทเรียน: ลงไฟล์เท่านั้น
-  let dest = kind === 'questions' ? canSaveQ(id) : isDev() ? 'file' : '';
+  const canSave = kind === 'questions' ? canSaveQ : canSaveL;
+  let dest = canSave(id);
   // เปิดหน้านี้ก่อนต่อฐานข้อมูลเสร็จ → พอต่อได้แล้ววาดใหม่พร้อมปุ่มบันทึก (สิ่งที่พิมพ์ไว้ยังอยู่)
-  const wakeUp = data => { const first = dest, on = () => { if (kind === 'questions' && canSaveQ(id) !== first && (!first || (!id && !data()?.images?.length))) { off(); restart(data()); } }, off = () => window.removeEventListener('cloud-user', on); window.addEventListener('cloud-user', on); return off; };
+  const wakeUp = data => { const first = dest, on = () => { if (canSave(id) !== first && (!first || (!id && !data()?.images?.length))) { off(); restart(data()); } }, off = () => window.removeEventListener('cloud-user', on); window.addEventListener('cloud-user', on); return off; };
   const dev = !!dest, pickDest = !id && dest === 'cloud' && isDev();
-  if (kind === 'questions' && id && !dest) {
-    app.innerHTML = `<a href="${K.list}" class="back">← ${K.listName}</a><h1>✏️ ${esc(src.title)}</h1><p class="card">${me.online ? 'แก้ได้เฉพาะครูที่สร้างโจทย์ข้อนี้ หรือแอดมิน' : 'ต้องต่ออินเทอร์เน็ตก่อนจึงแก้ได้'}<br><br><a class="btn" href="#/sol/${encodeURIComponent(id)}">🎬 ดูเฉลย</a></p>`;
+  if (id && !dest && (kind === 'questions' || !isDev())) {
+    app.innerHTML = `<a href="${K.list}" class="back">← ${K.listName}</a><h1>✏️ ${esc(src.title)}</h1><p class="card">${me.online ? `แก้ได้เฉพาะครูที่สร้าง${K.noun}นี้ หรือแอดมิน${kind === 'lessons' && !cloudL(id) ? ' (บทเรียนนี้เป็นไฟล์ในโปรเจกต์ แอดมินแก้ได้)' : ''}` : 'ต้องต่ออินเทอร์เน็ตก่อนจึงแก้ได้'}<br><br><a class="btn" href="${K.view}${encodeURIComponent(id)}">🎬 ${kind === 'lessons' ? 'ดูบทเรียน' : 'ดูเฉลย'}</a></p>`;
     return wakeUp(() => init);
   }
 
@@ -416,7 +417,7 @@ function editorInner(app, id, kind, init, restart) {
       const data = build(noSolution), filled = steps.filter(s => !blank(s)).length;
       if (noSolution && filled && !(await ask(`มีสไลด์เฉลยอยู่ ${filled} สไลด์ — บันทึกแบบไม่ใส่เฉลยจะไม่เก็บสไลด์พวกนี้`, { ok: 'ทิ้งเฉลย แล้วบันทึก', danger: true }))) return;
       if (dest === 'cloud') {
-        const qid = await saveQuestion(id, data); await fileIn(qid, folders.value);
+        const qid = kind === 'lessons' ? await saveLesson(id, data) : await saveQuestion(id, data); if (K.bank) await fileIn(qid, folders.value);
         bar.clear(); toast(noSolution ? 'เก็บโจทย์เข้าคลังแล้ว (ยังไม่มีเฉลย) ✓' : 'บันทึกขึ้นเว็บแล้ว ทุกคนเห็นทันที ✓');
         if (!id) location.hash = K.edit + encodeURIComponent(qid); else if (noSolution) { steps = []; renderSteps(); }
         return;
@@ -440,7 +441,7 @@ function editorInner(app, id, kind, init, restart) {
     $('#del').onclick = async () => {
       if (!(await ask(`ลบ${K.noun} "${q.title}" รูป และแบบร่างของ${K.noun}นี้${dest === 'cloud' ? '? ทุกคนจะไม่เห็นอีก กู้คืนไม่ได้' : 'ออกจากโปรเจกต์?'}`, { ok: '🗑 ลบ', danger: true }))) return;
       if (dest === 'cloud') {
-        try { await removeQuestion(id); bar.clear(); toast('ลบแล้ว'); location.hash = K.list; } catch (e) { console.error(e); toast(explain(e), 'err'); }
+        try { await (kind === 'lessons' ? removeLesson : removeQuestion)(id); bar.clear(); toast('ลบแล้ว'); location.hash = K.list; } catch (e) { console.error(e); toast(explain(e), 'err'); }
         return;
       }
       const imgs = [...(q.images || []), ...(q.steps || []).map(s => s.image).filter(Boolean)];

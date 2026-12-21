@@ -60,6 +60,10 @@ export function createStage(svg, { from = null } = {}) {
   }
   const root = document.createElementNS(NS, 'g');
   svg.appendChild(root);
+  // ฟิล์มหน้ากล้อง (แบบ fixed in frame ของ Manim): ของในชั้นนี้อยู่นิ่งบนจอเสมอ ไม่ขยับตามกล้อง 2 มิติ/3 มิติ และอยู่หน้าสุด
+  const hud = document.createElementNS(NS, 'g');
+  hud.setAttribute('data-hud', '');
+  svg.appendChild(hud);
   let stopped = false;
   const never = new Promise(() => {}); // เมื่อเปลี่ยนสไลด์ ฉากเดิมจะค้างอยู่ที่นี่และถูกทิ้งไป
 
@@ -156,6 +160,17 @@ export function createStage(svg, { from = null } = {}) {
     }, e);
   };
 
+  // ---- ไล่สีแบบรัศมีสำหรับดาว (สร้างครั้งเดียวต่อสี ใน <defs>) ----
+  const hex = c => { const m = String(c).match(/^#([0-9a-f]{6})$/i); return m ? [0, 2, 4].map(i => parseInt(m[1].slice(i, i + 2), 16)) : null; };
+  const mix = (c, d, t) => { const A = hex(c), B = hex(d); return A && B ? '#' + A.map((q, i) => Math.round(q + (B[i] - q) * t).toString(16).padStart(2, '0')).join('') : c; };
+  const radial = (id, stops) => {
+    const defs = svg.querySelector('defs'); id = id.replace(/[^\w-]/g, '');
+    if (defs && !svg.querySelector('#' + id)) { const g = document.createElementNS(NS, 'radialGradient'); g.id = id; g.innerHTML = stops.map(([o, c, a = 1]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join(''); defs.appendChild(g); }
+    return defs ? `url(#${id})` : stops[1][1];
+  };
+  const glowFill = c => radial('sglow' + c, [[0, mix(c, '#ffffff', 0.5), 0.75], [0.25, c, 0.35], [0.55, c, 0.1], [1, c, 0]]);
+  const coreFill = c => radial('score' + c, [[0, '#ffffff'], [0.35, mix(c, '#ffffff', 0.55)], [0.8, c], [1, mix(c, '#5a2a00', 0.3)]]);
+
   /** สีสำเร็จรูป */
   const color = {
     text: '#e6e8f5', muted: '#8e94b8', accent: '#7cc4ff', sun: '#ffc65c',
@@ -165,14 +180,14 @@ export function createStage(svg, { from = null } = {}) {
   const s = {
     /** ความกว้างเวที (640) */ W,
     /** ความสูงเวที (360) */ H,
-    root, color, ease, svg, ctx, made,
+    root, hud, color, ease, svg, ctx, made,
     get stopped() { return stopped; },
     /** หยุดฉาก · keep = เก็บภาพไว้ให้สไลด์ถัดไปใช้ต่อ (ภาพที่กำลังปรากฏจะถูกทำให้เสร็จทันที) */
     stop(keep = false) {
       stopped = true;
       if (keep) for (const t of active) if (t.intro) t.fn(t.e(1), 1);
       active.clear();
-      if (!keep) root.remove();
+      if (!keep) { root.remove(); hud.remove(); }
     },
     /** (ใช้ภายใน) เริ่มจางรูปจากสไลด์ก่อนที่ฉากนี้ไม่ได้ใช้ */
     release() {
@@ -184,7 +199,7 @@ export function createStage(svg, { from = null } = {}) {
       }
       setTimeout(() => {
         for (const { el } of pool.splice(0)) if (el.__fading) el.remove();
-        from.root.remove();
+        from.root.remove(); from.hud?.remove();
       }, 600);
     },
 
@@ -201,6 +216,8 @@ export function createStage(svg, { from = null } = {}) {
       made.push({ el: e, sig });
       return e;
     },
+    /** ติดฟิล์มหน้ากล้อง: el อยู่นิ่งบนจอ ไม่เลื่อน/ซูม/หมุนตามกล้อง (เช่น หัวข้อ สมการ คำอธิบาย) · ตัวอย่าง: s.pin(s.text('Hello world', 320, 30)) */
+    pin(...els) { for (const el of els) if (el) { hud.appendChild(el); el.__pinned = true; } return els[0]; },
     /** กลุ่ม — ใช้รวมหลายรูปให้ขยับพร้อมกัน */
     group: (o = {}) => s.add('g', o),
     /** วงกลมศูนย์กลาง (x, y) รัศมี r · ตัวอย่าง: s.circle(320, 180, 20, { fill: s.color.sun }) */
@@ -210,8 +227,9 @@ export function createStage(svg, { from = null } = {}) {
     /** ดาวฤกษ์มีแสงเรือง ที่ (x, y) รัศมี r */
     star(x, y, r = 13, { color: c = color.sun } = {}) {
       const g = s.group();
-      s.add('circle', { cx: x, cy: y, r: r * 2, fill: c, cls: 'sun-glow' }, g);
-      s.add('circle', { cx: x, cy: y, r, fill: c }, g);
+      s.add('circle', { cx: x, cy: y, r: r * 3.2, fill: glowFill(c), cls: 'star-halo' }, g); // แสงฟุ้งรอบดาว
+      s.add('path', { d: `M${x - r * 2.6},${y}L${x + r * 2.6},${y}M${x},${y - r * 2.6}L${x},${y + r * 2.6}`, stroke: c, width: Math.max(0.5, r / 16), opacity: 0.22, cls: 'star-spike' }, g); // แฉกแสงแบบภาพถ่าย
+      s.add('circle', { cx: x, cy: y, r, fill: coreFill(c) }, g); // ผิวดาว: กลางขาวร้อน ขอบเข้มขึ้น
       return g;
     },
     /** วงรีศูนย์กลาง (x, y) รัศมีแนวนอน rx แนวตั้ง ry */
@@ -298,8 +316,8 @@ export function createStage(svg, { from = null } = {}) {
         return [cx + a * Math.cos(E), cy - b * Math.sin(E)];
       };
       const path = s.ellipse(cx, cy, a, b, { stroke: color.line, dash: '5 6' });
-      const glow = s.circle(sunX, cy, 26, { fill: starColor, cls: 'sun-glow' });
-      const sun = s.circle(sunX, cy, 13, { fill: starColor });
+      const glow = s.circle(sunX, cy, 40, { fill: glowFill(starColor), cls: 'star-halo' });
+      const sun = s.circle(sunX, cy, 13, { fill: coreFill(starColor) });
       const lbl = label ? s.text(sunX, cy + 36, label, { size: 14, color: color.muted }) : null;
       const ast = s.circle(...pos(0), 6, { fill: planetColor, style: 'filter: drop-shadow(0 0 5px #9fc8ff)' });
       return {

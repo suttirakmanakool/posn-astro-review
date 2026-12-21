@@ -46,5 +46,29 @@ function scan(n) {
   const q = 'img[src^="data:image/gif;x="], a[href^="data:image/gif;x="]'; if (n.matches(q)) photo(n); n.querySelectorAll(q).forEach(photo);
   addPadButtons(n);
 }
+// 📎 ปุ่มเลือกรูปทุกปุ่ม บนมือถือ/แท็บเล็ต: ถามก่อนว่าจะเอารูปจากไหน
+// (Android: "คลังภาพ" = ตัวเลือกรูปของเครื่อง รวม Google Photos · "ไฟล์" = ตัวจัดการไฟล์ ที่กดเข้า Google Drive ได้ · "กล้อง" = ถ่ายใหม่)
+const realClick = HTMLInputElement.prototype.click;
+HTMLInputElement.prototype.click = function () {
+  if (this.type !== 'file' || !/image/.test(this.accept) || !matchMedia('(any-pointer: coarse)').matches) return realClick.call(this);
+  const input = this, base = input.dataset.accept ??= input.accept;
+  const d = document.createElement('dialog'); d.className = 'pick-src'; d.setAttribute('aria-label', 'เลือกรูปจากไหน');
+  d.innerHTML = `<h3>เลือกรูปจากไหน?</h3>
+    <button type="button" data-s="gallery">🖼 คลังภาพ / Google Photos</button>
+    <button type="button" data-s="files">📁 ไฟล์ / Google Drive</button>
+    <button type="button" data-s="camera">📷 ถ่ายรูปใหม่</button>
+    <button type="button" data-s="x" class="muted">ยกเลิก</button>`;
+  document.body.append(d); d.showModal();
+  d.addEventListener('close', () => d.remove());
+  d.onclick = e => {
+    const b = e.target.closest('button'); if (!b) { if (e.target === d) d.close(); return; }
+    d.close(); const how = b.dataset.s; if (how === 'x') return;
+    input.removeAttribute('capture');
+    input.accept = how === 'files' ? '' : base; // ไม่จำกัดชนิด → Android เปิดตัวจัดการไฟล์เต็ม (มี Drive) · รูปผิดชนิดระบบจะเตือนตอนอัปโหลด
+    if (how === 'camera') input.setAttribute('capture', 'environment');
+    realClick.call(input);
+    setTimeout(() => { input.accept = base; input.removeAttribute('capture'); }, 1500);
+  };
+};
 scan(document.body);
 new MutationObserver(list => { for (const m of list) if (m.type === 'attributes') photo(m.target); else m.addedNodes.forEach(x => x.isConnected && scan(x)); }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });

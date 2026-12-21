@@ -153,6 +153,7 @@ const redraw = re => () => {
 window.addEventListener('cloud-user', redraw(/^#\/(account|admin|classroom|join|eval|bugs)\b/));
 window.addEventListener('cloud-data', redraw(/^(#\/?)?$|^#\/(goal|goal\/progress|eval|eval\/.+|folders|folders\/mine)$/));
 window.addEventListener('cloud-questions', () => { if (missing === location.hash || /^#\/(questions|bank|solutions)$/.test(location.hash)) { missing = ''; route({ keepScroll: true }); } }); // โจทย์จากคลาวด์มาถึงทีหลัง
+window.addEventListener('cloud-lessons', () => { if (missing === location.hash || location.hash === '#/teach') { missing = ''; route({ keepScroll: true }); } }); // บทเรียนจากคลาวด์มาถึงทีหลัง
 window.addEventListener('cloud-rooms', redraw(/^(#\/?)?$|^#\/classroom$/));
 label();
 if (hasServer()) liveReload();

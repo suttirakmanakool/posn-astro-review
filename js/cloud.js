@@ -3,7 +3,7 @@
 // · ค่าใน CONFIG เปิดเผยได้ (ไม่ใช่รหัสลับ) ตัวที่ป้องกันข้อมูลคือไฟล์ firestore.rules
 import { AXES } from './radar.js';
 import { notesOf } from './notes.js';
-import { setCloudFolders, setCloudQuestions, cloudQ, isDev, goneKey } from './data.js';
+import { setCloudFolders, setCloudQuestions, cloudQ, setCloudLessons, cloudL, isDev, goneKey } from './data.js';
 import { removeAllTests, wipeMine, wipeBoard, photoData } from './testdata.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/12.8.0/';
@@ -168,9 +168,10 @@ export async function startCloud(hasServer) {
   window.addEventListener('results-changed', () => { clearTimeout(timer); timer = setTimeout(sync, 2500); });
   document.addEventListener('visibilitychange', () => { if (document.hidden && timer) sync(); });
   window.addEventListener('online', () => { if (me.user && !me.online) connect(); else if (me.syncError) sync(); });
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshRooms(3e5); refreshStd(3e5); refreshQuestions(3e5); refreshExamDays(3e5); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshRooms(3e5); refreshStd(3e5); refreshQuestions(3e5); refreshLessons(3e5); refreshExamDays(3e5); } });
   setCloudFolders(parse(localStorage.getItem('std-folders'), []));
   Q = { at: num(obj(parse(localStorage.getItem('cloud-q'), {})).at), list: arr(obj(parse(localStorage.getItem('cloud-q'), {})).list).map(x => ({ ...x, q: cleanQ(x.q) })) }; setCloudQuestions(Q.list);
+  L = { at: num(obj(parse(localStorage.getItem('cloud-l'), {})).at), list: arr(obj(parse(localStorage.getItem('cloud-l'), {})).list).map(x => ({ ...x, l: cleanL(x.l) })) }; setCloudLessons(L.list);
   const uid = owner();
   if (uid === 'guest') { me.local = hasServer && sessionStorage.getItem('local-mode') === '1'; return; }
   const c = parse(localStorage.getItem(CACHE(uid)), null);
@@ -221,7 +222,7 @@ export async function loadProfile() {
     Object.assign(me, { role: d.role in ROLES ? d.role : 'student', name: str(d.name, 80), classes: arr(d.classes), tests: arr(d.tests).filter(x => typeof x === 'string') });
     await checkRooms(); remember();
     if (me.role === 'admin') { const m = await F.getDoc(ref('config', 'main')).catch(() => null); me.main = m?.exists() ? m.data().uid === u.uid : false; me.noMain = !!m && !m.exists(); } else me.main = me.noMain = false;
-    me.online = true; tell('cloud-user'); sync(); refreshStd(0); refreshQuestions(0); refreshExamDays(0);
+    me.online = true; tell('cloud-user'); sync(); refreshStd(0); refreshQuestions(0); refreshLessons(0); refreshExamDays(0);
     if (me.role === 'admin') listBugs().catch(console.error); // จุดแดงถ้ามีรายงานค้าง + ลบอันที่ครบกำหนด
   } catch (e) { console.error(e); me.error = explain(e); tell('cloud-user'); }
 }
@@ -373,6 +374,45 @@ export async function saveQuestion(id, data) {
 }
 /** รูปไม่ลบตาม: Test ที่สร้างไปแล้วอาจยังใช้รูปเดียวกัน */
 export async function removeQuestion(id) { await F.updateDoc(ref('questions', id), { json: '{}', gone: true, updated: F.serverTimestamp() }); await refreshQuestions(0); }
+// ---------- 🧑‍🏫 บทเรียน (สไลด์การสอน) ที่ครูบันทึกผ่านเว็บ ----------
+// lessons/<id> = { json, owner, ownerName, updated, gone } · แบบเดียวกับโจทย์ · รูปใช้ qphotos ร่วมกัน
+let L = { at: 0, list: [] }, lAt = 0;
+function cleanL(x) { x = obj(x); const q = cleanQ(x), intro = str(x.intro, 20000); return { topic: str(x.topic, 120) || 'ทั่วไป', title: q.title, ...(intro ? { intro } : {}), ...(q.images ? { images: q.images } : {}), steps: q.steps }; }
+export async function refreshLessons(age = 6e4) {
+  if (!me.online || Date.now() - lAt < age) return;
+  lAt = Date.now();
+  try {
+    let hit = false, n;
+    do {
+      const s = await F.getDocs(F.query(F.collection(db, 'lessons'), F.where('updated', '>', F.Timestamp.fromMillis(Math.max(0, L.at - (n ? 0 : 1e4)))), F.orderBy('updated'), F.limit(500)));
+      n = s.docs.length;
+      for (const d of s.docs) {
+        const x = d.data(), one = { id: d.id, owner: str(x.owner, 128), ownerName: str(x.ownerName, 80), l: cleanL(parse(x.json, {})) }, old = L.list.find(y => y.id === d.id);
+        if (x.gone === true ? old : JSON.stringify(old) !== JSON.stringify(one)) { hit = true; L.list = L.list.filter(y => y !== old); if (x.gone !== true) L.list.push(one); }
+        L.at = Math.max(L.at, stamp(x.updated));
+      }
+    } while (n === 500);
+    if (hit) { setCloudLessons(L.list); tell('cloud-lessons'); }
+    try { localStorage.setItem('cloud-l', JSON.stringify(L)); } catch { localStorage.removeItem('cloud-l'); }
+  } catch (e) { console.error(e); }
+}
+/** แก้บทเรียนนี้ได้ไหม · 'cloud' = บันทึกขึ้นเว็บ · 'file' = บันทึกลงไฟล์ในคอม · '' = ไม่ได้ */
+export function canSaveL(id) {
+  if (!isStaff()) return '';
+  const c = id && cloudL(id);
+  if (c) return me.online && (c.owner === me.user?.uid || viewRole() === 'admin') ? 'cloud' : '';
+  if (id && isDev()) return 'file';
+  return me.online && (!id || viewRole() === 'admin') ? 'cloud' : isDev() ? 'file' : '';
+}
+export async function saveLesson(id, data) {
+  const json = JSON.stringify(data); if (json.length > 190000) throw new Error('บทเรียนนี้ยาวเกินไป');
+  id ||= 'c-' + newId().toLowerCase();
+  const doc = ref('lessons', id), old = await F.getDoc(doc), t = F.serverTimestamp();
+  if (old.exists()) await F.updateDoc(doc, { json, gone: false, updated: t });
+  else await F.setDoc(doc, { json, owner: me.user.uid, ownerName: me.name, gone: false, updated: t });
+  await refreshLessons(0); return id;
+}
+export async function removeLesson(id) { await F.updateDoc(ref('lessons', id), { json: '{}', gone: true, updated: F.serverTimestamp() }); await refreshLessons(0); }
 export async function uploadCloudImage(file) {
   const data = await photoData(file), pid = newId() + newId();
   await F.setDoc(ref('qphotos', pid), { data }); return cloudSrc(pid);
@@ -595,6 +635,7 @@ export async function deleteMe() {
     for (const r of mine.filter(r => !shared(r))) await deleteRoom(r.id);
     for (const d of await myStd()) await F.updateDoc(ref('folders', d.id), { owner: '', ownerName: '' });
     for (const d of (await F.getDocs(F.query(F.collection(db, 'questions'), F.where('owner', '==', u.uid)))).docs) await F.updateDoc(ref('questions', d.id), { owner: '', ownerName: '', updated: F.serverTimestamp() });
+    for (const d of (await F.getDocs(F.query(F.collection(db, 'lessons'), F.where('owner', '==', u.uid)))).docs) await F.updateDoc(ref('lessons', d.id), { owner: '', ownerName: '', updated: F.serverTimestamp() });
     if (me.main) await F.deleteDoc(ref('config', 'main')); // แอดมินคนอื่นกดรับตำแหน่งต่อได้
     for (const id of me.classes) await stopTeach(id);
     for (const id of me.classes) await F.deleteDoc(ref('classes', id, 'ranks', u.uid));

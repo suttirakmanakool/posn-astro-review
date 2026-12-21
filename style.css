@@ -134,6 +134,7 @@ textarea:focus { outline: 2px solid #3a75c8; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
 .sun { fill: var(--sun); }
 .sun-glow { fill: var(--sun); opacity: .18; animation: pulse 3s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+.star-halo { animation: breathe 4s ease-in-out infinite; transform-origin: center; transform-box: fill-box; } .star-spike { animation: twinkle 3s ease-in-out infinite; } @keyframes twinkle { 50% { opacity: .15; } } @keyframes breathe { 50% { transform: scale(1.07); opacity: .8; } }
 @keyframes pulse { 50% { transform: scale(1.25); opacity: .08; } }
 .asteroid { fill: #d9dcef; filter: drop-shadow(0 0 4px #9fc8ff); }
 .asteroid.dim { opacity: .45; }
@@ -794,3 +795,7 @@ textarea.rich-src { display: none !important; }
 .rich .eq.editing { background: #2a4f8a55; box-shadow: 0 0 0 2px var(--accent); } .rich .eq-d { display: block; width: fit-content; margin: 4px auto; }
 .rich[contenteditable=false] { cursor: default; } .rich[contenteditable=false] .eq { cursor: default; } .rich[contenteditable=false] .eq:hover { background: none; }
 .step-edit .rich { margin-top: 4px; font-weight: 400; } .t-q .rich { margin-top: 12px; } .post-form .rich { margin-top: 8px; }
+
+/* ถามว่าจะเลือกรูปจากไหน (มือถือ/แท็บเล็ต) */
+dialog.pick-src { width: min(340px, calc(100vw - 32px)); padding: 16px; color: var(--text); background: #151a36; border: 1px solid var(--line); border-radius: 16px; }
+dialog.pick-src::backdrop { background: #0008; } dialog.pick-src h3 { margin: 0 0 10px; } dialog.pick-src button { display: block; width: 100%; margin: 6px 0; min-height: 48px; text-align: left; } dialog.pick-src .muted { text-align: center; background: none; }
