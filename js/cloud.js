@@ -394,7 +394,7 @@ export async function refreshLessons(age = 6e4) {
     } while (n === 500);
     if (hit) { setCloudLessons(L.list); tell('cloud-lessons'); }
     try { localStorage.setItem('cloud-l', JSON.stringify(L)); } catch { localStorage.removeItem('cloud-l'); }
-  } catch (e) { console.error(e); }
+  } catch (e) { if (e?.code === 'permission-denied') console.warn('ยังไม่ได้ Publish กฎ Firestore ส่วนบทเรียน (lessons) — ใช้รายการที่จำไว้ไปก่อน'); else console.error(e); }
 }
 /** แก้บทเรียนนี้ได้ไหม · 'cloud' = บันทึกขึ้นเว็บ · 'file' = บันทึกลงไฟล์ในคอม · '' = ไม่ได้ */
 export function canSaveL(id) {

@@ -37,7 +37,12 @@ export function createView3d(s, { from, ctx, vNo, ease, color, svg }, opts = {})
   // ต่อเนื่องข้ามสไลด์: มุมมองเดียวกับสไลด์ก่อน → เริ่มจากกล้องที่ค้างไว้
   const vSig = JSON.stringify([ox, oy, scale, yaw, pitch, roll, target, persp]), saved = ctx.views[vNo];
   const where = a => (typeof a === 'function' ? a() : a);
-  const aim = a => (Array.isArray(a) || typeof a === 'function' ? a : () => a.at); // จุด / ฟังก์ชัน / วัตถุ → จุดเล็ง
+  // จุด / ฟังก์ชัน / วัตถุ → จุดเล็ง · วัตถุที่ไม่มีตำแหน่ง 3 มิติ (เช่น รูปทรง 2 มิติ) → เล็งที่เดิม ไม่พัง
+  const aim = a => {
+    if (Array.isArray(a) || typeof a === 'function') return a;
+    let last = Array.isArray(T) ? [...T] : Array.isArray(target) ? [...target] : [0, 0, 0];
+    return () => { const p = a?.at, q = typeof p === 'function' ? p() : p; if (Array.isArray(q) && q.length === 3 && q.every(Number.isFinite)) last = q; return last; };
+  };
   if (from && saved?.sig === vSig) ({ yaw, pitch, roll, scale, target, persp } = saved.now());
   ctx.views[vNo] = { sig: vSig, now: () => ({ yaw, pitch, roll, scale, target: [...where(target)], persp }), get v() { return v; } };
 
